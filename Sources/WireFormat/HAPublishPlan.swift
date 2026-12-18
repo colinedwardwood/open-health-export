@@ -158,8 +158,9 @@ private struct CurrentAggregate {
     var point: HAStatePoint
 
     /// nil for a line that is not a complete aggregate. A current day with no samples
-    /// carries no `value`: a daily sum shows 0, so yesterday's total does not linger as
-    /// today's; a daily mean has nothing to show and publishes no state.
+    /// carries no `value`, and state messages are not retained, so it must still publish
+    /// or yesterday's value lingers as today's: a daily sum shows 0, a daily mean shows
+    /// unknown (`null`).
     ///
     /// The series is re-derived from the parsed fields and must equal the scanned one, so
     /// a line with duplicate keys can never publish to a topic other than the declared one.
@@ -177,12 +178,12 @@ private struct CurrentAggregate {
                   statistic: statistic,
                   granularity: granularity
               ) == series,
-              let value = (object["value"] as? NSNumber)?.doubleValue ?? (cumulative ? 0 : nil),
               let tz = object["tzId"] as? String,
               let sampleCount = (object["sampleCount"] as? NSNumber)?.intValue,
               let state = object["state"] as? String,
               let computation = object["computation"] as? String
         else { return nil }
+        let value = (object["value"] as? NSNumber)?.doubleValue ?? (cumulative ? 0 : nil)
         self.series = series
         self.wireId = wireId
         self.statistic = statistic

@@ -196,7 +196,7 @@ private func haAggregateObject(metric: MetricID, day: String, now: Date) throws 
     return try #require(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
 }
 
-@Test func aCurrentDayWithNoSamplesShowsZeroForASumAndNothingForAMean() throws {
+@Test func aCurrentDayWithNoSamplesShowsZeroForASumAndUnknownForAMean() throws {
     let now = haInstant(hours: 12)
     var steps = try haAggregateObject(metric: MetricCatalog.stepCount.id, day: "2024-01-01", now: now)
     var heart = try haAggregateObject(metric: MetricCatalog.heartRate.id, day: "2024-01-01", now: now)
@@ -209,10 +209,15 @@ private func haAggregateObject(metric: MetricID, day: String, now: Date) throws 
         configuration: try haConfiguration(),
         now: now
     ))
-    #expect(states.map(\.topic) == ["ohe/6b1c2d3e/v1/state/step_count/sum/P1D"])
-    let state = try #require(states.first)
-    let object = try #require(JSONSerialization.jsonObject(with: state.payload) as? [String: Any])
-    #expect(object["value"] as? Double == 0)
+    #expect(states.map(\.topic) == [
+        "ohe/6b1c2d3e/v1/state/heart_rate/mean/P1D",
+        "ohe/6b1c2d3e/v1/state/step_count/sum/P1D",
+    ])
+    let values = try states.map {
+        try #require(JSONSerialization.jsonObject(with: $0.payload) as? [String: Any])["value"]
+    }
+    #expect(values.first is NSNull)
+    #expect(values.last as? Double == 0)
 }
 
 @Test func aLineWithDuplicateSeriesKeysNeverPublishesOutsideTheDeclaredTopic() throws {

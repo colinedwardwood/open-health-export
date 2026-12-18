@@ -5,7 +5,9 @@ import Foundation
 
 /// Non-retained Home Assistant state JSON. Sample UUIDs and HAE `qty` never appear here.
 public struct HAStatePoint: Sendable, Equatable {
-    public var value: Double
+    /// nil encodes as JSON `null`, which the `{{ value_json.value }}` template renders as
+    /// `None`: Home Assistant shows the sensor as unknown instead of an older value.
+    public var value: Double?
     public var bucketStart: String?
     public var bucketEnd: String?
     public var timeZoneIdentifier: String
@@ -14,7 +16,7 @@ public struct HAStatePoint: Sendable, Equatable {
     public var computation: String
 
     public init(
-        value: Double,
+        value: Double?,
         bucketStart: String? = nil,
         bucketEnd: String? = nil,
         timeZoneIdentifier: String,
@@ -40,7 +42,7 @@ public enum HAState {
 
     public static func encode(_ point: HAStatePoint) throws -> Data {
         var fields: [String: CanonicalJSON] = [
-            "value": .number(point.value),
+            "value": point.value.map(CanonicalJSON.number) ?? .null,
             "tz": .string(point.timeZoneIdentifier),
             "sampleCount": .integer(point.sampleCount),
             "state": .string(point.state),

@@ -283,10 +283,14 @@ enum AppDestinationSetup {
     /// R-43: clears this device from Home Assistant before the credentials it needs are
     /// wiped. Best effort within `deadline`: a broker that accepts the connection and
     /// then stalls must not hold up deleting everything.
-    /// `Deadline` returns on time even while the removal is blocked in a connect or read.
+    /// `Deadline` returns on time even while the removal is blocked in a connect or read,
+    /// and the wipe then deletes the credentials. A removal still running past the deadline
+    /// touches no wiped state: it holds its own in-memory copy of the destination and only
+    /// finishes publishing the empty retained clears. One whose load ends after the
+    /// deadline is cancelled and never connects.
     static func removeMQTTHomeAssistantDevice(root: URL, deadline: Duration = .seconds(5)) async {
         let removal = Task {
-            guard let saved = try? await savedMQTTSink(root: root) else { return }
+            guard let saved = try? await savedMQTTSink(root: root), !Task.isCancelled else { return }
             try? await saved.sink.removeHomeAssistantDevice()
         }
         await Deadline.wait(for: removal, atMost: deadline)
