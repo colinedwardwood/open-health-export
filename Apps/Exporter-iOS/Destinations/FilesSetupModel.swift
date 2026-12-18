@@ -17,11 +17,8 @@ final class FilesSetupModel {
     private(set) var folderName: String?
     private(set) var checklist = DestinationTestChecklist.localFile
     private(set) var error: UserFacingErrorObject?
-    /// A picked folder in iCloud Drive, held until the person acknowledges that exports
-    /// there leave this device (#59). Nothing is saved or written meanwhile.
-    private(set) var pendingICloudFolder: URL?
-    /// The warning for `pendingICloudFolder`, computed once when it is picked.
-    private(set) var iCloudWarning: String?
+    /// Why the picked folder was refused: it is in iCloud Drive (#205). Nothing is saved.
+    private(set) var iCloudRefusal: String?
 
     @ObservationIgnored private let services: AppEnvironment
 
@@ -35,23 +32,10 @@ final class FilesSetupModel {
 
 
     func useFolder(_ url: URL) async {
-        guard !ICloudFolderAcknowledgement.app.needsAcknowledgement(url) else {
-            pendingICloudFolder = url
-            iCloudWarning = FolderRisk.iCloudSyncWarning(for: url, device: DeviceNoun.thisDevice)
-            return
-        }
-        pendingICloudFolder = nil
-        iCloudWarning = nil
+        iCloudRefusal = ICloudFolderPolicy.refusal(for: url)
+        guard iCloudRefusal == nil else { return }
         do {
-            #if DEBUG
-            if UITestFixtures.seedsICloudFolder {
-                folderName = try UITestFixtures.chooseFixtureFolder(url)
-            } else {
-                folderName = try services.destinations.chooseLocalExportFolder(url)
-            }
-            #else
             folderName = try services.destinations.chooseLocalExportFolder(url)
-            #endif
         } catch {
             self.error = UserFacingFailure.object(for: error, destinationLabel: "the folder")
             return
@@ -59,15 +43,8 @@ final class FilesSetupModel {
         await runTest()
     }
 
-    func acknowledgeICloudFolder() async {
-        guard let url = pendingICloudFolder else { return }
-        ICloudFolderAcknowledgement.app.acknowledge(url)
-        await useFolder(url)
-    }
-
-    func declineICloudFolder() {
-        pendingICloudFolder = nil
-        iCloudWarning = nil
+    func dismissICloudRefusal() {
+        iCloudRefusal = nil
     }
 
     #if DEBUG

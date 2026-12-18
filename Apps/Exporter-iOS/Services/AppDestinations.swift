@@ -20,7 +20,7 @@ import WidgetKit
 enum LocalExportFolderError: LocalizedError {
     case notSelected
     case inaccessible
-    case iCloudNotAcknowledged
+    case inICloud
 
     var errorDescription: String? {
         switch self {
@@ -28,9 +28,19 @@ enum LocalExportFolderError: LocalizedError {
             "Choose an archive folder in Files before enabling local export."
         case .inaccessible:
             "The archive folder is no longer accessible. Choose it again in Files."
-        case .iCloudNotAcknowledged:
-            "The archive folder is in iCloud, so exports there leave this device. Open the destination and confirm, or choose another folder."
+        case .inICloud:
+            "The archive folder is in iCloud Drive, and KeepMyMetrics no longer exports there. Open the destination and choose a folder On My iPhone."
         }
+    }
+}
+
+/// #205: 1.0 never exports to iCloud Drive. Health data written there would leave the
+/// device for a cloud the person may not mean to use, so such a folder is refused.
+enum ICloudFolderPolicy {
+    /// The refusal to show for a picked folder, or nil when it can be used.
+    static func refusal(for url: URL) -> String? {
+        guard FolderRisk.isInICloud(url) else { return nil }
+        return "This folder is in iCloud Drive. Health data written here would leave \(DeviceNoun.thisDevice), so KeepMyMetrics can't export to it. Choose a folder On My iPhone, or a server you run."
     }
 }
 
@@ -276,16 +286,6 @@ struct BookmarkedExportFolder: LocalExportFolderStorage {
         )
     }
 
-    #if DEBUG
-    /// UI-test fixtures live in the app container, where no security scope can start.
-    func saveUnscopedFolder(_ url: URL) throws {
-        try FileWriteKit.writeAtomically(
-            SecurityScopedBookmark.create(fromAccessibleURL: url),
-            to: DestinationSidecar.localFolderBookmark.url(in: root())
-        )
-    }
-    #endif
-
     func accessibleFolderName() -> String? {
         guard let root = try? root(), let access = try? access(root: root) else { return nil }
         return access.url.lastPathComponent
@@ -298,10 +298,10 @@ struct BookmarkedExportFolder: LocalExportFolderStorage {
             throw LocalExportFolderError.notSelected
         }
         let resolved = try SecurityScopedBookmark.resolve(bookmark)
-        // Every run, test and export reaches the folder here, so an iCloud folder that
-        // was not acknowledged never receives a write.
-        if ICloudFolderAcknowledgement.app.needsAcknowledgement(resolved.url) {
-            throw LocalExportFolderError.iCloudNotAcknowledged
+        // Every run, test and export reaches the folder here, so an iCloud folder saved
+        // before 1.0 refused them never receives another write.
+        if FolderRisk.isInICloud(resolved.url) {
+            throw LocalExportFolderError.inICloud
         }
         let access: SecurityScopedAccess
         #if DEBUG

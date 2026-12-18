@@ -4,7 +4,7 @@ KeepMyMetrics reads the Health types you choose and delivers them to destination
 • Home Assistant, as sensors through MQTT discovery, or through a webhook
 • An MQTT broker, such as the Mosquitto add-on
 • Your own server, over HTTPS
-• A folder in Files, on your iPhone or in iCloud Drive
+• A folder in Files, on your iPhone
 
 No account, and no cloud of ours. Data goes straight from your iPhone to your destination, and we never see it. There are no analytics.
 

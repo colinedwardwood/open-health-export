@@ -25,10 +25,8 @@ final class OnboardingModel {
     var selected: Set<MetricID>
     private(set) var folderName: String?
     private(set) var destinationReady = false
-    /// A picked folder in iCloud Drive, held until acknowledged (#59).
-    private(set) var pendingICloudFolder: URL?
-    /// The warning for `pendingICloudFolder`, computed once when it is picked.
-    private(set) var iCloudWarning: String?
+    /// Why the picked folder was refused: it is in iCloud Drive (#205).
+    private(set) var iCloudRefusal: String?
     private(set) var work: Work = .idle
     private(set) var exportProgress: Double = 0
     private(set) var exportSummary: String?
@@ -91,23 +89,10 @@ final class OnboardingModel {
     /// confirm test. The archive is only enabled once that passes.
 
     func useFolder(_ url: URL) async {
-        guard !ICloudFolderAcknowledgement.app.needsAcknowledgement(url) else {
-            pendingICloudFolder = url
-            iCloudWarning = FolderRisk.iCloudSyncWarning(for: url, device: DeviceNoun.thisDevice)
-            return
-        }
-        pendingICloudFolder = nil
-        iCloudWarning = nil
+        iCloudRefusal = ICloudFolderPolicy.refusal(for: url)
+        guard iCloudRefusal == nil else { return }
         do {
-            #if DEBUG
-            if UITestFixtures.seedsICloudFolder {
-                folderName = try UITestFixtures.chooseFixtureFolder(url)
-            } else {
-                folderName = try services.destinations.chooseLocalExportFolder(url)
-            }
-            #else
             folderName = try services.destinations.chooseLocalExportFolder(url)
-            #endif
         } catch {
             work = .failed("That folder can't be used. Choose another one.")
             return
@@ -135,15 +120,8 @@ final class OnboardingModel {
         }
     }
 
-    func acknowledgeICloudFolder() async {
-        guard let url = pendingICloudFolder else { return }
-        ICloudFolderAcknowledgement.app.acknowledge(url)
-        await useFolder(url)
-    }
-
-    func declineICloudFolder() {
-        pendingICloudFolder = nil
-        iCloudWarning = nil
+    func dismissICloudRefusal() {
+        iCloudRefusal = nil
     }
 
     #if DEBUG

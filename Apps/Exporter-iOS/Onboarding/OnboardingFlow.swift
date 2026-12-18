@@ -285,12 +285,8 @@ private struct DestinationStep: View {
                 .buttonStyle(.plain)
                 .disabled(model.isWorking)
                 .accessibilityIdentifier("onboarding-choose-files")
-                if let warning = model.iCloudWarning {
-                    ICloudFolderWarning(
-                        warning: warning,
-                        acknowledge: { Task { await model.acknowledgeICloudFolder() } },
-                        decline: model.declineICloudFolder
-                    )
+                if let refusal = model.iCloudRefusal {
+                    ICloudFolderRefusal(refusal: refusal, chooseAnother: model.dismissICloudRefusal)
                 }
                 WorkStatus(work: model.work)
                 Label(
