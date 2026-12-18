@@ -986,8 +986,8 @@ public struct ExportRun: Sendable {
 
         let timings: [(firstObservedAtEpoch: TimeInterval, latency: TimeInterval)] =
             pairs.compactMap { pair in
-                guard let observedAt = Self.parseISO8601(pair.observedAt),
-                      let end = Self.parseISO8601(pair.end) else {
+                guard let observedAt = UTCTimestamp.parse(pair.observedAt),
+                      let end = UTCTimestamp.parse(pair.end) else {
                     return nil
                 }
                 let latency = observedAt.timeIntervalSince(end)
@@ -1254,15 +1254,6 @@ public struct ExportRun: Sendable {
                 )
             )
         }
-    }
-
-    private static func parseISO8601(_ value: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = fractional.date(from: value) {
-            return date
-        }
-        return ISO8601DateFormatter().date(from: value)
     }
 
     private func writeLedgerHeadSeal() async throws {

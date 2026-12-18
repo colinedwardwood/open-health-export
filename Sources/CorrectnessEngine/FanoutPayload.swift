@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 
 import CoreDomain
+import CoreTemporal
 import EnginePorts
 import Foundation
 import WireFormat
@@ -88,7 +89,7 @@ enum FanoutPayload {
     }
 
     private static func parseUTC(_ string: String) -> Date? {
-        if let date = try? Date(string, strategy: .iso8601) {
+        if let date = UTCTimestamp.parse(string) {
             return date
         }
         return ExportScopeGate.dayStartUTC(String(string.prefix(10)))
