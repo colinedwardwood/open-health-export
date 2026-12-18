@@ -5,7 +5,9 @@ import Foundation
 import Testing
 
 /// #207: nothing in the 1.0 iPhone bundle (app, widget, shared code) fetches the advisory feed, so no automatic request goes
-/// to a project-operated host. Delete this test when the feed returns in 1.0.1 (#67).
+/// to a project-operated host. This guards the source: the feed's modules stay linked
+/// for 1.0.1, and the no-request behaviour itself is checked on a device by manual step
+/// M10 (`qa/test-overrides.md`). Delete this test when the feed returns in 1.0.1 (#67).
 @Test func theIPhoneAppNeverReachesTheAdvisoryFeed() throws {
     let app = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()

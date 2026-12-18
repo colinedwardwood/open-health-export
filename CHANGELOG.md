@@ -30,7 +30,7 @@ Initial release (iPhone only; the Mac companion is planned for 1.1).
 - A one-time purchase adds automatic exports. There is no subscription. Updates are never
   part of the purchase.
 - Demo mode shows plausible values and writes to a separate output.
-- Exports only to a folder on your iPhone: folders in iCloud Drive are refused.
+- Warns before writing to a folder in iCloud Drive, and writes nothing there until you confirm.
 - Makes no network request to any host of ours; it connects only to the destinations you set up.
 
 ### Honest limits
