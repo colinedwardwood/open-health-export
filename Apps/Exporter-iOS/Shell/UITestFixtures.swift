@@ -89,10 +89,10 @@ enum UITestFixtures {
 
     // MARK: Seeds
 
-    /// Each case starts from an empty network ledger and
-    /// no destination records, so a default-configuration case sees what a new install
-    /// sees. Snapshot files and destination reports survive across cases in one
-    /// simulator; leaving them would put a prior case's banners and hops on this one.
+    /// Each case starts from an empty network ledger and no destination records, so a
+    /// default-configuration case sees what a new install sees. Snapshot files and
+    /// destination reports survive across cases in one simulator; leaving them would put
+    /// a prior case's banners and hops on this one.
     static func resetSeededSurfaces() throws {
         EgressAttemptLog.wipePersistent()
         if let directory = StatusSnapshotLocation.directory() {

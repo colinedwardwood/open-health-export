@@ -137,9 +137,7 @@ developer-operated Health-data service. Authoritative egress:
 [`compliance/egress-inventory.json`](compliance/egress-inventory.json).
 
 The 1.0 iPhone app has no built-in network host: it connects only to destinations
-you set up. The source keeps a signed security-advisory feed
-(`https://advisories.cewdesign.com/advisories/v1.json`) that 1.0 never fetches; it
-is planned to return, off by default, in 1.0.1. Plain HTTP
+you set up (see [`PRIVACY.md`](PRIVACY.md) for the advisory feed planned for 1.0.1). Plain HTTP
 on the LAN is allowed only through `NSAllowsLocalNetworking`. Any
 `NSAllowsArbitraryLoads` key in an app Info.plist fails `policycheck`.
 

@@ -1,7 +1,7 @@
 # Publish a security advisory (in-app feed)
 
-Not used for 1.0, which never fetches the feed (#207). Applies from 1.0.1, once the feed is hosted at `https://advisories.cewdesign.com/advisories/v1.json`
-(#67). The mechanics and key handling are in
+Not used for 1.0, which never fetches the feed (#207). Applies from 1.0.1, once the feed is
+hosted at `https://advisories.cewdesign.com/advisories/v1.json` (#67). The mechanics and key handling are in
 [`docs/03-implementation/advisory-signing.md`](../03-implementation/advisory-signing.md); this
 page is the decision procedure around them.
 

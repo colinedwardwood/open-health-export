@@ -4,14 +4,14 @@
 import Foundation
 import Testing
 
-/// #207: the 1.0 iPhone app never fetches the advisory feed, so no automatic request goes
+/// #207: nothing in the 1.0 iPhone bundle (app, widget, shared code) fetches the advisory feed, so no automatic request goes
 /// to a project-operated host. Delete this test when the feed returns in 1.0.1 (#67).
 @Test func theIPhoneAppNeverReachesTheAdvisoryFeed() throws {
     let app = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
-        .appendingPathComponent("Apps/Exporter-iOS")
+        .appendingPathComponent("Apps")
     let files = try #require(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil))
     var offenders: [String] = []
     for case let file as URL in files where file.pathExtension == "swift" {

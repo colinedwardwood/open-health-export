@@ -45,9 +45,8 @@ issue an in-place update signed as this project.
 
 ## Incident continuity
 
-We can **inform** users who opted in to the security-notices feed (see `PRIVACY.md`), within
-one visible foreground launch, once it is hosted (#67).
-Everyone else is reached only through GitHub and App Store release notes. We cannot
+1.0 has no in-app notice feed; it is planned for 1.0.1 (#67). Until then everyone is reached
+only through GitHub and App Store release notes. We cannot
 **change** what an installed app does remotely. There is no remote
 configuration or feature-flag service. Containment is therefore:
 
