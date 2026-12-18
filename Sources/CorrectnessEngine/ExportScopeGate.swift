@@ -81,11 +81,11 @@ public enum ExportScopeViolation: Error, Equatable, Sendable {
 /// - An absent end is allowed and means open-ended: the grant runs to now and past it.
 /// - The window is start-inclusive and end-exclusive, matching
 ///   `DestinationExportScope.allows(metric:sampleStart:)`.
-/// - Day metadata (`PendingBatch.rangeStartDay`, `GapRecord.rangeEndDay`) denotes UTC
-///   days and is read as the half-open instant interval
-///   `[startDay 00:00Z, endDay 00:00Z + 24h)`. That whole interval must fall inside the
-///   grant, because a batch queued under a wider grant must not be delivered after the
-///   user narrows it.
+/// - Day metadata (`PendingBatch.rangeStartDay`, `GapRecord.rangeEndDay`) denotes local
+///   days in the export's time zone (#223) and is read as the half-open instant interval
+///   `[startDay local midnight, the midnight after endDay)`. That whole interval must
+///   fall inside the grant, because a batch queued under a wider grant must not be
+///   delivered after the user narrows it.
 public enum ExportScopeGate {
     /// A destination with no chosen metrics or no start date receives nothing.
     public static func requireConfigured(_ scope: DestinationExportScope) throws {
@@ -130,14 +130,15 @@ public enum ExportScopeGate {
         }
     }
 
-    /// A queued batch or a reconcile gap, which carry UTC day strings rather than
-    /// instants. The start day is always required because the grant's start always
+    /// A queued batch or a reconcile gap, which carry local day strings rather than
+    /// instants; `context` is the zone they are read in. The start day is always required because the grant's start always
     /// exists; the end day is required only when the grant has an end to check against.
     public static func require(
         metric: MetricID,
         rangeStartDay: String?,
         rangeEndDay: String?,
-        scope: DestinationExportScope
+        scope: DestinationExportScope,
+        context: TemporalContext
     ) throws {
         try require(metric: metric, scope: scope)
         guard let startInclusive = scope.startInclusive else {
@@ -148,9 +149,10 @@ public enum ExportScopeGate {
             rangeStartDay,
             boundary: .rangeStart,
             metric: metric,
-            scope: scope
+            scope: scope,
+            context: context
         )
-        guard startDay >= startInclusive else {
+        guard startDay.start >= startInclusive else {
             throw ExportScopeViolation.rangeBeforeStart(
                 destinationID: scope.destinationID,
                 metric: metric
@@ -164,16 +166,17 @@ public enum ExportScopeGate {
             rangeEndDay,
             boundary: .rangeEnd,
             metric: metric,
-            scope: scope
+            scope: scope,
+            context: context
         )
-        guard endDay >= startDay else {
+        guard endDay.start >= startDay.start else {
             throw ExportScopeViolation.rangeDaysReversed(
                 destinationID: scope.destinationID,
                 metric: metric
             )
         }
         guard let endExclusive = scope.endExclusive else { return }
-        guard endDay.addingTimeInterval(secondsPerDay) <= endExclusive else {
+        guard endDay.end <= endExclusive else {
             throw ExportScopeViolation.rangeAtOrAfterEnd(
                 destinationID: scope.destinationID,
                 metric: metric
@@ -200,8 +203,9 @@ public enum ExportScopeGate {
         _ value: String?,
         boundary: ExportScopeDayBoundary,
         metric: MetricID,
-        scope: DestinationExportScope
-    ) throws -> Date {
+        scope: DestinationExportScope,
+        context: TemporalContext
+    ) throws -> DateInterval {
         guard let value else {
             throw ExportScopeViolation.rangeDayMissing(
                 destinationID: scope.destinationID,
@@ -209,7 +213,8 @@ public enum ExportScopeGate {
                 boundary: boundary
             )
         }
-        guard let start = dayStartUTC(value) else {
+        // The strict format check stays zone-free; only the day's instants are local.
+        guard dayStartUTC(value) != nil, let interval = context.interval(ofDay: value) else {
             throw ExportScopeViolation.rangeDayMalformed(
                 destinationID: scope.destinationID,
                 metric: metric,
@@ -217,7 +222,7 @@ public enum ExportScopeGate {
                 value: value
             )
         }
-        return start
+        return interval
     }
 
     /// Strict `yyyy-MM-dd`: ten ASCII characters, zero-padded fields, real calendar

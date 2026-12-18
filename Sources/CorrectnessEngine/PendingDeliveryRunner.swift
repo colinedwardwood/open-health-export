@@ -16,6 +16,8 @@ public struct PendingDeliveryRunner: Sendable {
     public var destinationName: String
     public var clock: any Clock
     public var scope: DestinationExportScope?
+    /// The zone queued batches' day labels were written in (#223).
+    public var dayContext: TemporalContext
     #if DEBUG
     public var faults: any ExportFaultInjector = NoExportFaults()
     #endif
@@ -25,13 +27,15 @@ public struct PendingDeliveryRunner: Sendable {
         store: any StateStore,
         destinationName: String = "local-file",
         clock: any Clock = SystemClock(),
-        scope: DestinationExportScope? = nil
+        scope: DestinationExportScope? = nil,
+        dayContext: TemporalContext
     ) {
         self.destination = destination
         self.store = store
         self.destinationName = destinationName
         self.clock = clock
         self.scope = scope
+        self.dayContext = dayContext
     }
 
     @discardableResult
@@ -119,6 +123,7 @@ public struct PendingDeliveryRunner: Sendable {
             faults: faults,
             clock: clock,
             scope: grant,
+            dayContext: dayContext,
             skipRangeGate: skipRangeGate
         )
         #else
@@ -129,6 +134,7 @@ public struct PendingDeliveryRunner: Sendable {
             store: store,
             clock: clock,
             scope: grant,
+            dayContext: dayContext,
             skipRangeGate: skipRangeGate
         )
         #endif

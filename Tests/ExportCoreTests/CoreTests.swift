@@ -347,7 +347,8 @@ private struct DeviceLockedSource: SampleSource {
     let skipped = try await PendingDeliveryRunner(
         destination: .testing(LocalFileSink(directory: mqttDir)),
         store: store,
-        destinationName: mqtt.rawValue
+        destinationName: mqtt.rawValue,
+        dayContext: .utc
     ).runOnce()
     #expect(skipped.map(\.accepted) == [1])
     #expect(try await store.transact { try $0.pendingBatches().count } == 1)
@@ -357,7 +358,8 @@ private struct DeviceLockedSource: SampleSource {
     let remaining = try await PendingDeliveryRunner(
         destination: .testing(LocalFileSink(directory: httpsDir)),
         store: store,
-        destinationName: https.rawValue
+        destinationName: https.rawValue,
+        dayContext: .utc
     ).runOnce()
     #expect(remaining.map(\.accepted) == [1])
     #expect(try await store.transact { try $0.pendingBatches().isEmpty })
@@ -2994,7 +2996,8 @@ private struct OneExportFault: ExportFaultInjector {
 
     _ = try await PendingDeliveryRunner(
         destination: .testing(LocalFileSink(directory: destinationURL)),
-        store: reopened
+        store: reopened,
+        dayContext: .utc
     ).runOnce()
     #expect(try await reopened.transact { try $0.pendingBatches() }.isEmpty)
 
@@ -3088,7 +3091,8 @@ func replayP4KillResumeCounterexample(
         } else {
             let replay = PendingDeliveryRunner(
                 destination: .testing(LocalFileSink(directory: destinationURL)),
-                store: store
+                store: store,
+                dayContext: .utc
             )
             _ = try await replay.runOnce()
             #expect(try await store.transact { try $0.pendingBatches() }.isEmpty)
@@ -3175,7 +3179,8 @@ private func runUntilProcessExitSeam() async throws {
         if !(try await store.transact { try $0.pendingBatches() }).isEmpty {
             let replay = PendingDeliveryRunner(
                 destination: .testing(LocalFileSink(directory: destinationURL)),
-                store: store
+                store: store,
+                dayContext: .utc
             )
             _ = try await replay.runOnce()
         }
@@ -3460,7 +3465,8 @@ private func runUntilProcessExitSeam() async throws {
     let runner = PendingDeliveryRunner(
         destination: .testing(LocalFileSink(directory: destination)),
         store: store,
-        clock: FrozenClock(instant: Date(timeIntervalSince1970: 123))
+        clock: FrozenClock(instant: Date(timeIntervalSince1970: 123)),
+        dayContext: .utc
     )
     let receipts = try await runner.runOnce()
     #expect(receipts.map(\.accepted) == [1])
@@ -3498,7 +3504,8 @@ private func runUntilProcessExitSeam() async throws {
     let runner = PendingDeliveryRunner(
         destination: .testing(LocalFileSink(directory: destination)),
         store: store,
-        clock: FrozenClock(instant: Date(timeIntervalSince1970: 123))
+        clock: FrozenClock(instant: Date(timeIntervalSince1970: 123)),
+        dayContext: .utc
     )
     await #expect(throws: Error.self) {
         _ = try await runner.runOnce()

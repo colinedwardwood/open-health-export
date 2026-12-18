@@ -17,6 +17,7 @@ enum DeliveryExecutor {
         store: any StateStore,
         clock: any Clock = SystemClock(),
         scope: DestinationExportScope? = nil,
+        dayContext: TemporalContext,
         skipRangeGate: Bool = false
     ) async throws -> DeliveryReceipt {
         try await sendImpl(
@@ -26,6 +27,7 @@ enum DeliveryExecutor {
             store: store,
             clock: clock,
             scope: scope,
+            dayContext: dayContext,
             skipRangeGate: skipRangeGate,
             beforeAckObservation: {}
         )
@@ -40,6 +42,7 @@ enum DeliveryExecutor {
         faults: any ExportFaultInjector,
         clock: any Clock = SystemClock(),
         scope: DestinationExportScope? = nil,
+        dayContext: TemporalContext,
         skipRangeGate: Bool = false
     ) async throws -> DeliveryReceipt {
         try await sendImpl(
@@ -49,6 +52,7 @@ enum DeliveryExecutor {
             store: store,
             clock: clock,
             scope: scope,
+            dayContext: dayContext,
             skipRangeGate: skipRangeGate,
             beforeAckObservation: { try faults.hit(.afterDestinationWriteBeforeAck) }
         )
@@ -62,6 +66,7 @@ enum DeliveryExecutor {
         store: any StateStore,
         clock: any Clock,
         scope: DestinationExportScope?,
+        dayContext: TemporalContext,
         skipRangeGate: Bool,
         beforeAckObservation: () throws -> Void
     ) async throws -> DeliveryReceipt {
@@ -72,7 +77,8 @@ enum DeliveryExecutor {
                     metric: batch.metric,
                     rangeStartDay: batch.rangeStartDay,
                     rangeEndDay: batch.rangeEndDay,
-                    scope: scope
+                    scope: scope,
+                    context: dayContext
                 )
             }
         }

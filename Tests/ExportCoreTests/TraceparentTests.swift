@@ -166,7 +166,8 @@ import WireFormat
         destination: .testing(sink),
         destinationName: "https",
         store: store,
-        clock: FrozenClock(instant: Date(timeIntervalSince1970: 1_700_000_000))
+        clock: FrozenClock(instant: Date(timeIntervalSince1970: 1_700_000_000)),
+        dayContext: .utc
     )
     #expect(receipt.traceparentAutoDisabled)
     let journal = try store.transaction.loadJournal()

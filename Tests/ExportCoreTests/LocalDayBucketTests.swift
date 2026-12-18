@@ -99,3 +99,57 @@ private actor RecordingStatistics: StatisticsSource {
     #expect(outcome.kind == .success, "\(outcome)")
     #expect(await statistics.askedDays == ["2026-01-15"])
 }
+
+/// A grant starting at local midnight covers that local day's batch (#223).
+@Test func aGrantFromLocalMidnightDeliversThatLocalDay() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-localday-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let out = root.appendingPathComponent("out")
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    let metric = MetricCatalog.stepCount.id
+    let outcome = try await ExportRun(
+        source: FixtureSource(pages: [SamplePage(
+            samples: [lateEveningSteps()], tombstones: [], metric: metric,
+            anchorBlob: Data([0x01]), observedThrough: Date(timeIntervalSince1970: 0),
+            dayContext: losAngeles
+        )]),
+        destination: .testing(LocalFileSink(directory: out)),
+        store: MemoryStateStore(),
+        metric: metric,
+        scratchDirectory: root.appendingPathComponent("scratch"),
+        envelope: testEnvelope(),
+        temporal: losAngeles,
+        scope: try DestinationExportScope(
+            destinationID: "local-file",
+            metrics: [metric],
+            // Midnight on 15 January in Los Angeles.
+            startInclusive: try #require(ISO8601DateFormatter().date(from: "2026-01-15T08:00:00Z"))
+        )
+    ).run()
+    #expect(outcome.kind == .success, "\(outcome)")
+    let files = try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil)
+        .filter { $0.pathExtension == "ndjson" }
+    #expect(!files.isEmpty)
+}
+
+/// The range gate reads day labels as local days: a grant of exactly 15 January in Los
+/// Angeles admits that day and refuses the days either side.
+@Test func theRangeGateReadsDaysInTheExportsZone() throws {
+    let metric = MetricCatalog.stepCount.id
+    let formatter = ISO8601DateFormatter()
+    let scope = try DestinationExportScope(
+        destinationID: "local-file",
+        metrics: [metric],
+        startInclusive: try #require(formatter.date(from: "2026-01-15T08:00:00Z")),
+        endExclusive: try #require(formatter.date(from: "2026-01-16T08:00:00Z"))
+    )
+    func gate(_ day: String) -> Bool {
+        (try? ExportScopeGate.require(
+            metric: metric, rangeStartDay: day, rangeEndDay: day, scope: scope, context: losAngeles
+        )) != nil
+    }
+    #expect(gate("2026-01-15"))
+    #expect(!gate("2026-01-14"))
+    #expect(!gate("2026-01-16"))
+}

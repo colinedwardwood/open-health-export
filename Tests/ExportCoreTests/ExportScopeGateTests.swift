@@ -33,7 +33,8 @@ private let gateSteps = MetricID(rawValue: "step_count")
         destination: .testing(LocalFileSink(directory: root)),
         store: store,
         destinationName: gateDestination,
-        scope: narrowed
+        scope: narrowed,
+        dayContext: .utc
     )
 
     await #expect(
@@ -85,7 +86,8 @@ private func gateDay(_ day: String) throws -> Date {
             metric: gateHeart,
             rangeStartDay: "2024-01-15",
             rangeEndDay: "2024-01-15",
-            scope: scope
+            scope: scope,
+            context: .utc
         )
     }
 }
@@ -111,7 +113,8 @@ private func gateDay(_ day: String) throws -> Date {
         metric: gateHeart,
         rangeStartDay: "2099-06-01",
         rangeEndDay: nil,
-        scope: scope
+        scope: scope,
+        context: .utc
     )
 }
 
@@ -138,7 +141,8 @@ private func gateDay(_ day: String) throws -> Date {
             metric: gateSteps,
             rangeStartDay: "2024-01-15",
             rangeEndDay: "2024-01-15",
-            scope: scope
+            scope: scope,
+            context: .utc
         )
     }
 }
@@ -187,13 +191,15 @@ private func gateDay(_ day: String) throws -> Date {
         metric: gateHeart,
         rangeStartDay: "2024-01-10",
         rangeEndDay: "2024-01-31",
-        scope: scope
+        scope: scope,
+        context: .utc
     )
     try ExportScopeGate.require(
         metric: gateHeart,
         rangeStartDay: "2024-01-15",
         rangeEndDay: "2024-01-15",
-        scope: scope
+        scope: scope,
+        context: .utc
     )
 }
 
@@ -214,7 +220,8 @@ private func gateDay(_ day: String) throws -> Date {
             metric: gateHeart,
             rangeStartDay: "2024-01-09",
             rangeEndDay: "2024-01-31",
-            scope: scope
+            scope: scope,
+            context: .utc
         )
     }
     // The grant's end is an exclusive instant, so a batch covering the boundary day
@@ -224,7 +231,8 @@ private func gateDay(_ day: String) throws -> Date {
             metric: gateHeart,
             rangeStartDay: "2024-02-01",
             rangeEndDay: "2024-02-01",
-            scope: scope
+            scope: scope,
+            context: .utc
         )
     }
     #expect(throws: atOrAfterEnd) {
@@ -232,7 +240,8 @@ private func gateDay(_ day: String) throws -> Date {
             metric: gateHeart,
             rangeStartDay: "2024-01-10",
             rangeEndDay: "2024-02-01",
-            scope: scope
+            scope: scope,
+            context: .utc
         )
     }
 }
@@ -254,7 +263,8 @@ private func gateDay(_ day: String) throws -> Date {
             metric: gateHeart,
             rangeStartDay: "2024-01-10",
             rangeEndDay: "2024-01-10",
-            scope: scope
+            scope: scope,
+            context: .utc
         )
     }
 }
@@ -271,7 +281,8 @@ private func gateDay(_ day: String) throws -> Date {
             metric: gateHeart,
             rangeStartDay: "2024-01-20",
             rangeEndDay: "2024-01-15",
-            scope: scope
+            scope: scope,
+            context: .utc
         )
     }
 }
@@ -290,7 +301,8 @@ private func gateDay(_ day: String) throws -> Date {
             metric: gateHeart,
             rangeStartDay: nil,
             rangeEndDay: "2024-01-15",
-            scope: bounded
+            scope: bounded,
+            context: .utc
         )
     }
     #expect(
@@ -304,7 +316,8 @@ private func gateDay(_ day: String) throws -> Date {
             metric: gateHeart,
             rangeStartDay: "2024-01-15",
             rangeEndDay: nil,
-            scope: bounded
+            scope: bounded,
+            context: .utc
         )
     }
     // An open-ended grant still needs a start day: the grant's start always exists.
@@ -313,7 +326,8 @@ private func gateDay(_ day: String) throws -> Date {
             metric: gateHeart,
             rangeStartDay: nil,
             rangeEndDay: nil,
-            scope: openEnded
+            scope: openEnded,
+            context: .utc
         )
     }
 }
@@ -354,7 +368,8 @@ private func gateDay(_ day: String) throws -> Date {
                 metric: gateHeart,
                 rangeStartDay: value,
                 rangeEndDay: "2024-01-15",
-                scope: scope
+                scope: scope,
+                context: .utc
             )
         }
     }
@@ -370,7 +385,8 @@ private func gateDay(_ day: String) throws -> Date {
             metric: gateHeart,
             rangeStartDay: "2024-01-15",
             rangeEndDay: "2024-01-99",
-            scope: scope
+            scope: scope,
+            context: .utc
         )
     }
     // Corrupt end metadata denies even when the grant has no end to check against.
@@ -386,7 +402,8 @@ private func gateDay(_ day: String) throws -> Date {
             metric: gateHeart,
             rangeStartDay: "2024-01-15",
             rangeEndDay: "not-a-day",
-            scope: openEnded
+            scope: openEnded,
+            context: .utc
         )
     }
 }

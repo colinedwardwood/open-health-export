@@ -76,6 +76,19 @@ public struct TemporalContext: Sendable {
         dayKeys().day(ofTimestamp: string)
     }
 
+    /// The instants `[local midnight, next local midnight)` of a `yyyy-MM-dd` day in
+    /// this context's zone. Nil when `day` is not a real calendar day.
+    public func interval(ofDay day: String) -> DateInterval? {
+        let parts = day.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
+        guard parts.count == 3, let year = parts[0], let month = parts[1], let dayOfMonth = parts[2]
+        else { return nil }
+        let calendar = calendar()
+        guard let start = calendar.date(from: DateComponents(year: year, month: month, day: dayOfMonth)),
+              let end = calendar.date(byAdding: .day, value: 1, to: start)
+        else { return nil }
+        return DateInterval(start: start, end: end)
+    }
+
     /// One calendar for many day keys.
     public func dayKeys() -> DayKeys {
         DayKeys(calendar: calendar())

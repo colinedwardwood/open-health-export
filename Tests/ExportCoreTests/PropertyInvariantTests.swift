@@ -423,7 +423,8 @@ private func statefulExportTrace(seed: Int, steps: Int = 24) async throws -> Sta
     await sink.allowDelivery()
     _ = try await PendingDeliveryRunner(
         destination: destination,
-        store: store
+        store: store,
+        dayContext: .utc
     ).runOnce()
     #expect(try await store.transact { try $0.pendingBatches() }.isEmpty)
     #expect(await sink.liveUUIDs() == [uuid])

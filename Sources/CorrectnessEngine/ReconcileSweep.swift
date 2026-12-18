@@ -573,7 +573,8 @@ public struct ReconcileSweep: Sendable {
                 metric: metric,
                 rangeStartDay: day,
                 rangeEndDay: day,
-                scope: scope
+                scope: scope,
+                context: temporal
             )
             return true
         } catch {
@@ -615,6 +616,7 @@ public struct ReconcileSweep: Sendable {
             store: store,
             clock: clock,
             scope: dest.scope,
+            dayContext: temporal,
             skipRangeGate: url.path != pending.payloadURL
         )
     }
