@@ -142,7 +142,7 @@ enum ContinuedBackfillCoordinator {
         guard #available(iOS 26.0, *) else { return }
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: identifier,
-            using: nil
+            using: .main
         ) { task in
             guard let continued = task as? BGContinuedProcessingTask else {
                 task.setTaskCompleted(success: false)
@@ -191,10 +191,13 @@ enum BackgroundTaskCoordinator {
     static let refreshIdentifier = IdentifierRoot.qualified("refresh")
     static let processingIdentifier = IdentifierRoot.qualified("processing")
 
+    /// The handlers run on the main queue: this type is main-actor isolated, so a
+    /// handler iOS called on its own background queue (`using: nil`) trapped the
+    /// Swift 6 runtime isolation check and killed the app on every wake.
     static func register() {
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: refreshIdentifier,
-            using: nil
+            using: .main
         ) { task in
             guard let refresh = task as? BGAppRefreshTask else {
                 task.setTaskCompleted(success: false)
@@ -206,7 +209,7 @@ enum BackgroundTaskCoordinator {
         }
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: processingIdentifier,
-            using: nil
+            using: .main
         ) { task in
             guard let processing = task as? BGProcessingTask else {
                 task.setTaskCompleted(success: false)
