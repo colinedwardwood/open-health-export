@@ -140,6 +140,7 @@ enum ContinuedBackfillCoordinator {
 
     static func register() {
         guard #available(iOS 26.0, *) else { return }
+        // On the main queue, like BackgroundTaskCoordinator.register.
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: identifier,
             using: .main
@@ -148,7 +149,7 @@ enum ContinuedBackfillCoordinator {
                 task.setTaskCompleted(success: false)
                 return
             }
-            Task { @MainActor in
+            Task {
                 let mode = BackfillMode(
                     rawValue: UserDefaults.standard.string(forKey: modeKey) ?? ""
                 ) ?? .aggregateOnly
@@ -156,7 +157,7 @@ enum ContinuedBackfillCoordinator {
                     try await AppExport.service.runBackfill(mode: mode)
                 }
                 continued.progress.totalUnitCount = 1
-                continued.expirationHandler = {
+                continued.expirationHandler = { @Sendable in
                     work.cancel()
                 }
                 do {
@@ -203,9 +204,7 @@ enum BackgroundTaskCoordinator {
                 task.setTaskCompleted(success: false)
                 return
             }
-            Task { @MainActor in
-                handle(refresh, trigger: .bgAppRefresh)
-            }
+            handle(refresh, trigger: .bgAppRefresh)
         }
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: processingIdentifier,
@@ -215,9 +214,7 @@ enum BackgroundTaskCoordinator {
                 task.setTaskCompleted(success: false)
                 return
             }
-            Task { @MainActor in
-                handle(processing, trigger: .bgProcessing)
-            }
+            handle(processing, trigger: .bgProcessing)
         }
     }
 
@@ -293,7 +290,8 @@ enum BackgroundTaskCoordinator {
             }
             submit()
         }
-        task.expirationHandler = {
+        // @Sendable keeps it off the main actor: iOS does not promise which queue calls it.
+        task.expirationHandler = { @Sendable in
             work.cancel()
         }
     }
