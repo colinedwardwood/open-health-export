@@ -55,8 +55,8 @@ D-24 is decided: Home Assistant MQTT discovery ships in 1.0 (#204).
 
 Next engineering work is milestone **M0 Stabilize**, in this order: #201 (main green and
 protected), #200 (paid AppStore build), #206 (Xcode pin), then #202, #203, #205, #207
-(rejection risks), #204 with #211 (HA discovery and a real-broker test; explain #8 first),
-#208 and #209. Owner actions are the `type:owner-action` issues in M0: #23 first, then #71,
+(rejection risks), #204 (HA discovery), #208 and #209. The real-broker test (#211) and the
+explanation of #8 that #204 asks for are milestone **M2 RC1 + soak**, due before the freeze. Owner actions are the `type:owner-action` issues in M0: #23 first, then #71,
 #20, #21, #22.
 
 ## Conventions that bit us
