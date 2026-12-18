@@ -31,8 +31,11 @@ enum SampleConversion {
         date.ISO8601Format()
     }
 
+    /// Reads both forms this app writes: `formatUTC` has whole seconds, while day bounds
+    /// (`BucketKey.boundsP1D`) carry fractional seconds, which `.iso8601` alone rejects.
     static func parseUTC(_ string: String) -> Date? {
-        try? Date(string, strategy: .iso8601)
+        (try? Date(string, strategy: .iso8601))
+            ?? (try? Date(string, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
     }
 
     static func quantityType(for metric: MetricID) -> HKQuantityType? {
