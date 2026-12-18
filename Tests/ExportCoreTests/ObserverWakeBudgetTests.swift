@@ -47,3 +47,19 @@ private final class Counter: @unchecked Sendable {
     #expect(acknowledged.count == 1)
     #expect(overruns.count == 0)
 }
+
+/// #208: overruns for several types land at once; every one is kept.
+@Test func concurrentWakeLedgerAppendsKeepEveryRecord() async throws {
+    let path = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-overruns-\(UUID().uuidString).log").path
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    let ledger = WakeLedger(path: path)
+    await withTaskGroup(of: Void.self) { group in
+        for index in 0 ..< 64 {
+            group.addTask {
+                try? ledger.append(WakeRecord(trigger: .observerQuery, atEpoch: TimeInterval(index)))
+            }
+        }
+    }
+    #expect(Set(try ledger.records().map(\.atEpoch)) == Set((0 ..< 64).map(TimeInterval.init)))
+}
