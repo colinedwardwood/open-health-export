@@ -27,24 +27,13 @@ The authoritative, machine-checked list is
 - Companion discovery uses Bonjour on the local network and transfer is limited to the paired
   companion, authenticated with a pre-shared key from the pairing code. (The Mac companion is
   not part of the 1.0 iPhone release.)
-- The only built-in Internet host is
-  `https://advisories.cewdesign.com/advisories/v1.json`. Security-advisory fetching is
-  off by default. If you turn on "Check for security notices" in Settings, then at most once per
-  24 hours, on a user-visible foreground launch, the app may send an empty GET carrying only the
-  app's coarse major.minor version in `User-Agent`. The request uses its own ephemeral URL session
-  (no cookies or cache are kept). The returned feed is shown only if its Ed25519 signature verifies
-  against one of two public keys compiled into the app. The schedule has no random delay.
-
-This optional fetch is the one case where the app contacts a host the project operates, so
-this policy does not say the app never contacts the developer. With the setting off, the app
-makes no connection to any project-operated host.
-
-The advisory server and intervening networks necessarily see ordinary connection metadata,
-including the source IP address and time. The request sends no Health data, account identifier,
-device identifier, cookie, authorization value, or request body. Hosting must disable access
-logging where the provider supports it and otherwise minimize retention. This repository cannot
-prove a hosting provider's live configuration; that configuration must be checked before the
-endpoint is operated or a release is submitted.
+- The 1.0 iPhone app contacts no host the project operates. It makes no network request
+  until you set up a destination, and then only to that destination.
+- The source also contains a signed security-advisory feed at
+  `https://advisories.cewdesign.com/advisories/v1.json`. The 1.0 app has no setting for it and
+  never fetches it. It is planned to return, off by default, in 1.0.1 (#67), and this policy
+  will describe it before any build that can fetch it ships. Until then, security notices for
+  1.0 go out as fixed builds, App Store release notes, and GitHub security advisories.
 
 ## Storage, deletion, and consent
 
@@ -54,20 +43,20 @@ device backup. A destination may retain what it receives according to the user's
 the project cannot delete data from a receiver it does not operate.
 
 You can stop future disclosure by disabling or removing destinations, deselecting Health types,
-turning off advisory fetching, and revoking Health access in iOS Settings. Removing local app
+and revoking Health access in iOS Settings. Removing local app
 data does not remove copies already delivered to a user-controlled destination.
 
 ## Apple privacy disclosures
 
 The three committed `PrivacyInfo.xcprivacy` files declare no tracking, no tracking domains, and
 no data collected by the developer. The repository records “Data Not Collected” only as a
-source-level candidate for the App Privacy label: it is valid only if live advisory hosting does
-not retain or expose transport metadata to the project. `policycheck` compares the manifests and
+source-level candidate for the App Privacy label: the 1.0 app sends nothing to the project, and
+user-directed destinations are controlled by the user. `policycheck` compares the manifests and
 candidate assessment with the egress inventory.
 
 This is an engineering assessment, not an App Store Connect declaration and not a representation
 that one has been submitted or approved. Submission readiness is blocked until the built app,
-Xcode privacy report, live advisory-host logging, and current App Store questions are verified.
+Xcode privacy report and current App Store questions are verified.
 
 ## Changes
 

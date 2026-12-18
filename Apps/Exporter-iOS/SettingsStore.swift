@@ -8,10 +8,6 @@ import Foundation
 /// are the keys already on disk and in UI-test launch arguments, so they never change
 /// once shipped. policycheck rejects an `"ohe.` string literal anywhere else in Apps.
 enum SettingKey: String, CaseIterable {
-    case advisoryEnabled = "ohe.advisoryEnabled"
-    case advisoryLastAttemptEpoch = "ohe.advisoryLastAttemptEpoch"
-    case advisoryLastSeenSeq = "ohe.advisoryLastSeenSeq"
-    case advisoryLastVerifiedEpoch = "ohe.advisoryLastVerifiedEpoch"
     case appPrivacyGateEnabled = "ohe.appPrivacyGateEnabled"
     case backfillMode = "ohe.backfillMode"
     /// #68: the last unlock state StoreKit reported, for background wakes and offline.

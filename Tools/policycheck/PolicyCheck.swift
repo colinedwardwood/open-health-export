@@ -616,7 +616,7 @@ struct PolicyCheck {
             )
         }
         if label["submissionReadiness"] as? String
-            != "blocked pending verification of the built privacy report, live advisory-host logging, and current App Store questions"
+            != "blocked pending verification of the built privacy report and current App Store questions"
         {
             problems.append("SEC-60 privacy-label assessment must stay blocked pending live verification")
         }

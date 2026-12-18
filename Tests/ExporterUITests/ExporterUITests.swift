@@ -38,7 +38,6 @@ final class ExporterUITests: XCTestCase {
         app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1"]
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         app.launch()
@@ -53,7 +52,6 @@ final class ExporterUITests: XCTestCase {
             "OHE_RESET_FIRST_RUN": "1",
         ]
         app.launchArguments = [
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         app.launch()
@@ -84,7 +82,6 @@ final class ExporterUITests: XCTestCase {
         app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1"]
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         app.launch()
@@ -107,7 +104,6 @@ final class ExporterUITests: XCTestCase {
             "OHE_SEED_LOCAL_EXPORT_FOLDER": "1",
         ]
         app.launchArguments = [
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         let started = Date()
@@ -177,7 +173,6 @@ final class ExporterUITests: XCTestCase {
         ]
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         app.launch()
@@ -221,7 +216,6 @@ final class ExporterUITests: XCTestCase {
         ]
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         app.launch()
@@ -264,7 +258,6 @@ final class ExporterUITests: XCTestCase {
             ]
             app.launchArguments = [
                 "-ohe.disclosureAcknowledged", "true",
-                "-ohe.advisoryEnabled", "false",
                 "-ohe.appPrivacyGateEnabled", "false",
             ]
             app.launch()
@@ -301,7 +294,6 @@ final class ExporterUITests: XCTestCase {
         app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1"]
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         app.launch()
@@ -334,7 +326,6 @@ final class ExporterUITests: XCTestCase {
         app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1"]
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         app.launch()
@@ -382,7 +373,6 @@ final class ExporterUITests: XCTestCase {
         app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1"]
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         app.launch()
@@ -427,7 +417,6 @@ final class ExporterUITests: XCTestCase {
         app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1"]
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         app.launch()
@@ -475,7 +464,6 @@ final class ExporterUITests: XCTestCase {
             "OHE_SEED_DESTINATION_STATUS": "success",
         ]
         app.launchArguments = [
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         app.launchEnvironment["OHE_RESET_FIRST_RUN"] = "1"
@@ -529,7 +517,6 @@ final class ExporterUITests: XCTestCase {
         ]
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         app.launch()
@@ -609,9 +596,9 @@ final class ExporterUITests: XCTestCase {
         // Not audited: UIKit list headers are reported as partially unsupported Dynamic
         // Type once doubled, which says nothing about the copy.
         XCTAssertTrue(Self.isDoubled(about.label), "About: \(about.label)")
-        let notices = app.switches["settings-security-notices"]
-        for _ in 0 ..< 4 where !notices.exists { app.swipeDown() }
-        XCTAssertTrue(Self.isDoubled(notices.label), "Security notices: \(notices.label)")
+        let lock = app.switches["settings-app-lock"]
+        for _ in 0 ..< 4 where !lock.exists { app.swipeDown() }
+        XCTAssertTrue(Self.isDoubled(lock.label), "App lock: \(lock.label)")
     }
 
     /// Launches past first run with the seeded archive folder added, then opens Data.
@@ -665,7 +652,6 @@ final class ExporterUITests: XCTestCase {
         ]
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         app.launch()
@@ -736,7 +722,6 @@ final class ExporterUITests: XCTestCase {
         ]
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         app.launch()
@@ -1101,7 +1086,6 @@ final class ExporterUITests: XCTestCase {
         app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1"].merging(environment) { _, new in new }
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
-            "-ohe.advisoryEnabled", "false",
             "-ohe.appPrivacyGateEnabled", "false",
         ] + arguments
         app.launch()

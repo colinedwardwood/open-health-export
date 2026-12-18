@@ -27,11 +27,11 @@ Initial release (iPhone only; the Mac companion is planned for 1.1).
 - Status shows each destination in plain words and says what to do when one stops answering.
   History keeps 90 days of runs. The Data tab shows what the app can read.
 - Export now and the Control Centre button run one export whenever you choose.
-- A one-time purchase adds automatic exports. There is no subscription. Security notices and
-  updates are never part of the purchase.
+- A one-time purchase adds automatic exports. There is no subscription. Updates are never
+  part of the purchase.
 - Demo mode shows plausible values and writes to a separate output.
-- Warns before writing to a folder in iCloud Drive, and writes nothing there until you confirm.
-- Optional "Check for security notices" (off by default); see `PRIVACY.md` for what it sends.
+- Exports only to a folder on your iPhone: folders in iCloud Drive are refused.
+- Makes no network request to any host of ours; it connects only to the destinations you set up.
 
 ### Honest limits
 

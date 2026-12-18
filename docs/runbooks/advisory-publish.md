@@ -1,6 +1,6 @@
 # Publish a security advisory (in-app feed)
 
-Applies once the feed is hosted at `https://advisories.cewdesign.com/advisories/v1.json`
+Not used for 1.0, which never fetches the feed (#207). Applies from 1.0.1, once the feed is hosted at `https://advisories.cewdesign.com/advisories/v1.json`
 (#67). The mechanics and key handling are in
 [`docs/03-implementation/advisory-signing.md`](../03-implementation/advisory-signing.md); this
 page is the decision procedure around them.
@@ -9,7 +9,7 @@ page is the decision procedure around them.
 
 Yes if users should act (update, change a setting, revoke something). No for ordinary bugs; use
 release notes and `docs/support/known-issues.md`. Items are display-only: no field changes
-what the app exports. Remember only users who turned on "Check for security notices" see it, so
+what the app exports. Remember only users who turned the feed on in Settings see it, so
 use GitHub security advisories and release notes too.
 
 ## Steps

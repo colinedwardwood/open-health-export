@@ -10,7 +10,6 @@ struct AppEnvironment: Sendable {
     var status: StatusService
     var history: HistoryService
     var destinations: DestinationRepository
-    var advisory: AdvisoryService
     var export: ExportService
     var health: HealthService
 
@@ -18,7 +17,6 @@ struct AppEnvironment: Sendable {
         status: AppStatus.status,
         history: AppStatus.history,
         destinations: AppDestinations.repository,
-        advisory: AppAdvisory.service,
         export: AppExport.service,
         health: AppHealth.service
     )
