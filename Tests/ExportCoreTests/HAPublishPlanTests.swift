@@ -187,3 +187,49 @@ private func stateMessages(_ messages: [HAMessage]) -> [HAMessage] {
     )
     #expect(configuration.metrics == [MetricCatalog.stepCount.id])
 }
+
+/// The aggregate line of a one-day batch, as a JSON object to edit.
+private func haAggregateObject(metric: MetricID, day: String, now: Date) throws -> [String: Any] {
+    let batch = try haAggregateBatch(metric: metric, days: [(day, 9_000, 1)], now: now)
+    let lines = String(decoding: batch, as: UTF8.self).split(separator: "\n")
+    let line = try #require(lines.first { $0.contains("\"kind\":\"aggregate\"") })
+    return try #require(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+}
+
+@Test func aCurrentDayWithNoSamplesShowsZeroForASumAndNothingForAMean() throws {
+    let now = haInstant(hours: 12)
+    var steps = try haAggregateObject(metric: MetricCatalog.stepCount.id, day: "2024-01-01", now: now)
+    var heart = try haAggregateObject(metric: MetricCatalog.heartRate.id, day: "2024-01-01", now: now)
+    steps.removeValue(forKey: "value")
+    heart.removeValue(forKey: "value")
+    let batch = try [steps, heart].map { try JSONSerialization.data(withJSONObject: $0) }
+        .reduce(into: Data()) { $0.append($1); $0.append(0x0A) }
+    let states = stateMessages(try HAPublishPlan.messages(
+        afterBatch: batch,
+        configuration: try haConfiguration(),
+        now: now
+    ))
+    #expect(states.map(\.topic) == ["ohe/6b1c2d3e/v1/state/step_count/sum/P1D"])
+    let state = try #require(states.first)
+    let object = try #require(JSONSerialization.jsonObject(with: state.payload) as? [String: Any])
+    #expect(object["value"] as? Double == 0)
+}
+
+@Test func aLineWithDuplicateSeriesKeysNeverPublishesOutsideTheDeclaredTopic() throws {
+    let now = haInstant(hours: 12)
+    let object = try haAggregateObject(metric: MetricCatalog.stepCount.id, day: "2024-01-01", now: now)
+    let canonical = String(decoding: try JSONSerialization.data(withJSONObject: object, options: .sortedKeys), as: UTF8.self)
+    // The scan reads the first `metricId`; a JSON parse keeps the last one.
+    let tampered = canonical.replacingOccurrences(
+        of: "\"metricId\":\"step_count\"",
+        with: "\"metricId\":\"step_count\",\"metricId\":\"a\\/b\""
+    )
+    #expect(tampered != canonical)
+    let states = stateMessages(try HAPublishPlan.messages(
+        afterBatch: Data((tampered + "\n").utf8),
+        configuration: try haConfiguration(),
+        now: now
+    ))
+    // Whichever duplicate the parser keeps, the state goes to the declared topic or nowhere.
+    #expect(states.allSatisfy { $0.topic == "ohe/6b1c2d3e/v1/state/step_count/sum/P1D" })
+}

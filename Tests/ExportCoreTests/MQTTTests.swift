@@ -280,6 +280,8 @@ import WireFormat
     let sink = MQTTSink(destination: destination, pipe: pipe)
     let receipt = try await sink.send(fileHandle: file.path, idempotencyKey: BatchID(rawValue: "b1"))
     #expect(receipt.accepted == 1)
+    // The batch, then the discovery config that failed: discovery was attempted.
+    #expect(await pipe.publishes == 2)
 }
 
 @Test func mqttSinkRemovesTheHomeAssistantDevice() async throws {
@@ -335,7 +337,7 @@ private actor FailingDisconnect: MQTTBytePipe {
 /// Lets the batch PUBLISH through, then fails every later PUBLISH.
 private actor FailingAfterFirstPublish: MQTTBytePipe {
     let broker: LoopbackMQTTBroker
-    private var publishes = 0
+    private(set) var publishes = 0
 
     init(broker: LoopbackMQTTBroker) {
         self.broker = broker

@@ -29,8 +29,9 @@ public struct HADiscoveryConfiguration: Sendable, Equatable {
     public let metrics: [MetricID]
     /// The retained device config, encoded once per configuration.
     public let deviceConfig: Data
-    /// `MetricDeclaration.homeAssistantSeries` of every declared sensor.
-    let series: Set<String>
+    /// `MetricDeclaration.homeAssistantSeries` of every declared sensor, and whether it is a
+    /// daily sum (a day with no samples is 0) rather than a daily mean (no value at all).
+    let series: [String: Bool]
 
     public init(
         exporterId: String,
@@ -46,7 +47,10 @@ public struct HADiscoveryConfiguration: Sendable, Equatable {
         self.productName = productName
         self.softwareVersion = softwareVersion
         self.metrics = declarations.map(\.id)
-        self.series = Set(declarations.map(\.homeAssistantSeries))
+        self.series = Dictionary(
+            declarations.map { ($0.homeAssistantSeries, $0.dailyStatistic == .sum) },
+            uniquingKeysWith: { first, _ in first }
+        )
         self.deviceConfig = try HADiscovery.encodeDeviceConfig(
             exporterId: id,
             productName: productName,
@@ -107,7 +111,7 @@ public enum HAPublishPlan {
     /// past buckets costs no JSON parse; only lines that could be current are decoded.
     private static func currentAggregates(
         in batch: Data,
-        series declared: Set<String>,
+        series declared: [String: Bool],
         now: Date
     ) -> [CurrentAggregate] {
         var newest: [String: CurrentAggregate] = [:]
@@ -122,8 +126,8 @@ public enum HAPublishPlan {
                 statistic: statistic,
                 granularity: granularity
             )
-            guard declared.contains(series),
-                  let aggregate = CurrentAggregate(line: line, series: series),
+            guard let cumulative = declared[series],
+                  let aggregate = CurrentAggregate(line: line, series: series, cumulative: cumulative),
                   aggregate.start <= now, now < aggregate.end
             else { return }
             if let kept = newest[series], kept.emitSeq > aggregate.emitSeq { return }
@@ -153,9 +157,13 @@ private struct CurrentAggregate {
     var emitSeq: Int
     var point: HAStatePoint
 
-    /// nil for a line that is not a complete aggregate with a value: a day with no
-    /// samples has nothing to show.
-    init?(line: Data, series: String) {
+    /// nil for a line that is not a complete aggregate. A current day with no samples
+    /// carries no `value`: a daily sum shows 0, so yesterday's total does not linger as
+    /// today's; a daily mean has nothing to show and publishes no state.
+    ///
+    /// The series is re-derived from the parsed fields and must equal the scanned one, so
+    /// a line with duplicate keys can never publish to a topic other than the declared one.
+    init?(line: Data, series: String, cumulative: Bool) {
         guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
               let wireId = object["metricId"] as? String,
               let statistic = object["statistic"] as? String,
@@ -164,7 +172,12 @@ private struct CurrentAggregate {
               let bucketEnd = object["bucketEnd"] as? String,
               let start = Self.instant(bucketStart),
               let end = Self.instant(bucketEnd),
-              let value = (object["value"] as? NSNumber)?.doubleValue,
+              MetricDeclaration.homeAssistantSeries(
+                  wireId: wireId,
+                  statistic: statistic,
+                  granularity: granularity
+              ) == series,
+              let value = (object["value"] as? NSNumber)?.doubleValue ?? (cumulative ? 0 : nil),
               let tz = object["tzId"] as? String,
               let sampleCount = (object["sampleCount"] as? NSNumber)?.intValue,
               let state = object["state"] as? String,

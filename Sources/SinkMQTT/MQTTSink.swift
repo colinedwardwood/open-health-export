@@ -232,6 +232,8 @@ public struct MQTTSink: DestinationSink, Sendable {
         do {
             try await publish(homeAssistant, on: session)
         } catch {
+            // The session that just failed a publish is usually broken; its disconnect
+            // failing is expected and says nothing new about the delivered batch.
             try? await session.disconnect()
             return receipt(batchID: idempotencyKey, count: count)
         }
