@@ -89,7 +89,8 @@ public final class LaunchFailureRecorder: @unchecked Sendable {
     }
 
     /// Names an error without its message: the NSError domain and code (a Swift error's
-    /// domain is its type, its code the case), then the same for its underlying error.
+    /// domain is its type, its code the case: cases with a payload are numbered first, in
+    /// order, then the rest), then the same for its underlying error.
     /// Messages and user info can hold paths and folder names, so neither is read.
     /// `internalFault` alone left real launch failures undiagnosable.
     public static func errorCode(for error: Error) -> String {

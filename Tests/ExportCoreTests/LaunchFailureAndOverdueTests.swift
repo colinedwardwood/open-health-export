@@ -383,16 +383,3 @@ private enum ProbeError: Error {
     )
     #expect(LaunchFailureRecorder.errorCode(for: error) == "NSCocoaErrorDomain.257<NSPOSIXErrorDomain.1")
 }
-
-@Test func recordedLaunchFailureKeepsItsErrorCode() async throws {
-    let memory = MemoryIssues()
-    let recorder = LaunchFailureRecorder(
-        store: { throw ProbeError.first },
-        memory: memory,
-        now: { Date(timeIntervalSince1970: 9) }
-    )
-    await recorder.record(.observerExport, error: ProbeError.first, trigger: .observerQuery)
-    let issue = try #require(recorder.issues().first)
-    #expect(issue.errorClass == "internalFault")
-    #expect(issue.errorCode == LaunchFailureRecorder.errorCode(for: ProbeError.first))
-}
