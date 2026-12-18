@@ -1301,8 +1301,7 @@ public final class HealthKitDayObservationSource: BoundedDayObservationSource, @
             return nil
         }
         let last = try await boundary(type: type, ascending: false) ?? first
-        return DayBucket.containing(first.startDate, context: context).isoDay
-            ... DayBucket.containing(last.startDate, context: context).isoDay
+        return context.day(of: first.startDate) ... context.day(of: last.startDate)
     }
 
     public func samples(metric: MetricID, day: String) async throws -> [SampleRecord] {

@@ -66,16 +66,19 @@ public struct TemporalContext: Sendable {
 
     /// The `yyyy-MM-dd` day containing `date` in this context's zone. Every day key
     /// (census, emitted index, aggregate plans, "today") comes from here, so they all
-    /// agree with the bucket bounds (#223).
+    /// agree with the bucket bounds (#223). Loops over many records use `dayKeys()`.
     public func day(of date: Date) -> String {
-        if timeZoneIdentifier == "UTC" { return String(date.ISO8601Format().prefix(10)) }
-        return DayBucket.containing(date, context: self).isoDay
+        dayKeys().day(of: date)
     }
 
     /// `day(of:)` for an RFC 3339 UTC timestamp; its own date when it can't be read.
     public func day(ofTimestamp string: String) -> String {
-        if timeZoneIdentifier == "UTC" { return String(string.prefix(10)) }
-        return UTCTimestamp.parse(string).map(day(of:)) ?? String(string.prefix(10))
+        dayKeys().day(ofTimestamp: string)
+    }
+
+    /// One calendar for many day keys.
+    public func dayKeys() -> DayKeys {
+        DayKeys(calendar: calendar())
     }
 
     public func timeZone() -> TimeZone {
@@ -121,12 +124,33 @@ public struct DayBucket: Hashable, Sendable {
     }
 
     public static func containing(_ date: Date, context: TemporalContext) -> DayBucket {
-        let components = context.calendar().dateComponents([.year, .month, .day], from: date)
+        containing(date, calendar: context.calendar())
+    }
+
+    static func containing(_ date: Date, calendar: Calendar) -> DayBucket {
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
         return DayBucket(year: components.year ?? 0, month: components.month ?? 0, day: components.day ?? 0)
     }
 
     public var isoDay: String {
-        String(format: "%04d-%02d-%02d", year, month, day)
+        func padded(_ value: Int, _ width: Int) -> String {
+            let digits = String(value)
+            return String(repeating: "0", count: max(0, width - digits.count)) + digits
+        }
+        return "\(padded(year, 4))-\(padded(month, 2))-\(padded(day, 2))"
+    }
+}
+
+/// Day keys from one calendar, built once per context (see `TemporalContext.dayKeys()`).
+public struct DayKeys: Sendable {
+    let calendar: Calendar
+
+    public func day(of date: Date) -> String {
+        DayBucket.containing(date, calendar: calendar).isoDay
+    }
+
+    public func day(ofTimestamp string: String) -> String {
+        UTCTimestamp.parse(string).map(day(of:)) ?? String(string.prefix(10))
     }
 }
 

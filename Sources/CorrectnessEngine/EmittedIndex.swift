@@ -37,7 +37,7 @@ public enum EmittedIndexPolicy {
     public static func verifiedThrough(
         completeThrough: String?,
         horizonDay: String?,
-        context: TemporalContext = .utc
+        context: TemporalContext
     ) -> String? {
         let completeDay = completeThrough.map { context.day(ofTimestamp: $0) }
         switch (completeDay, horizonDay) {

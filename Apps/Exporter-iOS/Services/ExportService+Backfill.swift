@@ -259,7 +259,7 @@ extension ExportService {
         let checkpointURL = root.appendingPathComponent(
             mode == .raw ? "backfill-raw.json" : "backfill-aggregate.json"
         )
-        let today = DayBucket.containing(Date(), context: context).isoDay
+        let today = context.day(of: Date())
         let saved = try? BackfillCheckpoint.read(from: checkpointURL)
         let resumed = BackfillCheckpoint.resolveResume(
             saved: saved,

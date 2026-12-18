@@ -88,7 +88,8 @@ public struct SamplePage: Sendable {
     ) -> [(uuid: String, day: String)] {
         // #223: census days are local days in the context the page was read in, the
         // same days its aggregates and observation reads use.
-        func day(_ start: String) -> String { dayContext.day(ofTimestamp: start) }
+        let keys = dayContext.dayKeys()
+        func day(_ start: String) -> String { keys.day(ofTimestamp: start) }
         return samples.map { ($0.key.uuid, day($0.start)) }
             + categories.map { ($0.key.uuid, day($0.start)) }
             + correlations.compactMap { record in

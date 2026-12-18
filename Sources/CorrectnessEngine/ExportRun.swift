@@ -432,9 +432,10 @@ public struct ExportRun: Sendable {
         mark("transform")
 
         let recordCount = page.encodedRecordCount + aggregates.count
+        let dayKeys = temporal.dayKeys()
         var rangeDays = page.censusKeys.map(\.day)
         rangeDays.append(
-            contentsOf: page.correlations.map { temporal.day(ofTimestamp: $0.start) }
+            contentsOf: page.correlations.map { dayKeys.day(ofTimestamp: $0.start) }
         )
         rangeDays.append(
             // The local day a bucket covers; its UTC start can fall on the day before.
@@ -713,8 +714,9 @@ public struct ExportRun: Sendable {
     }
 
     private func drainPlans(for page: SamplePage) async throws -> [AggregateDayPlan] {
-        var days = Set(page.samples.map { temporal.day(ofTimestamp: $0.start) })
-        days.formUnion(page.categories.map { temporal.day(ofTimestamp: $0.start) })
+        let dayKeys = temporal.dayKeys()
+        var days = Set(page.samples.map { dayKeys.day(ofTimestamp: $0.start) })
+        days.formUnion(page.categories.map { dayKeys.day(ofTimestamp: $0.start) })
         days.formUnion(page.censusKeys.map(\.day))
         let persistedDays = try await store.transact { tx -> Set<String> in
             var found: Set<String> = []

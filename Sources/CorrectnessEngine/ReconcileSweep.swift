@@ -624,8 +624,9 @@ public struct ReconcileSweep: Sendable {
         forcedDays: Set<String> = []
     ) async throws -> [AggregateDayPlan] {
         var days = forcedDays
-        days.formUnion(page.samples.map { temporal.day(ofTimestamp: $0.start) })
-        days.formUnion(page.categories.map { temporal.day(ofTimestamp: $0.start) })
+        let dayKeys = temporal.dayKeys()
+        days.formUnion(page.samples.map { dayKeys.day(ofTimestamp: $0.start) })
+        days.formUnion(page.categories.map { dayKeys.day(ofTimestamp: $0.start) })
         let tombDays = try await store.transact { tx -> Set<String> in
             var found: Set<String> = []
             for tomb in page.tombstones {

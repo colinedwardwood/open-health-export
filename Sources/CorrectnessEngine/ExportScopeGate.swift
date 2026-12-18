@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 
 import CoreDomain
+import CoreTemporal
 import Foundation
 
 /// Which end of a day-granularity range a violation refers to.
@@ -190,7 +191,7 @@ public enum ExportScopeGate {
 
     /// The `yyyy-MM-dd` UTC day containing `date`.
     public static func dayString(_ date: Date) -> String {
-        String(date.ISO8601Format().prefix(10))
+        TemporalContext.utc.day(of: date)
     }
 
     static let secondsPerDay: TimeInterval = 86_400
