@@ -69,9 +69,8 @@ Swift symbol changed. App UI is not that API.
 ## Required checks and emergency bypass
 
 `main` is protected by the `main` ruleset: no force-push or deletion, and a pull request
-merges only when these checks pass: `licence-headers`, `export-core` (it runs `policycheck`),
-`gitleaks`, `signed-off-by`, `darwin-package`, `ios-build`, `package-tests-ios`,
-`smoke-launch`, `from-source` and `mac-companion`. `ios-ui` joins the list once it has
+merges only when its required checks pass. The ruleset is the list of record
+(`gh api repos/colinedwardwood/open-health-export/rulesets`); `ios-ui` joins it once it has
 been green on three consecutive `main` runs (#201).
 
 Emergency bypass (owner only, for a fix that can't wait for a red check that is not
