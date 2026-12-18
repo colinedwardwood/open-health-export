@@ -90,7 +90,13 @@ actor ObserverExportGate {
         pending.insert(metric)
         guard !running else { return }
         running = true
-        defer { running = false }
+        // #208: HealthKit's delivery is acknowledged within its budget, so the loop
+        // asks iOS for the time to finish what it started.
+        let assertion = await BackgroundAssertion(name: "observer-export")
+        defer {
+            running = false
+            Task { @MainActor in assertion.end() }
+        }
         while let next = pending.first {
             pending.remove(next)
             await AppStatus.launchFailures.run(.observerExport, trigger: .observerQuery) {

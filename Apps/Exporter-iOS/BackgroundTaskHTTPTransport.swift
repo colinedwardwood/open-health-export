@@ -32,8 +32,10 @@ struct BackgroundTaskHTTPTransport: HTTPTransport {
     }
 }
 
+/// A background-task assertion, ended by the caller or when iOS's time runs out.
+/// Also held around the observer export loop (#208).
 @MainActor
-private final class BackgroundAssertion {
+final class BackgroundAssertion {
     private var identifier = UIBackgroundTaskIdentifier.invalid
 
     init(name: String) {

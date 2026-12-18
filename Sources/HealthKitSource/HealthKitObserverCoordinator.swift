@@ -55,6 +55,8 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
     private let wakeLedger: WakeLedger
     private let clock: any Clock
     private let isAvailable: @Sendable () -> Bool
+    private let wakeBudget: Duration
+    private let onWakeBudgetExceeded: @Sendable (MetricID) -> Void
     private let lock = NSLock()
     private var queries: [HKObserverQuery] = []
     private var started = false
@@ -63,12 +65,16 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
         store: any ObserverHealthStore = HKHealthStore(),
         wakeLedger: WakeLedger,
         clock: any Clock = SystemClock(),
-        isAvailable: @escaping @Sendable () -> Bool = { HealthKitAvailability.isAvailable() }
+        isAvailable: @escaping @Sendable () -> Bool = { HealthKitAvailability.isAvailable() },
+        wakeBudget: Duration = .seconds(15),
+        onWakeBudgetExceeded: @escaping @Sendable (MetricID) -> Void = { _ in }
     ) {
         self.store = store
         self.wakeLedger = wakeLedger
         self.clock = clock
         self.isAvailable = isAvailable
+        self.wakeBudget = wakeBudget
+        self.onWakeBudgetExceeded = onWakeBudgetExceeded
     }
 
     /// The observable type for a metric, from the same routing the read path uses.
@@ -122,7 +128,7 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
         onWake: @escaping WakeHandler
     ) -> HKObserverQuery {
         HKObserverQuery(sampleType: type, predicate: nil) {
-            [wakeLedger, clock] _, completion, error in
+            [wakeLedger, clock, wakeBudget, onWakeBudgetExceeded] _, completion, error in
             let receipt = ObserverCompletionReceipt(completion: completion)
             do {
                 try wakeLedger.append(
@@ -139,9 +145,13 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
                 receipt.finish()
                 return
             }
+            // #208: acknowledged within the budget even while the export keeps going.
             Task {
-                defer { receipt.finish() }
-                await onWake(metric)
+                await receipt.finish(
+                    after: { await onWake(metric) },
+                    within: wakeBudget,
+                    onOverrun: { onWakeBudgetExceeded(metric) }
+                )
             }
         }
     }

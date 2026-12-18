@@ -70,7 +70,8 @@ struct DiagnosticsScreen: View {
     private static func build(_ environment: DiagnosticEnvironment) async throws -> DiagnosticsReport {
         try AppStatus.transparency.diagnosticsReport(
             environment: environment,
-            launchIssues: AppStatus.launchFailures.issues()
+            launchIssues: AppStatus.launchFailures.issues(),
+            wakeBudgetOverruns: (try? AppHealth.service.wakeBudgetOverruns().records()) ?? []
         )
     }
 }

@@ -12,13 +12,34 @@ public final class ObserverCompletionReceipt: @unchecked Sendable {
         self.completion = completion
     }
 
-    public func finish() {
+    /// True when this call acknowledged the delivery, false when an earlier one had.
+    @discardableResult
+    public func finish() -> Bool {
         let callback: (() -> Void)?
         lock.lock()
         callback = completion
         completion = nil
         lock.unlock()
         callback?()
+        return callback != nil
+    }
+
+    /// #208: HealthKit backs off background delivery for a wake it never sees
+    /// acknowledged, and iOS can suspend the app partway through an export. So the
+    /// delivery is acknowledged when `work` returns or once `budget` has passed,
+    /// whichever is first. `onOverrun` runs only when the budget acknowledged it.
+    public func finish(
+        after work: () async -> Void,
+        within budget: Duration,
+        onOverrun: @escaping @Sendable () -> Void
+    ) async {
+        let timer = Task { [self] in
+            guard (try? await Task.sleep(for: budget)) != nil else { return }
+            if finish() { onOverrun() }
+        }
+        await work()
+        timer.cancel()
+        finish()
     }
 
     deinit {

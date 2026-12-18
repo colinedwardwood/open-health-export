@@ -5,6 +5,7 @@ import CoreDomain
 import DiagnosticBundle
 import Foundation
 import NetEgress
+import RunJournal
 
 /// The Settings > Diagnostics content: what the screen lists and what the share sheet
 /// hands over are the same lines. Every line is built from allowlisted fields only. The
@@ -38,7 +39,8 @@ public struct DiagnosticsReport: Sendable, Equatable {
     public static func make(
         bundlePayload: Data,
         launchIssues: [LaunchIssue],
-        network: [NetworkActivityRow]
+        network: [NetworkActivityRow],
+        wakeBudgetOverruns: [WakeRecord] = []
     ) -> DiagnosticsReport {
         let document = (try? JSONSerialization.jsonObject(with: bundlePayload)) as? [String: Any] ?? [:]
         let header = document["header"] as? [String: Any] ?? [:]
@@ -58,12 +60,17 @@ public struct DiagnosticsReport: Sendable, Equatable {
         let exportLines = runs.reversed().prefix(Self.maxExportLines).map { run in
             runKeys.compactMap { key in run[key].map { "\(key)=\($0)" } }.joined(separator: " ")
         }
-        let launchLines = launchIssues.sorted { $0.atEpoch > $1.atEpoch }.map { issue in
+        var launchLines = launchIssues.sorted { $0.atEpoch > $1.atEpoch }.map { issue in
             // Only a known class is echoed; anything else could be free text.
             let errorClass = ErrorClass(rawValue: issue.errorClass)?.rawValue ?? "unknown"
             let when = Date(timeIntervalSince1970: issue.atEpoch).ISO8601Format()
             let code = issue.errorCode.map { " code=" + LaunchFailureRecorder.sanitizedCode($0) } ?? ""
             return "\(issue.stage.rawValue) errorClass=\(errorClass)\(code) at \(when)"
+        }
+        // #208: an observer export that outlasted HealthKit's acknowledgement budget.
+        if let last = wakeBudgetOverruns.map(\.atEpoch).max() {
+            let when = Date(timeIntervalSince1970: last).ISO8601Format()
+            launchLines.append("observer_wake_budget exceeded=\(wakeBudgetOverruns.count) last at \(when)")
         }
         let networkLines = network.enumerated().map { index, row in
             "destination \(index + 1): \(row.kinds.sorted().joined(separator: ",")) · \(row.count) attempts · \(row.bytes) bytes"
@@ -80,13 +87,15 @@ public struct DiagnosticsReport: Sendable, Equatable {
 extension TransparencyService {
     public func diagnosticsReport(
         environment: DiagnosticEnvironment,
-        launchIssues: [LaunchIssue]
+        launchIssues: [LaunchIssue],
+        wakeBudgetOverruns: [WakeRecord] = []
     ) throws -> DiagnosticsReport {
         attachNetworkActivityLedger()
         return DiagnosticsReport.make(
             bundlePayload: try diagnosticBundle(environment: environment).payload,
             launchIssues: launchIssues,
-            network: EgressAttemptLog.persistentSnapshot()
+            network: EgressAttemptLog.persistentSnapshot(),
+            wakeBudgetOverruns: wakeBudgetOverruns
         )
     }
 }
