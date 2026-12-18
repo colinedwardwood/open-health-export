@@ -50,7 +50,10 @@ private func recorder(
     #expect(event?.trigger == .launch)
     #expect(event?.isProblemOutcome == true)
     #expect(memory.issues() == [
-        LaunchIssue(stage: .observerStart, errorClass: "internalFault", atEpoch: 5_000),
+        LaunchIssue(
+            stage: .observerStart, errorClass: "internalFault", atEpoch: 5_000,
+            errorCode: LaunchFailureRecorder.errorCode(for: Boom())
+        ),
     ])
 }
 
@@ -354,4 +357,42 @@ private func runOnce(
     #expect(notices[1].action == nil)
     #expect(notices[1].detail.english.contains("goes out on the next export"))
     #expect(StatusNotices.anchorHoldNotices([]).isEmpty)
+}
+
+// MARK: Launch failure error codes
+
+private enum ProbeError: Error {
+    case first
+    case second(path: String)
+}
+
+@Test func launchFailureErrorCodeNamesTheTypeAndCaseWithoutItsPayload() {
+    let code = LaunchFailureRecorder.errorCode(for: ProbeError.second(path: "/private/Archive Folder"))
+    #expect(code.contains("ProbeError."))
+    #expect(!code.contains("Archive"))
+    #expect(!code.contains("/"))
+    #expect(code != LaunchFailureRecorder.errorCode(for: ProbeError.first))
+}
+
+@Test func launchFailureErrorCodeFollowsTheUnderlyingErrorAndDropsUserInfo() {
+    let underlying = NSError(domain: NSPOSIXErrorDomain, code: 1, userInfo: [NSFilePathErrorKey: "/var/mobile/Secret Folder"])
+    let error = NSError(
+        domain: NSCocoaErrorDomain,
+        code: 257,
+        userInfo: [NSUnderlyingErrorKey: underlying, NSLocalizedDescriptionKey: "Secret Folder could not be opened"]
+    )
+    #expect(LaunchFailureRecorder.errorCode(for: error) == "NSCocoaErrorDomain.257<NSPOSIXErrorDomain.1")
+}
+
+@Test func recordedLaunchFailureKeepsItsErrorCode() async throws {
+    let memory = MemoryIssues()
+    let recorder = LaunchFailureRecorder(
+        store: { throw ProbeError.first },
+        memory: memory,
+        now: { Date(timeIntervalSince1970: 9) }
+    )
+    await recorder.record(.observerExport, error: ProbeError.first, trigger: .observerQuery)
+    let issue = try #require(recorder.issues().first)
+    #expect(issue.errorClass == "internalFault")
+    #expect(issue.errorCode == LaunchFailureRecorder.errorCode(for: ProbeError.first))
 }

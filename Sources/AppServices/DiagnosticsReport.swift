@@ -62,7 +62,8 @@ public struct DiagnosticsReport: Sendable, Equatable {
             // Only a known class is echoed; anything else could be free text.
             let errorClass = ErrorClass(rawValue: issue.errorClass)?.rawValue ?? "unknown"
             let when = Date(timeIntervalSince1970: issue.atEpoch).ISO8601Format()
-            return "\(issue.stage.rawValue) errorClass=\(errorClass) at \(when)"
+            let code = issue.errorCode.map { " code=" + LaunchFailureRecorder.sanitizedCode($0) } ?? ""
+            return "\(issue.stage.rawValue) errorClass=\(errorClass)\(code) at \(when)"
         }
         let networkLines = network.enumerated().map { index, row in
             "destination \(index + 1): \(row.kinds.sorted().joined(separator: ",")) · \(row.count) attempts · \(row.bytes) bytes"
