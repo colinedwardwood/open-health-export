@@ -4,12 +4,13 @@
 import Foundation
 import Testing
 
+private let repoRoot = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent()
+    .deletingLastPathComponent()
+    .deletingLastPathComponent()
+
 private func iPhoneInfoPlist() throws -> [String: Any] {
-    let root = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-    let data = try Data(contentsOf: root.appendingPathComponent("Apps/Exporter-iOS/Info.plist"))
+    let data = try Data(contentsOf: repoRoot.appendingPathComponent("Apps/Exporter-iOS/Info.plist"))
     return try #require(
         try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
     )
@@ -32,11 +33,7 @@ private func iPhoneInfoPlist() throws -> [String: Any] {
 }
 
 @Test func theIPhoneAppLinksNoCameraFrameworks() throws {
-    let root = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-    let project = try String(contentsOf: root.appendingPathComponent("project.yml"), encoding: .utf8)
+    let project = try String(contentsOf: repoRoot.appendingPathComponent("project.yml"), encoding: .utf8)
     #expect(!project.contains("VisionKit.framework"))
     #expect(!project.contains("AVFoundation.framework"))
 }
