@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
+# SPDX-License-Identifier: FSL-1.1-ALv2
+
+# Selects the Xcode that .xcode-version pins (#206) and fails if the runner does not have
+# that exact build. Every macOS job runs this right after checkout.
+name: Select pinned Xcode
+description: xcode-select the pinned Xcode and assert its exact build.
+runs:
+  using: composite
+  steps:
+    - name: Select pinned Xcode
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo xcode-select -s "$(./scripts/assert-toolchain.sh --print-path)"
+        ./scripts/assert-toolchain.sh

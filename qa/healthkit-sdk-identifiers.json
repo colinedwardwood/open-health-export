@@ -1,6 +1,6 @@
 {
   "source": "HKTypeIdentifiers.h",
-  "generatedWithXcode": "Xcode 27.0 (27A266a), macOS SDK 27.0",
+  "generatedWithXcode": "Xcode 27.2 (27B52), macOS SDK 27.2 (identical to the 27.0 set)",
   "identifiers": [
     "HKCategoryTypeIdentifierAbdominalCramps",
     "HKCategoryTypeIdentifierAcne",
