@@ -10,7 +10,4 @@ runs:
   steps:
     - name: Select pinned Xcode
       shell: bash
-      run: |
-        set -euo pipefail
-        sudo xcode-select -s "$(./scripts/assert-toolchain.sh --print-path)"
-        ./scripts/assert-toolchain.sh
+      run: ./scripts/assert-toolchain.sh --select
