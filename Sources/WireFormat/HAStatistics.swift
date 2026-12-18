@@ -101,8 +101,8 @@ public enum HAStatisticsContract {
     ) -> [HAStatisticsCase] {
         let short = String(exporterID.replacingOccurrences(of: "-", with: "").prefix(8))
         return declarations.map { declaration in
-            let statistic = declaration.cumulative ? "sum" : "mean"
-            let granularity = declaration.cumulative ? "P1D" : "PT1H"
+            let statistic = declaration.dailyStatistic.rawValue
+            let granularity = MetricDeclaration.dailyGranularity
             return HAStatisticsCase(
                 wireID: declaration.wireId,
                 entityID: "sensor.ohe_\(short)_\(declaration.wireId)_\(statistic)_\(granularity)"

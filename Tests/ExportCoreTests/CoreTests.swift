@@ -1481,7 +1481,7 @@ func diagnosticBundleDoesNotDependOnTheDegradedSubsystem(
         exporterId: "6b1c2d3e",
         wireId: "heart_rate",
         statistic: "mean",
-        granularity: "PT1H"
+        granularity: "P1D"
     )
     #expect(!HADiscovery.retainAllowed(topic: stateTopic, payload: state))
 }
@@ -1504,7 +1504,7 @@ func diagnosticBundleDoesNotDependOnTheDegradedSubsystem(
 
     for declaration in MetricCatalog.all {
         let statistic = declaration.cumulative ? "sum" : "mean"
-        let granularity = declaration.cumulative ? "P1D" : "PT1H"
+        let granularity = "P1D"
         let key = "\(declaration.wireId)_\(statistic)_\(granularity.lowercased())"
         let component = try #require(components[key] as? [String: Any])
         #expect(component["p"] as? String == "sensor")
@@ -1540,11 +1540,14 @@ func diagnosticBundleDoesNotDependOnTheDegradedSubsystem(
     #expect(steps["name"] as? String == MetricCatalog.stepCount.displayName)
     #expect(steps["name"] as? String == "Step count")
 
-    // Identity is pinned to the values the previous release published, and does not
-    // depend on the product name or the display name.
+    // Identity is pinned to the series the batch carries, and does not depend on the
+    // product name or the display name. Every daily total is P1D: an hourly-mean entity
+    // would never receive state, because the engine emits no hourly aggregates.
     #expect(steps["unique_id"] as? String == "ohe_6b1c2d3e_step_count_sum_P1D")
-    let heart = try #require(cmps["heart_rate_mean_pt1h"] as? [String: Any])
-    #expect(heart["unique_id"] as? String == "ohe_6b1c2d3e_heart_rate_mean_PT1H")
+    let heart = try #require(cmps["heart_rate_mean_p1d"] as? [String: Any])
+    #expect(heart["unique_id"] as? String == "ohe_6b1c2d3e_heart_rate_mean_P1D")
+    #expect(heart["state_topic"] as? String == "ohe/6b1c2d3e/v1/state/heart_rate/mean/P1D")
+    #expect(heart["name"] as? String == "Heart rate (daily mean)")
     #expect(heart["object_id"] == nil)
     let (otherDevice, otherCmps) = try components("Something Else")
     #expect(otherDevice["identifiers"] as? [String] == device["identifiers"] as? [String])
@@ -1568,9 +1571,14 @@ func diagnosticBundleDoesNotDependOnTheDegradedSubsystem(
         ]
     )
     let root = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-    let components = try #require(root["cmps"] as? [String: Any])
+    let all = try #require(root["cmps"] as? [String: Any])
+    let components = declaredSensors(all)
     #expect(components.count == 1)
     #expect(components.keys.contains { $0.hasPrefix("step_count_") })
+    // Every other catalogue sensor is a platform-only stub, which removes it from the device.
+    let stubs = all.filter { components[$0.key] == nil }
+    #expect(stubs.count == MetricCatalog.all.filter(\.hasDailyTotal).count - 1)
+    #expect(stubs.values.allSatisfy { ($0 as? [String: String]) == ["p": "sensor"] })
     #expect(!components.keys.contains { $0.contains("sleep") })
     #expect(!components.keys.contains { $0.contains("workout") })
     #expect(!components.keys.contains { $0.contains("state_of_mind") })
@@ -6922,4 +6930,9 @@ private struct SilentDiscardSink: DestinationSink {
     #expect(FanoutPayload.keepsRecord(line, metric: metric, scope: try scopeStartingAt("2026-12-12T08:00:00Z")))
     #expect(FanoutPayload.keepsRecord(line, metric: metric, scope: try scopeStartingAt("2026-12-12T04:00:00Z")))
     #expect(!FanoutPayload.keepsRecord(line, metric: metric, scope: try scopeStartingAt("2026-12-12T09:00:00Z")))
+}
+
+/// Discovery components that declare a sensor, without the platform-only removal stubs.
+func declaredSensors(_ components: [String: Any]) -> [String: Any] {
+    components.filter { (($0.value as? [String: Any])?.count ?? 0) > 1 }
 }

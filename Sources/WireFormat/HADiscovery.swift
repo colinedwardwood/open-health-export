@@ -36,6 +36,10 @@ public enum HADiscovery {
 
     public static func statusPayload() -> Data { Data("online".utf8) }
 
+    /// An empty retained payload clears a retained topic; on the device config topic it is
+    /// Home Assistant's documented way to remove the device and its entities.
+    public static func removalPayload() -> Data { Data() }
+
     /// `productName` is the app's display name, passed in because this target cannot read the
     /// bundle. It names the device, manufacturer and origin; entity names come from the catalogue.
     /// `unique_id` and the component keys derive only from the exporter id and wire id, so a
@@ -54,8 +58,17 @@ public enum HADiscovery {
                 throw HADiscoveryError.unknownMetric
             }
             guard declaration.hasDailyTotal else { continue }
-            let (key, object) = component(declaration: declaration, exporterId: id, shortId: short)
+            let (key, object) = try component(declaration: declaration, exporterId: id, shortId: short)
             components[key] = object
+        }
+        // Device discovery removes a component only when the config names it with just its
+        // platform, so every catalogue sensor this device is not declaring gets that stub:
+        // turning a type off removes its entity without remembering what was sent before.
+        for declaration in MetricCatalog.all where declaration.hasDailyTotal {
+            let key = componentKey(declaration)
+            if components[key] == nil {
+                components[key] = .object(["p": .string("sensor")])
+            }
         }
         let root: CanonicalJSON = .object([
             "dev": .object([
@@ -75,34 +88,38 @@ public enum HADiscovery {
         return Data(try root.serialized().utf8)
     }
 
-    /// T-35: retain is only for discovery/config and the availability status byte string.
+    /// T-35: retain is only for discovery/config and the availability status byte string,
+    /// plus the empty payload that clears either of them on removal.
     public static func retainAllowed(topic: String, payload: Data) -> Bool {
-        if MQTTStyleTopic.isHomeAssistantDeviceConfig(topic) {
-            if payload.isEmpty { return true }
-            return !containsSampleKeys(payload)
-        }
-        if MQTTStyleTopic.isAvailabilityStatus(topic) {
-            return payload == statusPayload()
-        }
-        return false
+        let config = MQTTStyleTopic.isHomeAssistantDeviceConfig(topic)
+        let status = MQTTStyleTopic.isAvailabilityStatus(topic)
+        // An empty retained payload clears one of our topics and carries no data.
+        if payload.isEmpty { return config || status }
+        if config { return !containsSampleKeys(payload) }
+        return status && payload == statusPayload()
     }
 
     private static func component(
         declaration: MetricDeclaration,
         exporterId: String,
         shortId: String
-    ) -> (String, CanonicalJSON) {
-        let statistic = declaration.cumulative ? "sum" : "mean"
-        let granularity = declaration.cumulative ? "P1D" : "PT1H"
-        let key = "\(declaration.wireId)_\(statistic)_\(granularity.lowercased())"
-        let stateTopic = "ohe/\(exporterId)/v1/state/\(declaration.wireId)/\(statistic)/\(granularity)"
+    ) throws -> (String, CanonicalJSON) {
+        let statistic = declaration.dailyStatistic.rawValue
+        let granularity = MetricDeclaration.dailyGranularity
+        let key = componentKey(declaration)
+        let stateTopic = try HAState.topic(
+            exporterId: exporterId,
+            wireId: declaration.wireId,
+            statistic: statistic,
+            granularity: granularity
+        )
         var fields: [String: CanonicalJSON] = [
             "p": .string("sensor"),
-            "name": .string(declaration.displayName),
+            "name": .string(declaration.homeAssistantName),
             "unique_id": .string("ohe_\(shortId)_\(declaration.wireId)_\(statistic)_\(granularity)"),
             "state_topic": .string(stateTopic),
             "value_template": .string("{{ value_json.value }}"),
-            "availability_topic": .string("ohe/\(exporterId)/v1/status"),
+            "availability_topic": .string(try statusTopic(exporterId: exporterId)),
         ]
         if let unit = declaration.haUnit {
             fields["unit_of_measurement"] = .string(unit)
@@ -114,6 +131,10 @@ public enum HADiscovery {
             fields["state_class"] = .string(stateClass)
         }
         return (key, .object(fields))
+    }
+
+    private static func componentKey(_ declaration: MetricDeclaration) -> String {
+        "\(declaration.wireId)_\(declaration.dailyStatistic.rawValue)_\(MetricDeclaration.dailyGranularity.lowercased())"
     }
 
     private static func containsSampleKeys(_ payload: Data) -> Bool {

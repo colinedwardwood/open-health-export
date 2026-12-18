@@ -185,6 +185,7 @@ extension ExportService {
     func wipeEverything() async throws {
         let root = try AppFiles.applicationSupportRoot()
         let store = try stateStore(root)
+        await AppDestinationSetup.removeMQTTHomeAssistantDevice(root: root)
         try await DestructiveWipe.perform(
             store: store,
             secretStores: [

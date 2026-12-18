@@ -30,6 +30,8 @@ public struct MQTTDestination: Sendable {
     public var clientPKCS12Password: String?
     /// Used when `topic` is an AR-21 template (`{{exporterId|raw}}`, `{{batchId|raw}}`).
     public var exporterID: String?
+    /// Home Assistant discovery and state after each batch. nil publishes the batch only.
+    public var homeAssistant: HomeAssistantPublishing?
 
     public init(
         urlString: String,
@@ -44,7 +46,8 @@ public struct MQTTDestination: Sendable {
         password: String? = nil,
         clientPKCS12: Data? = nil,
         clientPKCS12Password: String? = nil,
-        exporterID: String? = nil
+        exporterID: String? = nil,
+        homeAssistant: HomeAssistantPublishing? = nil
     ) throws {
         self.url = try EgressURL.parse(
             urlString,
@@ -70,6 +73,7 @@ public struct MQTTDestination: Sendable {
         self.clientPKCS12 = clientPKCS12
         self.clientPKCS12Password = clientPKCS12Password
         self.exporterID = exporterID
+        self.homeAssistant = homeAssistant
     }
 
     public static func qos(configurationValue: Int) throws -> MQTTQoS {
@@ -178,6 +182,19 @@ public actor MQTTSession {
     }
 }
 
+/// Home Assistant discovery for an MQTT destination, with the clock that decides which
+/// aggregate is current (`HAPublishPlan`). The clock is injected because this target reads
+/// no ambient clock; carrying it here means a configuration can never be on without one.
+public struct HomeAssistantPublishing: Sendable {
+    public var configuration: HADiscoveryConfiguration
+    public var now: @Sendable () -> Date
+
+    public init(configuration: HADiscoveryConfiguration, now: @escaping @Sendable () -> Date) {
+        self.configuration = configuration
+        self.now = now
+    }
+}
+
 public struct MQTTSink: DestinationSink, Sendable {
     public var destination: MQTTDestination
     public var pipe: any MQTTBytePipe
@@ -201,6 +218,7 @@ public struct MQTTSink: DestinationSink, Sendable {
         let file = URL(fileURLWithPath: fileHandle)
         let payload = try Data(contentsOf: file)
         let count = NativeWire.countRecords(in: String(decoding: payload, as: UTF8.self))
+        let homeAssistant = homeAssistantMessages(after: payload)
         let session = MQTTSession(pipe: pipe)
         try await session.connect(destination: destination)
         try await session.publish(
@@ -209,7 +227,51 @@ public struct MQTTSink: DestinationSink, Sendable {
             qos: destination.qos,
             retain: false
         )
+        // The batch is the delivery of record. Discovery and state are a projection of it,
+        // so neither planning nor publishing them may fail a batch or turn it into a retry.
+        do {
+            try await publish(homeAssistant, on: session)
+        } catch {
+            try? await session.disconnect()
+            return receipt(batchID: idempotencyKey, count: count)
+        }
         try await session.disconnect()
+        return receipt(batchID: idempotencyKey, count: count)
+    }
+
+    private func homeAssistantMessages(after payload: Data) -> [HAMessage] {
+        guard let publishing = destination.homeAssistant else { return [] }
+        return (try? HAPublishPlan.messages(
+            afterBatch: payload,
+            configuration: publishing.configuration,
+            now: publishing.now()
+        )) ?? []
+    }
+
+    /// R-43: removes the Home Assistant device and the retained status from the broker.
+    /// Does nothing when the destination has no discovery configuration. Not gated on a
+    /// metered path: two empty messages are how an erasure the person asked for reaches
+    /// the broker, and after the wipe there are no credentials left to retry with.
+    public func removeHomeAssistantDevice() async throws {
+        guard let configuration = destination.homeAssistant?.configuration else { return }
+        let session = MQTTSession(pipe: pipe)
+        try await session.connect(destination: destination)
+        try await publish(try HAPublishPlan.removal(configuration: configuration), on: session)
+        try await session.disconnect()
+    }
+
+    private func publish(_ messages: [HAMessage], on session: MQTTSession) async throws {
+        for message in messages {
+            try await session.publish(
+                topic: message.topic,
+                payload: message.payload,
+                qos: destination.qos,
+                retain: message.retain
+            )
+        }
+    }
+
+    private func receipt(batchID idempotencyKey: BatchID, count: Int) -> DeliveryReceipt {
         if destination.qos == .atMostOnce {
             return DeliveryReceipt(batchID: idempotencyKey, accepted: 0, statusOnly: false, unconfirmed: count)
         }

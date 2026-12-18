@@ -228,6 +228,140 @@ import WireFormat
     #expect(receipt.unconfirmed == 0)
 }
 
+@Test func mqttSinkWithoutDiscoveryPublishesOnlyTheBatch() async throws {
+    let (file, batchID) = try writeMQTTPayload()
+    let broker = LoopbackMQTTBroker()
+    let destination = try MQTTDestination(
+        urlString: "mqtts://broker.example:8883",
+        allowedHosts: ["broker.example"],
+        clientID: "c1",
+        topic: "ohe/health"
+    )
+    _ = try await MQTTSink(destination: destination, pipe: broker).send(fileHandle: file.path, idempotencyKey: batchID)
+    #expect(await broker.published.map(\.topic) == ["ohe/health"])
+}
+
+@Test func mqttSinkPublishesDiscoveryStatusAndCurrentStateAfterTheBatch() async throws {
+    let now = haInstant()
+    let file = try writeMQTTBatch(try haAggregateBatch(days: [("2024-01-01", 64, 1)], now: now))
+    let broker = LoopbackMQTTBroker()
+    let destination = try MQTTDestination(
+        urlString: "mqtts://broker.example:8883",
+        allowedHosts: ["broker.example"],
+        clientID: "c1",
+        topic: "ohe/health",
+        homeAssistant: HomeAssistantPublishing(configuration: try haConfiguration(), now: { now })
+    )
+    let sink = MQTTSink(destination: destination, pipe: broker)
+    let receipt = try await sink.send(fileHandle: file.path, idempotencyKey: BatchID(rawValue: "b1"))
+    #expect(receipt.accepted == 1)
+    let published = await broker.published
+    #expect(published.map(\.topic) == [
+        "ohe/health",
+        "homeassistant/device/6b1c2d3e/config",
+        "ohe/6b1c2d3e/v1/status",
+        "ohe/6b1c2d3e/v1/state/heart_rate/mean/P1D",
+    ])
+    #expect(published.map(\.retain) == [false, true, true, false])
+    #expect(published.allSatisfy { $0.qos == MQTTQoS.atLeastOnce.rawValue })
+}
+
+@Test func mqttSinkKeepsTheBatchDeliveredWhenDiscoveryFails() async throws {
+    let now = haInstant()
+    let file = try writeMQTTBatch(try haAggregateBatch(days: [("2024-01-01", 64, 1)], now: now))
+    let destination = try MQTTDestination(
+        urlString: "mqtts://broker.example:8883",
+        allowedHosts: ["broker.example"],
+        clientID: "c1",
+        topic: "ohe/health",
+        homeAssistant: HomeAssistantPublishing(configuration: try haConfiguration(), now: { now })
+    )
+    let pipe = FailingAfterFirstPublish(broker: LoopbackMQTTBroker())
+    let sink = MQTTSink(destination: destination, pipe: pipe)
+    let receipt = try await sink.send(fileHandle: file.path, idempotencyKey: BatchID(rawValue: "b1"))
+    #expect(receipt.accepted == 1)
+}
+
+@Test func mqttSinkRemovesTheHomeAssistantDevice() async throws {
+    let broker = LoopbackMQTTBroker()
+    let destination = try MQTTDestination(
+        urlString: "mqtts://broker.example:8883",
+        allowedHosts: ["broker.example"],
+        clientID: "c1",
+        topic: "ohe/health",
+        homeAssistant: HomeAssistantPublishing(configuration: try haConfiguration(), now: { haInstant() })
+    )
+    try await MQTTSink(destination: destination, pipe: broker).removeHomeAssistantDevice()
+    let published = await broker.published
+    #expect(published.map(\.topic) == ["homeassistant/device/6b1c2d3e/config", "ohe/6b1c2d3e/v1/status"])
+    #expect(published.allSatisfy { $0.retain && $0.payload.isEmpty })
+}
+
+@Test func mqttSinkStillFailsTheBatchWhenDisconnectFails() async throws {
+    let now = haInstant()
+    let file = try writeMQTTBatch(try haAggregateBatch(days: [("2024-01-01", 64, 1)], now: now))
+    let destination = try MQTTDestination(
+        urlString: "mqtts://broker.example:8883",
+        allowedHosts: ["broker.example"],
+        clientID: "c1",
+        topic: "ohe/health",
+        qos: .atMostOnce,
+        homeAssistant: HomeAssistantPublishing(configuration: try haConfiguration(), now: { now })
+    )
+    let sink = MQTTSink(destination: destination, pipe: FailingDisconnect(broker: LoopbackMQTTBroker()))
+    await #expect(throws: MQTTError.truncated) {
+        _ = try await sink.send(fileHandle: file.path, idempotencyKey: BatchID(rawValue: "b1"))
+    }
+}
+
+/// Accepts everything except DISCONNECT, as a socket that drops at the end of a session.
+private actor FailingDisconnect: MQTTBytePipe {
+    let broker: LoopbackMQTTBroker
+
+    init(broker: LoopbackMQTTBroker) {
+        self.broker = broker
+    }
+
+    func send(_ data: Data) async throws {
+        if data.first.map({ $0 >> 4 }) == 14 { throw MQTTError.truncated }
+        try await broker.send(data)
+    }
+
+    func receive(max: Int) async throws -> Data {
+        try await broker.receive(max: max)
+    }
+}
+
+/// Lets the batch PUBLISH through, then fails every later PUBLISH.
+private actor FailingAfterFirstPublish: MQTTBytePipe {
+    let broker: LoopbackMQTTBroker
+    private var publishes = 0
+
+    init(broker: LoopbackMQTTBroker) {
+        self.broker = broker
+    }
+
+    func send(_ data: Data) async throws {
+        if data.first.map({ $0 >> 4 }) == 3 {
+            publishes += 1
+            if publishes > 1 { throw MQTTError.truncated }
+        }
+        try await broker.send(data)
+    }
+
+    func receive(max: Int) async throws -> Data {
+        try await broker.receive(max: max)
+    }
+}
+
+func writeMQTTBatch(_ data: Data) throws -> URL {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-mqtt-payload-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let file = dir.appendingPathComponent("batch.ndjson")
+    try FileWriteKit.writeAtomically(data, to: file)
+    return file
+}
+
 @Test func mqttRefusesMeteredPathBeforeConnecting() async throws {
     let (file, batchID) = try writeMQTTPayload()
     let broker = LoopbackMQTTBroker()
@@ -410,9 +544,5 @@ func writeMQTTPayload() throws -> (URL, BatchID) {
         batchID: batchID,
         envelope: testEnvelope()
     )
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-mqtt-payload-\(UUID().uuidString)")
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let file = dir.appendingPathComponent("batch.ndjson")
-    try FileWriteKit.writeAtomically(data, to: file)
-    return (file, batchID)
+    return (try writeMQTTBatch(data), batchID)
 }
