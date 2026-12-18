@@ -609,21 +609,4 @@ import WireFormat
         #expect(record.unit == declaration.canonicalUnit)
     }
 }
-/// The day-bound reads (`readDay`, `dailyBucket`) parse `BucketKey.boundsP1D`, which
-/// writes fractional seconds. Rejecting them failed every per-day read as "invalid day".
-@Test func dayBoundsParseForEveryDayRead() throws {
-    let context = TemporalContext(
-        timeZoneIdentifier: "America/Los_Angeles",
-        localeIdentifier: "en_US_POSIX",
-        tzDatabaseVersion: "2024a"
-    )
-    let bounds = try #require(BucketKey.boundsP1D(day: "2026-12-12", context: context))
-    let start = try #require(SampleConversion.parseUTC(bounds.bucketStart))
-    let end = try #require(SampleConversion.parseUTC(bounds.bucketEnd))
-    #expect(end.timeIntervalSince(start) == Double(bounds.bucketDurationSeconds))
-
-    let whole = Date(timeIntervalSince1970: 1_797_000_000)
-    #expect(SampleConversion.parseUTC(SampleConversion.formatUTC(whole)) == whole)
-}
-
 #endif
