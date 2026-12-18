@@ -21,6 +21,8 @@
 /Sources/RequestTemplate/ @colinedwardwood
 /Sources/CoreDomain/DestinationExportScope.swift @colinedwardwood
 /Sources/EnginePorts/Ports.swift @colinedwardwood
+# The signed advisory feed: endpoint and pinned verification keys (#201).
+/Sources/WireFormat/AdvisoryFeed.swift @colinedwardwood
 
 # Credentials, Data Protection, and telemetry disclosure controls.
 /Sources/Redaction/ @colinedwardwood

@@ -34,7 +34,7 @@ jobs:
           git diff --name-only "${BASE_SHA}" "${HEAD_SHA}" > changed-files.txt
           sensitive=0
 
-          path_pattern='^(CODEOWNERS|Package\.swift|project\.yml|Brand\.xcconfig|\.github/workflows/|Apps/(Exporter-iOS|Companion-macOS)/|Apps/StatusWidget/([^/]+\.entitlements|Info\.plist)|Sources/(NetEgress|SinkHTTP|SinkMQTT|MQTTCodec|SinkCompanion|CompanionReceive|OTLPExport|DestinationTrust|RequestTemplate|Redaction|FileWriteKit)/|Sources/CoreDomain/DestinationExportScope\.swift|Sources/EnginePorts/Ports\.swift|spec/telemetry/|spec/v1\.0\.0/fixtures/advisory-golden-request\.txt|Tests/ExportCoreTests/(R32EgressAcceptance|RedactionCanary|LedgerSeal|TrustEvent|HTTPS|MQTT|Companion)Tests\.swift|Tools/policycheck/)'
+          path_pattern='^(CODEOWNERS|Package\.swift|project\.yml|Brand\.xcconfig|\.github/workflows/|Apps/(Exporter-iOS|Companion-macOS)/|Apps/StatusWidget/([^/]+\.entitlements|Info\.plist)|Sources/(NetEgress|SinkHTTP|SinkMQTT|MQTTCodec|SinkCompanion|CompanionReceive|OTLPExport|DestinationTrust|RequestTemplate|Redaction|FileWriteKit)/|Sources/CoreDomain/DestinationExportScope\.swift|Sources/WireFormat/AdvisoryFeed\.swift|Sources/EnginePorts/Ports\.swift|spec/telemetry/|spec/v1\.0\.0/fixtures/advisory-golden-request\.txt|Tests/ExportCoreTests/(R32EgressAcceptance|RedactionCanary|LedgerSeal|TrustEvent|HTTPS|MQTT|Companion)Tests\.swift|Tools/policycheck/)'
           if grep -Eq "${path_pattern}" changed-files.txt; then
             sensitive=1
           fi

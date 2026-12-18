@@ -66,6 +66,24 @@ The **public API** for versioning is the export wire (`spec/`, `ohe.wire/1`) and
 documented HTTPS/MQTT contracts. Removing a schema field is a major bump even if no
 Swift symbol changed. App UI is not that API.
 
+## Required checks and emergency bypass
+
+`main` is protected by the `main` ruleset: no force-push or deletion, and a pull request
+merges only when these checks pass: `licence-headers`, `export-core` (it runs `policycheck`),
+`gitleaks`, `signed-off-by`, `darwin-package`, `ios-build`, `package-tests-ios`,
+`smoke-launch`, `from-source` and `mac-companion`. `ios-ui` joins the list once it has
+been green on three consecutive `main` runs (#201).
+
+Emergency bypass (owner only, for a fix that can't wait for a red check that is not
+caused by the fix, such as a runner outage):
+
+1. Open the PR as usual and say in it which check is red, why it is unrelated, and the
+   run that shows the same failure on `main`.
+2. Merge with the ruleset's owner bypass. Never bypass `gitleaks`, `signed-off-by` or
+   `export-core`.
+3. The same day, open an issue for the red check, link the bypassed PR, and fix or
+   re-run it before the next release build.
+
 ## Rules
 
 - No real health data in the repo, issues, or CI, including your own. If that happens, follow
