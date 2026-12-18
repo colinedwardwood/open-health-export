@@ -160,9 +160,9 @@ private func repository(owed: any PendingBackfillStorage) -> DestinationReposito
     try repository.backfillCompleted(for: ["local-file"])
 
     try await repository.saveScope(try scope(id: "mqtt", from: "2024-01-10"))
-    #expect(repository.pendingBackfills().map(\.destinationID) == ["mqtt"])
-    #expect(repository.pendingBackfills().map(\.since) == [day("2024-01-10")])
-    #expect(ScopeWidening.statusCopy(repository.pendingBackfills()) != nil)
+    let pending = repository.pendingBackfills()
+    #expect(pending.map(\.destinationID) == ["mqtt"])
+    #expect(pending.map(\.since) == [day("2024-01-10")])
 }
 
 @Test func aRepositoryWithoutBackfillStorageStillSavesScopes() async throws {

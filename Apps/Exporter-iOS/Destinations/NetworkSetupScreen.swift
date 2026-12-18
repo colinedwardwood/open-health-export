@@ -220,9 +220,7 @@ private struct ConfirmServerSection: View {
         } header: {
             SectionTitle("Confirm this server")
         } footer: {
-            // #209: the shared cursor is already past what other destinations were
-            // sent, so a new one gets only new data until a backfill runs.
-            SectionFooter("New Health data is sent here from now on. To send what came before, open Settings and choose Send earlier history. Status reminds you until you do.")
+            SectionFooter(LocalizedStringKey(ScopeWidening.addFlowCopy.key))
         }
         .accessibilityIdentifier("network-confirm-card")
     }
