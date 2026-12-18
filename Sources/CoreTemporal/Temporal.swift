@@ -64,6 +64,20 @@ public struct TemporalContext: Sendable {
         )
     }
 
+    /// The `yyyy-MM-dd` day containing `date` in this context's zone. Every day key
+    /// (census, emitted index, aggregate plans, "today") comes from here, so they all
+    /// agree with the bucket bounds (#223).
+    public func day(of date: Date) -> String {
+        if timeZoneIdentifier == "UTC" { return String(date.ISO8601Format().prefix(10)) }
+        return DayBucket.containing(date, context: self).isoDay
+    }
+
+    /// `day(of:)` for an RFC 3339 UTC timestamp; its own date when it can't be read.
+    public func day(ofTimestamp string: String) -> String {
+        if timeZoneIdentifier == "UTC" { return String(string.prefix(10)) }
+        return UTCTimestamp.parse(string).map(day(of:)) ?? String(string.prefix(10))
+    }
+
     public func timeZone() -> TimeZone {
         TimeZone(identifier: timeZoneIdentifier) ?? TimeZone(secondsFromGMT: 0)!
     }

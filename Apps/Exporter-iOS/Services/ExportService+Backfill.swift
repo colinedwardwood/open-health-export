@@ -205,7 +205,7 @@ extension ExportService {
                 destinations: covering
             )
             sweep.rowCollector = rows
-            let outcome = try await sweep.runFullHistory(throughDay: String(now.prefix(10)))
+            let outcome = try await sweep.runFullHistory(throughDay: context.day(ofTimestamp: now))
             let reported = await rows.rows()
             applyDestinationOutcomes(reported, to: covering.map(\.id))
             for destination in covering {

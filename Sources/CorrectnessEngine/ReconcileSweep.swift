@@ -136,7 +136,7 @@ public struct ReconcileSweep: Sendable {
 
     public func runCensusDays(reason: String = DeletionUndatable.token) async throws -> RunOutcome {
         let days = try await store.transact { try $0.loadCensusDays(metric: metric) }
-        let throughDay = days.max() ?? String(clock.now().ISO8601Format().prefix(10))
+        let throughDay = days.max() ?? temporal.day(of: clock.now())
         return try await run(days: days, throughDay: throughDay, reason: reason)
     }
 
@@ -162,7 +162,7 @@ public struct ReconcileSweep: Sendable {
     ) async throws -> RunOutcome {
         try await run(
             days: days,
-            throughDay: days.max() ?? String(clock.now().ISO8601Format().prefix(10)),
+            throughDay: days.max() ?? temporal.day(of: clock.now()),
             reason: "backfill",
             includeRaw: mode == .raw
         )
@@ -262,7 +262,8 @@ public struct ReconcileSweep: Sendable {
             anchorBlob: Data(
                 "\(reason):\(days.first ?? throughDay):\(throughDay)".utf8
             ),
-            observedThrough: clock.now()
+            observedThrough: clock.now(),
+            dayContext: temporal
         )
         let censusPage = SamplePage(
             samples: observedSamples,
@@ -270,7 +271,8 @@ public struct ReconcileSweep: Sendable {
             tombstones: tombstones,
             metric: metric,
             anchorBlob: page.anchorBlob,
-            observedThrough: page.observedThrough
+            observedThrough: page.observedThrough,
+            dayContext: temporal
         )
         let aggregatePage = includeRaw ? page : censusPage
         let aggregates = try await drainPlans(
@@ -297,7 +299,8 @@ public struct ReconcileSweep: Sendable {
         if let horizonBound {
             wire.verifiedThrough = EmittedIndexPolicy.verifiedThrough(
                 completeThrough: wire.completeThrough,
-                horizonDay: horizonBound
+                horizonDay: horizonBound,
+                context: temporal
             )
         }
         let batchID = NativeWire.mintBatchID(at: clock.now())
@@ -621,8 +624,8 @@ public struct ReconcileSweep: Sendable {
         forcedDays: Set<String> = []
     ) async throws -> [AggregateDayPlan] {
         var days = forcedDays
-        days.formUnion(page.samples.map { String($0.start.prefix(10)) })
-        days.formUnion(page.categories.map { String($0.start.prefix(10)) })
+        days.formUnion(page.samples.map { temporal.day(ofTimestamp: $0.start) })
+        days.formUnion(page.categories.map { temporal.day(ofTimestamp: $0.start) })
         let tombDays = try await store.transact { tx -> Set<String> in
             var found: Set<String> = []
             for tomb in page.tombstones {

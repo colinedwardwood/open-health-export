@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 
 import CoreDomain
+import CoreTemporal
 import Foundation
 
 public struct SamplePage: Sendable {
@@ -32,7 +33,8 @@ public struct SamplePage: Sendable {
         tombstones: [TombstoneRecord],
         metric: MetricID,
         anchorBlob: Data,
-        observedThrough: Date
+        observedThrough: Date,
+        dayContext: TemporalContext = .utc
     ) {
         self.samples = samples
         self.categories = categories
@@ -57,7 +59,8 @@ public struct SamplePage: Sendable {
             audiograms: audiograms,
             medicationDoses: medicationDoses,
             series: series,
-            metric: metric
+            metric: metric,
+            dayContext: dayContext
         )
     }
 
@@ -80,20 +83,24 @@ public struct SamplePage: Sendable {
         audiograms: [AudiogramRecord],
         medicationDoses: [MedicationDoseRecord],
         series: [SeriesRecord],
-        metric: MetricID
+        metric: MetricID,
+        dayContext: TemporalContext
     ) -> [(uuid: String, day: String)] {
-        samples.map { ($0.key.uuid, String($0.start.prefix(10))) }
-            + categories.map { ($0.key.uuid, String($0.start.prefix(10))) }
+        // #223: census days are local days in the context the page was read in, the
+        // same days its aggregates and observation reads use.
+        func day(_ start: String) -> String { dayContext.day(ofTimestamp: start) }
+        return samples.map { ($0.key.uuid, day($0.start)) }
+            + categories.map { ($0.key.uuid, day($0.start)) }
             + correlations.compactMap { record in
                 guard record.metric == metric else { return nil }
-                return (record.key.uuid, String(record.start.prefix(10)))
+                return (record.key.uuid, day(record.start))
             }
-            + workouts.map { ($0.key.uuid, String($0.start.prefix(10))) }
-            + minds.map { ($0.key.uuid, String($0.start.prefix(10))) }
-            + electrocardiograms.map { ($0.key.uuid, String($0.start.prefix(10))) }
-            + audiograms.map { ($0.key.uuid, String($0.start.prefix(10))) }
-            + medicationDoses.map { ($0.key.uuid, String($0.start.prefix(10))) }
-            + series.map { ($0.uuid, String($0.parentStart.prefix(10))) }
+            + workouts.map { ($0.key.uuid, day($0.start)) }
+            + minds.map { ($0.key.uuid, day($0.start)) }
+            + electrocardiograms.map { ($0.key.uuid, day($0.start)) }
+            + audiograms.map { ($0.key.uuid, day($0.start)) }
+            + medicationDoses.map { ($0.key.uuid, day($0.start)) }
+            + series.map { ($0.uuid, day($0.parentStart)) }
     }
 
     /// Wire identities on this page, including pairing records that do not belong
