@@ -20,7 +20,7 @@ absent. `No` rows point at a numbered manual step below.
 
 | Override | Masks | Un-masked coverage |
 | --- | --- | --- |
-| `OHE_RESET_SEEDED_SURFACES` | State carried over between cases on one simulator: advisory defaults, network ledger, destination records, snapshots | Yes: `scripts/smoke-launch.sh` launches a clean install with nothing set (#37) |
+| `OHE_RESET_SEEDED_SURFACES` | State carried over between cases on one simulator: network ledger, destination records, snapshots | Yes: `scripts/smoke-launch.sh` launches a clean install with nothing set (#37) |
 | `OHE_RESET_FIRST_RUN` | The disclosure acknowledgement is stored, so first run happens once per install | Yes: `testFirstRunReachesAFirstExport` and the smoke launch |
 | `OHE_SEED_DESTINATION_STATUS` | Real exports, network and days passing: success, stale and failed destination snapshots | No: manual step M1 |
 | `OHE_SEED_LOCAL_EXPORT_FOLDER` | The Files picker, which XCUITest cannot drive | No: manual step M2 |
