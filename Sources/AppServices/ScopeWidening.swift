@@ -113,7 +113,7 @@ public struct ScopeWidening: Sendable, Codable, Equatable {
     /// What Status says while any destination is owed history.
     public static func statusCopy(_ pending: [ScopeWidening]) -> LocalizedCopy? {
         pending.isEmpty ? nil : LocalizedCopy(
-            "Earlier health history is waiting to be sent. Open Settings and run a backfill."
+            "Earlier health history is waiting to be sent. Open Settings and choose Send earlier history."
         )
     }
 }

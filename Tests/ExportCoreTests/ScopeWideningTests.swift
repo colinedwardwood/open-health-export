@@ -151,6 +151,20 @@ private func repository(owed: any PendingBackfillStorage) -> DestinationReposito
     #expect(repository.pendingBackfills().map(\.since) == [day("2024-01-01")])
 }
 
+/// #209: a destination added after another has exported is owed the days it missed,
+/// and only it is: the first destination owes nothing again.
+@Test func aDestinationAddedLaterIsOwedTheHistoryTheFirstAlreadySent() async throws {
+    let owed = OwedStore()
+    let repository = repository(owed: owed)
+    try await repository.saveScope(try scope(from: "2024-01-10"))
+    try repository.backfillCompleted(for: ["local-file"])
+
+    try await repository.saveScope(try scope(id: "mqtt", from: "2024-01-10"))
+    #expect(repository.pendingBackfills().map(\.destinationID) == ["mqtt"])
+    #expect(repository.pendingBackfills().map(\.since) == [day("2024-01-10")])
+    #expect(ScopeWidening.statusCopy(repository.pendingBackfills()) != nil)
+}
+
 @Test func aRepositoryWithoutBackfillStorageStillSavesScopes() async throws {
     let repository = repository(owed: NoPendingBackfill())
     try await repository.saveScope(try scope(from: "2024-01-01"))
