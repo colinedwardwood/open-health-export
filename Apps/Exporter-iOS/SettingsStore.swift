@@ -63,4 +63,6 @@ enum SettingsStore {
 
     /// The name of the background-task assertion an export holds while it uploads.
     static let exportBackgroundTaskName = "ohe.https.export"
+    /// The one the observer export loop holds for its whole run (#208).
+    static let observerExportBackgroundTaskName = "ohe.observer.export"
 }

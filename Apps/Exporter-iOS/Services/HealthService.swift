@@ -122,12 +122,9 @@ struct HealthService: Sendable {
     func startObservers(
         onWake: @escaping @Sendable (MetricID) async -> Void
     ) async throws -> HealthKitObserverCoordinator {
-        let overruns = try wakeBudgetOverruns()
         let coordinator = HealthKitObserverCoordinator(
             wakeLedger: try wakeLedger(),
-            onWakeBudgetExceeded: { _ in
-                try? overruns.append(WakeRecord(trigger: .observerQuery, atEpoch: Date().timeIntervalSince1970))
-            }
+            overrunLedger: try wakeBudgetOverruns()
         )
         let metrics = try await selectedMetrics()
         guard !metrics.isEmpty else {

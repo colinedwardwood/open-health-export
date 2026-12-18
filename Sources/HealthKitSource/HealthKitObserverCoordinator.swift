@@ -56,7 +56,7 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
     private let clock: any Clock
     private let isAvailable: @Sendable () -> Bool
     private let wakeBudget: Duration
-    private let onWakeBudgetExceeded: @Sendable (MetricID) -> Void
+    private let overrunLedger: WakeLedger?
     private let lock = NSLock()
     private var queries: [HKObserverQuery] = []
     private var started = false
@@ -67,14 +67,14 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
         clock: any Clock = SystemClock(),
         isAvailable: @escaping @Sendable () -> Bool = { HealthKitAvailability.isAvailable() },
         wakeBudget: Duration = .seconds(15),
-        onWakeBudgetExceeded: @escaping @Sendable (MetricID) -> Void = { _ in }
+        overrunLedger: WakeLedger? = nil
     ) {
         self.store = store
         self.wakeLedger = wakeLedger
         self.clock = clock
         self.isAvailable = isAvailable
         self.wakeBudget = wakeBudget
-        self.onWakeBudgetExceeded = onWakeBudgetExceeded
+        self.overrunLedger = overrunLedger
     }
 
     /// The observable type for a metric, from the same routing the read path uses.
@@ -128,7 +128,7 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
         onWake: @escaping WakeHandler
     ) -> HKObserverQuery {
         HKObserverQuery(sampleType: type, predicate: nil) {
-            [wakeLedger, clock, wakeBudget, onWakeBudgetExceeded] _, completion, error in
+            [wakeLedger, clock, wakeBudget, overrunLedger] _, completion, error in
             let receipt = ObserverCompletionReceipt(completion: completion)
             do {
                 try wakeLedger.append(
@@ -150,7 +150,12 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
                 await receipt.finish(
                     after: { await onWake(metric) },
                     within: wakeBudget,
-                    onOverrun: { onWakeBudgetExceeded(metric) }
+                    onOverrun: {
+                        // Diagnostics only: losing this record must not touch the wake.
+                        try? overrunLedger?.append(
+                            WakeRecord(trigger: .observerQuery, atEpoch: clock.now().timeIntervalSince1970)
+                        )
+                    }
                 )
             }
         }

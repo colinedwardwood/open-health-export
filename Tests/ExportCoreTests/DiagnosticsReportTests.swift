@@ -104,5 +104,6 @@ private func payload(events: [RunEvent]) throws -> Data {
             WakeRecord(trigger: .observerQuery, atEpoch: 20),
         ]
     )
-    #expect(report.launchLines == ["observer_wake_budget exceeded=2 last at 1970-01-01T00:00:20Z"])
+    #expect(report.wakeLines == ["observer_wake_budget exceeded=2 last at 1970-01-01T00:00:20Z"])
+    #expect(report.launchLines == [DiagnosticsReport.noneLine])
 }
