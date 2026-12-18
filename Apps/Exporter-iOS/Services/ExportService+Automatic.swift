@@ -116,7 +116,7 @@ extension ExportService {
                 limit: ExportPlan.drainLimit(trigger: trigger)
             )
         }
-        let context = TemporalContext.utcHost
+        let context = TemporalContext.deviceHost
         let source = HealthKitAnchoredSource(
             context: context,
             limit: samplePageLimit(),

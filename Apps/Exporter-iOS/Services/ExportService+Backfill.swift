@@ -141,7 +141,7 @@ extension ExportService {
         defer { withExtendedLifetime(folderAccess) {} }
         let scratch = try AppFiles.protectedPayloadDirectory(named: "scratch", under: root)
         let store = try stateStore(root)
-        let context = TemporalContext.utcHost
+        let context = TemporalContext.deviceHost
         let observations = HealthKitDayObservationSource(
             context: context,
             limit: samplePageLimit()
@@ -253,13 +253,13 @@ extension ExportService {
         defer { withExtendedLifetime(folderAccess) {} }
         let scratch = try AppFiles.protectedPayloadDirectory(named: "backfill-scratch", under: root)
         let store = try stateStore(root)
-        let context = TemporalContext.utcHost
+        let context = TemporalContext.deviceHost
         let observations = HealthKitDayObservationSource(context: context, limit: samplePageLimit())
 
         let checkpointURL = root.appendingPathComponent(
             mode == .raw ? "backfill-raw.json" : "backfill-aggregate.json"
         )
-        let today = ExportScopeGate.dayString(Date())
+        let today = DayBucket.containing(Date(), context: context).isoDay
         let saved = try? BackfillCheckpoint.read(from: checkpointURL)
         let resumed = BackfillCheckpoint.resolveResume(
             saved: saved,
@@ -408,7 +408,7 @@ extension ExportService {
         defer { withExtendedLifetime(folderAccess) {} }
         let scratch = try AppFiles.protectedPayloadDirectory(named: "scratch", under: root)
         let store = try stateStore(root)
-        let context = TemporalContext.utcHost
+        let context = TemporalContext.deviceHost
         let now = Date().ISO8601Format()
         let exporterID = try AppFiles.installationID()
         var owed: [RunDestination] = []

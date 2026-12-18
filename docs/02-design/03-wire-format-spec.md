@@ -432,7 +432,7 @@ See §"Aggregation records and bucket key construction" for the full treatment.
 | `bucketStart` | string | R | RFC 3339 UTC, inclusive |
 | `bucketEnd` | string | R | RFC 3339 UTC, **exclusive** |
 | `bucketDurationSeconds` | integer | R | Actual elapsed seconds. 82800 or 90000 for a `P1D` bucket across a DST transition |
-| `tzId` | string | R | The IANA zone the bucket boundaries were computed in — user-selected per export configuration (AR-09) |
+| `tzId` | string | R | The IANA zone the bucket boundaries were computed in — user-selected per export configuration (AR-09). In 1.0 it is the device's current zone at export time (#223): after a time-zone change new days use the new zone, and a day spanning the change can appear once per zone |
 | `localStart` | string | R | Local wall clock without offset, e.g. `2026-03-29T00:00:00`. A derived convenience; `bucketStart` is normative |
 | `value` | number | N | `null` is meaningful: the bucket exists and is empty (distinct from the bucket being absent, which means we have not computed it) |
 | `unit` | string | R | |

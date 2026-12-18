@@ -321,7 +321,7 @@ struct ExportService: Sendable {
         let store = try StateStoreHost.store(path: sqliteURL.path)
         let (verified, events) = try AppDestinationSetup.verifiedLocalFile(destinationDirectory: dest)
         try await AppDestinationSetup.service.emitTrustNotices(events, destination: "local-file")
-        let context = TemporalContext.utcHost
+        let context = TemporalContext.deviceHost
         let stamp = date.ISO8601Format()
         let exporterId = try AppFiles.installationID()
         var envelope = WireEnvelope(
