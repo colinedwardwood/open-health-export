@@ -76,7 +76,7 @@ struct SettingsScreen: View {
             } header: {
                 SectionTitle("Privacy and security")
             } footer: {
-                SectionFooter("The lock protects this screen only; exports keep running. Security notices are signed and come only from advisories.cewdesign.com, and checking sends nothing about you.")
+                SectionFooter("The lock protects this screen only; exports keep running. Security notices are signed and come only from advisories.cewdesign.com. Checking sends no Health data or identifiers; the server sees your IP address and app version.")
             }
 
             Section {
