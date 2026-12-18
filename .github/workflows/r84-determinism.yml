@@ -10,7 +10,7 @@ permissions:
   contents: read
 concurrency:
   # The gate needs one complete result for the current ref. Preserving every
-  # intermediate main SHA queued an obsolete macos-26 leg for every push and
+  # intermediate main SHA queued an obsolete macOS leg for every push and
   # competed with the primary Apple build for scarce hosted runners.
   group: r84-determinism-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -27,12 +27,14 @@ jobs:
             setup_swift: true
           - os: ubuntu-24.04-arm
             setup_swift: true
-          - os: macos-26
+          - os: xcode-27
             setup_swift: false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/select-xcode
+        if: runner.os == 'macOS'
       - uses: ./.github/actions/setup-swift
         if: matrix.setup_swift
         with:
