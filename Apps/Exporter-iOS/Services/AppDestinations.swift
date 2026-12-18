@@ -20,6 +20,9 @@ import WidgetKit
 enum LocalExportFolderError: LocalizedError {
     case notSelected
     case inaccessible
+    /// #205: a picked folder is in iCloud Drive, so it is never saved.
+    case chosenInICloud
+    /// A folder saved by an earlier build is in iCloud Drive, so runs no longer write to it.
     case inICloud
 
     var errorDescription: String? {
@@ -28,19 +31,11 @@ enum LocalExportFolderError: LocalizedError {
             "Choose an archive folder in Files before enabling local export."
         case .inaccessible:
             "The archive folder is no longer accessible. Choose it again in Files."
+        case .chosenInICloud:
+            "This folder is in iCloud Drive. Health data written here would leave \(DeviceNoun.thisDevice), so KeepMyMetrics can't export to it. Choose a folder On My iPhone, or a server you run."
         case .inICloud:
             "The archive folder is in iCloud Drive, and KeepMyMetrics no longer exports there. Open the destination and choose a folder On My iPhone."
         }
-    }
-}
-
-/// #205: 1.0 never exports to iCloud Drive. Health data written there would leave the
-/// device for a cloud the person may not mean to use, so such a folder is refused.
-enum ICloudFolderPolicy {
-    /// The refusal to show for a picked folder, or nil when it can be used.
-    static func refusal(for url: URL) -> String? {
-        guard FolderRisk.isInICloud(url) else { return nil }
-        return "This folder is in iCloud Drive. Health data written here would leave \(DeviceNoun.thisDevice), so KeepMyMetrics can't export to it. Choose a folder On My iPhone, or a server you run."
     }
 }
 
@@ -278,6 +273,11 @@ struct BookmarkedExportFolder: LocalExportFolderStorage {
     let root: @Sendable () throws -> URL
 
     func saveFolder(_ url: URL) throws {
+        // #205: 1.0 never exports to iCloud Drive, where health data would leave the
+        // device. Refused here so every way of choosing a folder is covered.
+        if FolderRisk.isInICloud(url) {
+            throw LocalExportFolderError.chosenInICloud
+        }
         let root = try root()
         let bookmark = try SecurityScopedBookmark.create(from: url)
         try FileWriteKit.writeAtomically(

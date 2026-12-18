@@ -233,18 +233,17 @@ final class ExporterUITests: XCTestCase {
         tap(app.buttons["destinations-add"])
         tap(app.buttons["add-files"])
         tap(app.buttons["files-choose-folder"])
-        XCTAssertTrue(identified("icloud-warning").waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
-        XCTAssertFalse(app.buttons["icloud-acknowledge"].exists)
+        XCTAssertTrue(identified("icloud-refusal").waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
         XCTAssertFalse(app.buttons["files-save"].isEnabled)
         XCTAssertFalse(identified("test-step-openFolder").exists)
         // The choice sits under the refusal, so the larger Dynamic Type sizes push it
         // below the fold and the audit reports it as partial, as it does for the Status
         // rows under their summary (statusRowsBelowFold).
-        auditFoldBottom = identified("icloud-warning").firstMatch.frame.maxY
+        auditFoldBottom = identified("icloud-refusal").firstMatch.frame.maxY
         try performAccessibilityAudit("files-icloud-refusal")
         auditFoldBottom = nil
         tap(app.buttons["icloud-choose-another"])
-        XCTAssertFalse(identified("icloud-warning").exists)
+        XCTAssertFalse(identified("icloud-refusal").exists)
         XCTAssertFalse(app.buttons["files-save"].isEnabled)
     }
 

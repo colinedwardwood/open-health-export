@@ -208,7 +208,7 @@ struct ICloudFolderRefusal: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("icloud-warning")
+            .accessibilityIdentifier("icloud-refusal")
             Button(action: chooseAnother) {
                 Text("Choose another folder").font(.body)
             }

@@ -89,10 +89,12 @@ final class OnboardingModel {
     /// confirm test. The archive is only enabled once that passes.
 
     func useFolder(_ url: URL) async {
-        iCloudRefusal = ICloudFolderPolicy.refusal(for: url)
-        guard iCloudRefusal == nil else { return }
+        iCloudRefusal = nil
         do {
             folderName = try services.destinations.chooseLocalExportFolder(url)
+        } catch LocalExportFolderError.chosenInICloud {
+            iCloudRefusal = LocalExportFolderError.chosenInICloud.errorDescription
+            return
         } catch {
             work = .failed("That folder can't be used. Choose another one.")
             return

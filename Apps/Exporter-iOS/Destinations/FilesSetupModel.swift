@@ -32,10 +32,12 @@ final class FilesSetupModel {
 
 
     func useFolder(_ url: URL) async {
-        iCloudRefusal = ICloudFolderPolicy.refusal(for: url)
-        guard iCloudRefusal == nil else { return }
+        iCloudRefusal = nil
         do {
             folderName = try services.destinations.chooseLocalExportFolder(url)
+        } catch LocalExportFolderError.chosenInICloud {
+            iCloudRefusal = LocalExportFolderError.chosenInICloud.errorDescription
+            return
         } catch {
             self.error = UserFacingFailure.object(for: error, destinationLabel: "the folder")
             return

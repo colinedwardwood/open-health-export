@@ -49,7 +49,7 @@ enum UITestFixtures {
     struct InjectedFailure: Error {}
 
     /// `OHE_SEED_ICLOUD_FOLDER=1`: the folder button offers a folder whose path is under
-    /// `Mobile Documents`, as iCloud Drive's is, so UI tests reach the iCloud warning
+    /// `Mobile Documents`, as iCloud Drive's is, so UI tests reach the iCloud refusal
     /// without the Files picker. It lives in the app container, which needs no scope.
     static var seedsICloudFolder: Bool {
         environment["OHE_SEED_ICLOUD_FOLDER"] == "1"

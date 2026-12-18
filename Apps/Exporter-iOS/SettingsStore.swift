@@ -24,7 +24,6 @@ enum SettingKey: String, CaseIterable {
     case diagnosticWindowHours = "ohe.diagnosticWindowHours"
     case disclosureAcknowledged = "ohe.disclosureAcknowledged"
     case displayUnitPreference = "ohe.displayUnitPreference"
-    /// #59: the one iCloud Drive folder the person has accepted; cleared by Delete everything.
     case exportWindowHours = "ohe.exportWindowHours"
     case freshnessIntervalMinutes = "ohe.freshnessIntervalMinutes"
     /// #62: launch and background steps that failed and have not worked since.
