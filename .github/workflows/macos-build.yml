@@ -208,30 +208,37 @@ jobs:
             build
 
   release-artifact-scan:
+    # #200: AppStore is the configuration that ships (Release plus the paywall), so
+    # it gets every check Release gets, plus scripts/check-appstore-build.sh.
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          # The build number is the commit count (scripts/version-settings.sh).
+          fetch-depth: 0
       - name: Install build tools
         run: brew install xcodegen
       - name: Generate Xcode project
         run: xcodegen generate
-      - name: Release configuration cannot enable DEBUG
+      - name: Release and AppStore configurations cannot enable DEBUG
         run: |
-          for target in ExporteriOS StatusWidget CompanionMac; do
-            conditions="$(
-              xcodebuild \
-                -project OpenHealthExporter.xcodeproj \
-                -target "$target" \
-                -configuration Release \
-                -showBuildSettings |
-                sed -n 's/^[[:space:]]*SWIFT_ACTIVE_COMPILATION_CONDITIONS = //p'
-            )"
-            if [[ " $conditions " == *" DEBUG "* ]]; then
-              echo "DEBUG is enabled for the Release configuration of $target: $conditions"
-              exit 1
-            fi
-            echo "$target Release compilation conditions: ${conditions:-<none>}"
+          for configuration in Release AppStore; do
+            for target in ExporteriOS StatusWidget CompanionMac; do
+              conditions="$(
+                xcodebuild \
+                  -project OpenHealthExporter.xcodeproj \
+                  -target "$target" \
+                  -configuration "$configuration" \
+                  -showBuildSettings |
+                  sed -n 's/^[[:space:]]*SWIFT_ACTIVE_COMPILATION_CONDITIONS = //p'
+              )"
+              if [[ " $conditions " == *" DEBUG "* ]]; then
+                echo "DEBUG is enabled for the $configuration configuration of $target: $conditions"
+                exit 1
+              fi
+              echo "$target $configuration compilation conditions: ${conditions:-<none>}"
+            done
           done
       - name: Build shipped Apple binaries in Release
         run: |
@@ -257,12 +264,34 @@ jobs:
             SWIFT_TREAT_WARNINGS_AS_ERRORS=YES \
             GCC_TREAT_WARNINGS_AS_ERRORS=YES \
             build
+      - name: Build the AppStore app for a device
+        run: |
+          stamp=()
+          while IFS= read -r setting; do stamp+=("$setting"); done < <(./scripts/version-settings.sh)
+          xcodebuild \
+            -project OpenHealthExporter.xcodeproj \
+            -target ExporteriOS \
+            -sdk iphoneos \
+            -configuration AppStore \
+            SYMROOT="$RUNNER_TEMP/ohe-release-ios" \
+            OBJROOT="$RUNNER_TEMP/ohe-appstore-ios-obj" \
+            CODE_SIGNING_ALLOWED=NO \
+            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES \
+            GCC_TREAT_WARNINGS_AS_ERRORS=YES \
+            "${stamp[@]}" \
+            build
+      - name: The AppStore app is a store build
+        run: |
+          ./scripts/check-appstore-build.sh --unsigned \
+            "$RUNNER_TEMP/ohe-release-ios/AppStore-iphoneos/KeepMyMetrics.app"
       - name: The release scan fails when a hook or seam string is injected
         run: scripts/test-scan-release-artifacts.sh
       - name: Release apps omit fault seams and health-data canaries
         run: |
-          scripts/scan-release-artifacts.sh \
-            "$RUNNER_TEMP/ohe-release-ios/Release-iphoneos" \
-            "$RUNNER_TEMP/ohe-release-mac/Release"
+          for configuration in Release AppStore; do
+            scripts/scan-release-artifacts.sh \
+              "$RUNNER_TEMP/ohe-release-ios/$configuration-iphoneos" \
+              "$RUNNER_TEMP/ohe-release-mac/Release"
+          done
       - name: Telemetry stays within its uncompressed app-size budget
         run: scripts/check-obs25-telemetry-size.sh
