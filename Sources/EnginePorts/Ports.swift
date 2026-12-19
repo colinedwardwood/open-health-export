@@ -840,7 +840,9 @@ public protocol StateTransaction: AnyObject {
     func loadVerifiedThroughDay(metric: MetricID) throws -> String?
     func clampVerifiedThroughDay(metric: MetricID, horizonDay: String) throws
     /// #223: the IANA zone every durable day label in this store is a local day in.
-    /// Pins `candidate` when none is pinned yet and returns the pinned zone.
+    /// Pins `candidate` when none is pinned yet and returns the pinned zone. A store
+    /// that already holds day labels without a pin wrote them as UTC days, so it pins
+    /// "UTC" instead.
     func pinDayZone(_ candidate: String) throws -> String
     func loadAggregateEmitSeq(bucketKey: String) throws -> Int?
     func upsertAggregateEmitSeq(bucketKey: String, emitSeq: Int) throws

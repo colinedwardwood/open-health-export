@@ -443,8 +443,11 @@ public final class MemoryTransaction: StateTransaction {
 
     public func pinDayZone(_ candidate: String) throws -> String {
         if let dayZone { return dayZone }
-        dayZone = candidate
-        return candidate
+        let hasDays = !census.isEmpty || !emittedIndex.isEmpty || !dirty.isEmpty
+            || !pending.isEmpty || !gaps.isEmpty || !backfillCheckpoints.isEmpty
+        let pinned = hasDays ? "UTC" : candidate
+        dayZone = pinned
+        return pinned
     }
 
     public func loadAggregateEmitSeq(bucketKey: String) throws -> Int? {

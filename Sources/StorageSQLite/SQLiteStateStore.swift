@@ -1520,8 +1520,19 @@ private final class SQLiteTransaction: StateTransaction {
 
     func pinDayZone(_ candidate: String) throws -> String {
         if let pinned = try loadStateMeta("day_zone") { return pinned }
-        try upsertStateMeta("day_zone", value: candidate)
-        return candidate
+        // Day labels written before the pin existed are UTC days.
+        var hasDays = false
+        for table in ["census", "emitted_index", "dirty", "pending_batches", "gaps", "backfill_checkpoints"] {
+            let stmt = try store.prepare("SELECT 1 FROM \(table) LIMIT 1;")
+            defer { sqlite3_finalize(stmt) }
+            if sqlite3_step(stmt) == SQLITE_ROW {
+                hasDays = true
+                break
+            }
+        }
+        let pinned = hasDays ? "UTC" : candidate
+        try upsertStateMeta("day_zone", value: pinned)
+        return pinned
     }
 
     func loadAggregateEmitSeq(bucketKey: String) throws -> Int? {

@@ -351,3 +351,25 @@ private func reconcileAfterFlyingToTokyo(
     #expect(TemporalContext(recordedZone: "Asia/Tokyo")?.timeZoneIdentifier == "Asia/Tokyo")
     #expect(TemporalContext(recordedZone: "Mars/Olympus_Mons") == nil)
 }
+
+/// A store from before the pin already holds UTC day labels, so upgrading pins UTC
+/// rather than re-reading them as local days.
+@Test func anUpgradedStorePinsTheUTCItsDaysWereWrittenIn() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-dayzone-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = try SQLiteStateStore(path: root.appendingPathComponent("state.sqlite").path)
+    try await store.transact { tx in
+        try tx.upsertCensus(
+            CensusRow(metric: MetricCatalog.stepCount.id, day: "2026-01-15", sampleCount: 1, digest: "d")
+        )
+    }
+    let context = try await DayZone.context(store: store, current: "America/Los_Angeles")
+    #expect(context.timeZoneIdentifier == "UTC")
+
+    let memory = MemoryStateStore()
+    try memory.transaction.upsertCensus(
+        CensusRow(metric: MetricCatalog.stepCount.id, day: "2026-01-15", sampleCount: 1, digest: "d")
+    )
+    #expect(try await DayZone.context(store: memory, current: "America/Los_Angeles").timeZoneIdentifier == "UTC")
+}

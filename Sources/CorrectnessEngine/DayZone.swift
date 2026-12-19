@@ -9,7 +9,8 @@ import Foundation
 /// export. Census, emitted index, dirty days, queued batches and backfill checkpoints
 /// all store bare `yyyy-MM-dd` labels, so reading them in whatever zone the phone is in
 /// now would shift every one of them after travel. Travel therefore does not move the
-/// day boundary; wiping the state store clears the pin.
+/// day boundary; wiping the state store clears the pin. A store that exported before
+/// the pin existed pins UTC, the zone its labels were written in.
 public enum DayZone {
     /// The pinned zone's context, pinning `current` if nothing is pinned yet. A pinned
     /// zone this host cannot resolve falls back to UTC, the zone labels used before.
