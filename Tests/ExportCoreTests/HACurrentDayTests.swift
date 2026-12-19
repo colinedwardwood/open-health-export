@@ -156,3 +156,56 @@ private func batchFiles(_ directory: URL) throws -> [URL] {
     let batch = try Data(contentsOf: try #require(try batchFiles(live).first))
     #expect(String(decoding: batch, as: UTF8.self).contains("\"value\":4321"))
 }
+
+/// A live destination whose scope left the metric out isn't recorded as sent today, so
+/// enabling the metric for it later that day still sends today's total.
+@Test func aLiveDestinationOutOfScopeIsNotMarkedSent() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-today-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let files = root.appendingPathComponent("files")
+    let live = root.appendingPathComponent("live")
+    for directory in [files, live] {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+    let metric = MetricCatalog.stepCount.id
+    let store = MemoryStateStore()
+    let statistics = TodaysTotal()
+    let since = Date(timeIntervalSince1970: 0)
+    func run(liveMetrics: Set<MetricID>) async throws -> RunOutcome {
+        try await ExportRun(
+            source: FixtureSource(pages: [SamplePage(
+                samples: [], tombstones: [], metric: metric,
+                anchorBlob: Data([0x01]), observedThrough: pinnedNow
+            )]),
+            destination: .testing(LocalFileSink(directory: files)),
+            store: store,
+            metric: metric,
+            scratchDirectory: root.appendingPathComponent("scratch"),
+            envelope: testEnvelope(),
+            clock: PinnedClock(date: pinnedNow),
+            temporal: .utc,
+            statistics: statistics,
+            destinations: [
+                RunDestination(
+                    id: "files",
+                    destination: .testing(LocalFileSink(directory: files)),
+                    scope: try DestinationExportScope(destinationID: "files", metrics: [metric], startInclusive: since)
+                ),
+                RunDestination(
+                    id: "live",
+                    destination: .testing(LiveDaySink(files: LocalFileSink(directory: live))),
+                    scope: try DestinationExportScope(destinationID: "live", metrics: liveMetrics, startInclusive: since)
+                ),
+            ]
+        ).run()
+    }
+    try await store.transact { try $0.markDirty(metric: metric, day: today) }
+    _ = try await run(liveMetrics: [MetricCatalog.heartRate.id])
+    #expect(try batchFiles(live).isEmpty)
+    let recorded = try await store.transact { try $0.loadCurrentDaySent(destinationID: "live", metric: metric) }
+    #expect(recorded == nil)
+
+    _ = try await run(liveMetrics: [metric, MetricCatalog.heartRate.id])
+    let batch = try Data(contentsOf: try #require(try batchFiles(live).first))
+    #expect(String(decoding: batch, as: UTF8.self).contains("\"value\":4321"))
+}

@@ -778,11 +778,13 @@ public struct ExportRun: Sendable {
         return plans
     }
 
-    /// Destinations that show today's daily total live (Home Assistant state topics).
+    /// Destinations that show today's daily total live (Home Assistant state topics) and
+    /// receive this run's batch: in scope for the metric, allowed for the trigger, and
+    /// attempted now. Only those are recorded as sent today.
     private var liveDestinationIDs: [String] {
-        var ids = destinations.filter(\.destination.sink.showsCurrentDay).map(\.id)
-        if destination.sink.showsCurrentDay, !ids.contains(destinationName) { ids.append(destinationName) }
-        return ids
+        ((try? owedDestinations()) ?? [])
+            .filter { $0.attemptNow && $0.destination.sink.showsCurrentDay }
+            .map(\.id)
     }
 
     /// Today's local day when a destination that shows today's total live has not been
