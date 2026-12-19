@@ -839,6 +839,9 @@ public protocol StateTransaction: AnyObject {
     func upsertIndexHorizonDay(_ day: String) throws
     func loadVerifiedThroughDay(metric: MetricID) throws -> String?
     func clampVerifiedThroughDay(metric: MetricID, horizonDay: String) throws
+    /// #223: the IANA zone every durable day label in this store is a local day in.
+    /// Pins `candidate` when none is pinned yet and returns the pinned zone.
+    func pinDayZone(_ candidate: String) throws -> String
     func loadAggregateEmitSeq(bucketKey: String) throws -> Int?
     func upsertAggregateEmitSeq(bucketKey: String, emitSeq: Int) throws
     func loadJournal() throws -> [RunEvent]

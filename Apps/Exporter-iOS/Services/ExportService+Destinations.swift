@@ -47,7 +47,7 @@ extension ExportService {
             scope: scope
         )
         try await requestScopeAuthorizationIfConfigured("companion")
-        let context = TemporalContext.deviceHost
+        let context = try await DayZone.context(store: store)
         let source = HealthKitAnchoredSource(
             context: context,
             limit: samplePageLimit(),
@@ -143,7 +143,7 @@ extension ExportService {
         let verified = try await AppDestinationSetup.verifiedMQTT(root: root)
         let store = try stateStore(root)
         let scratch = try AppFiles.protectedPayloadDirectory(named: "scratch", under: root)
-        let context = TemporalContext.deviceHost
+        let context = try await DayZone.context(store: store)
         let now = Date().ISO8601Format()
         let exporterID = try AppFiles.installationID()
         var lines: [String] = []
@@ -254,7 +254,7 @@ extension ExportService {
         )
         let store = try stateStore(root)
         let scratch = try AppFiles.protectedPayloadDirectory(named: "scratch", under: root)
-        let context = TemporalContext.deviceHost
+        let context = try await DayZone.context(store: store)
         let now = Date().ISO8601Format()
         let exporterID = try AppFiles.installationID()
         var lines: [String] = []

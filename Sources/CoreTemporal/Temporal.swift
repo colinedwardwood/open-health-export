@@ -51,17 +51,10 @@ public struct TemporalContext: Sendable {
         )
     }
 
-    /// #223: the device's own time zone, so a daily total is the day Health shows.
-    /// Read at each export: after a time-zone change, new days are bucketed in the new
-    /// zone. A day already exported keeps its bucket, whose key carries its `tzId`, so a
-    /// day spanning the change can appear under both zones and receivers tell them apart
-    /// by `tzId`.
-    public static var deviceHost: TemporalContext {
-        TemporalContext(
-            timeZoneIdentifier: TimeZone.current.identifier,
-            localeIdentifier: "en_US_POSIX",
-            tzDatabaseVersion: hostTzDatabaseVersion
-        )
+    /// The zone the device is in now. Daily totals do not follow it after the first
+    /// export; see `DayZone` (#223).
+    public static var currentZoneIdentifier: String {
+        TimeZone.current.identifier
     }
 
     /// The context of a zone recorded with stored day labels (#223): UTC when none was

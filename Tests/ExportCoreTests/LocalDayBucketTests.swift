@@ -30,9 +30,27 @@ private let losAngeles = TemporalContext(
     #expect(bounds.bucketEnd == "2026-01-16T08:00:00.000Z")
 }
 
-@Test func theDeviceContextUsesTheDevicesTimeZone() {
-    #expect(TemporalContext.deviceHost.timeZoneIdentifier == TimeZone.current.identifier)
-    #expect(TemporalContext.deviceHost.tzDatabaseVersion == TemporalContext.hostTzDatabaseVersion)
+/// The first export pins its zone; travel afterwards does not move the day boundary.
+@Test func theDayZoneIsPinnedAtTheFirstExport() async throws {
+    let store = MemoryStateStore()
+    let first = try await DayZone.context(store: store, current: "America/Los_Angeles")
+    let afterTravel = try await DayZone.context(store: store, current: "Asia/Tokyo")
+    #expect(first.timeZoneIdentifier == "America/Los_Angeles")
+    #expect(afterTravel.timeZoneIdentifier == "America/Los_Angeles")
+    #expect(afterTravel.tzDatabaseVersion == TemporalContext.hostTzDatabaseVersion)
+}
+
+/// The pin lives in the SQLite state, and wiping that state re-pins.
+@Test func theDayZonePinSurvivesInSQLiteUntilAWipe() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-dayzone-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let path = root.appendingPathComponent("state.sqlite").path
+    _ = try await DayZone.context(store: try SQLiteStateStore(path: path), current: "America/Los_Angeles")
+    let reopened = try SQLiteStateStore(path: path)
+    #expect(try await DayZone.context(store: reopened, current: "Asia/Tokyo").timeZoneIdentifier == "America/Los_Angeles")
+    try await reopened.wipe(atEpoch: 0)
+    #expect(try await DayZone.context(store: reopened, current: "Asia/Tokyo").timeZoneIdentifier == "Asia/Tokyo")
 }
 
 private func lateEveningSteps() -> SampleRecord {
@@ -246,7 +264,10 @@ private func gateRefusal(of batch: PendingBatch, in root: URL) async throws -> E
 
 /// Reconciles 15 January in Tokyo against a census written in Los Angeles, where the
 /// evening steps were counted under the 15th. `observedDays` is what Health returns.
-private func reconcileAfterFlyingToTokyo(observedDays: [String: [SampleRecord]]) async throws -> String {
+private func reconcileAfterFlyingToTokyo(
+    observedDays: [String: [SampleRecord]],
+    statistics: (any StatisticsSource)? = nil
+) async throws -> String {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-travel-\(UUID().uuidString)")
     let out = root.appendingPathComponent("out")
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -273,8 +294,9 @@ private func reconcileAfterFlyingToTokyo(observedDays: [String: [SampleRecord]])
         metric: metric,
         scratchDirectory: root.appendingPathComponent("scratch"),
         envelope: testEnvelope(),
-        temporal: tokyo
-    ).run(throughDay: "2026-01-15")
+        temporal: tokyo,
+        statistics: statistics
+    ).run(throughDay: "2026-01-16")
     return try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil)
         .filter { $0.pathExtension == "ndjson" }
         .map { try String(contentsOf: $0, encoding: .utf8) }
@@ -286,6 +308,17 @@ private func reconcileAfterFlyingToTokyo(observedDays: [String: [SampleRecord]])
 @Test func aZoneChangeDoesNotTombstoneASampleThatMovedDay() async throws {
     let payload = try await reconcileAfterFlyingToTokyo(observedDays: ["2026-01-16": [lateEveningSteps()]])
     #expect(!payload.contains("\"kind\":\"tombstone\""), "\(payload.prefix(400))")
+}
+
+/// The day the steps moved off still has its total recomputed in the same batch, so a
+/// receiver adding daily totals does not count them on both days.
+@Test func aSampleThatMovedDayRevisesTheDayItLeft() async throws {
+    let statistics = RecordingStatistics()
+    _ = try await reconcileAfterFlyingToTokyo(
+        observedDays: ["2026-01-16": [lateEveningSteps()]],
+        statistics: statistics
+    )
+    #expect(await statistics.askedDays.contains("2026-01-15"))
 }
 
 /// Gone from Health altogether: still a deletion.

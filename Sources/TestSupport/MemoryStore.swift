@@ -439,6 +439,14 @@ public final class MemoryTransaction: StateTransaction {
         }
     }
 
+    public var dayZone: String?
+
+    public func pinDayZone(_ candidate: String) throws -> String {
+        if let dayZone { return dayZone }
+        dayZone = candidate
+        return candidate
+    }
+
     public func loadAggregateEmitSeq(bucketKey: String) throws -> Int? {
         aggregateEmitSeq[bucketKey]
     }
@@ -507,6 +515,7 @@ public final class MemoryTransaction: StateTransaction {
         ledger = []
         cursors = [:]
         backfillCheckpoints = [:]
+        dayZone = nil
         gaps = []
         census = [:]
         dirty = [:]

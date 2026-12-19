@@ -1518,6 +1518,12 @@ private final class SQLiteTransaction: StateTransaction {
         try stepDone(stmt)
     }
 
+    func pinDayZone(_ candidate: String) throws -> String {
+        if let pinned = try loadStateMeta("day_zone") { return pinned }
+        try upsertStateMeta("day_zone", value: candidate)
+        return candidate
+    }
+
     func loadAggregateEmitSeq(bucketKey: String) throws -> Int? {
         let stmt = try store.prepare(
             "SELECT emit_seq FROM aggregate_emit WHERE bucket_key = ? LIMIT 1;"

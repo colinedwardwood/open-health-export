@@ -223,6 +223,8 @@ public struct ReconcileSweep: Sendable {
         var observedSamples: [SampleRecord] = []
         var observedCategories: [CategoryRecord] = []
         var tombstones: [TombstoneRecord] = []
+        // Days a sample moved off: their totals drop it, though no tombstone goes out.
+        var movedFromDays: Set<String> = []
         for day in permittedDays {
             let observed = isCategory
                 ? []
@@ -249,9 +251,9 @@ public struct ReconcileSweep: Sendable {
                         categories.append(contentsOf: observedDay)
                     }
                 case .emitAbsenceTombstones(let tombs):
-                    tombstones.append(
-                        contentsOf: try await confirmedAbsences(tombs, day: day, isCategory: isCategory)
-                    )
+                    let confirmed = try await confirmedAbsences(tombs, day: day, isCategory: isCategory)
+                    if confirmed.count < tombs.count { movedFromDays.insert(day) }
+                    tombstones.append(contentsOf: confirmed)
                 }
             }
         }
@@ -279,7 +281,7 @@ public struct ReconcileSweep: Sendable {
         let aggregatePage = includeRaw ? page : censusPage
         let aggregates = try await drainPlans(
             for: aggregatePage,
-            forcedDays: includeRaw ? [] : Set(days)
+            forcedDays: (includeRaw ? [] : Set(days)).union(movedFromDays)
         )
         if !page.hasRecords, aggregates.isEmpty {
             let tally = RunTally(nothingDue: true, readExecuted: true)

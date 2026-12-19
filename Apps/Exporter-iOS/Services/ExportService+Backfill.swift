@@ -141,7 +141,7 @@ extension ExportService {
         defer { withExtendedLifetime(folderAccess) {} }
         let scratch = try AppFiles.protectedPayloadDirectory(named: "scratch", under: root)
         let store = try stateStore(root)
-        let context = TemporalContext.deviceHost
+        let context = try await DayZone.context(store: store)
         let observations = HealthKitDayObservationSource(
             context: context,
             limit: samplePageLimit()
@@ -253,7 +253,7 @@ extension ExportService {
         defer { withExtendedLifetime(folderAccess) {} }
         let scratch = try AppFiles.protectedPayloadDirectory(named: "backfill-scratch", under: root)
         let store = try stateStore(root)
-        let context = TemporalContext.deviceHost
+        let context = try await DayZone.context(store: store)
         let observations = HealthKitDayObservationSource(context: context, limit: samplePageLimit())
 
         let checkpointURL = root.appendingPathComponent(
