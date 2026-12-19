@@ -30,8 +30,9 @@ Initial release (iPhone only; the Mac companion is planned for 1.1).
 - A one-time purchase adds automatic exports. There is no subscription. Updates are never
   part of the purchase.
 - Demo mode shows plausible values and writes to a separate output.
-- Writes only to folders on the iPhone. Folders in iCloud Drive are refused, because the
-  data would leave the device; choose a folder On My iPhone or a server you run.
+- The Files destination writes only to a folder On My iPhone. Folders in iCloud Drive are
+  refused, because the data would leave the device; to send it off the phone, use a server
+  you run.
 - Makes no network request to any host of ours; it connects only to the destinations you set up.
 
 ### Honest limits
