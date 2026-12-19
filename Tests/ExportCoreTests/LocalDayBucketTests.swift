@@ -3,7 +3,7 @@
 
 import CoreDomain
 import CoreTemporal
-import CorrectnessEngine
+@testable import CorrectnessEngine
 import EnginePorts
 import Foundation
 import MetricCatalog
@@ -242,4 +242,55 @@ private func gateRefusal(of batch: PendingBatch, in root: URL) async throws -> E
     }
     let stored = try await store.transact { try $0.pendingBatches() }
     #expect(stored.map(\.rangeTimeZone) == ["America/Los_Angeles", nil])
+}
+
+/// Reconciles 15 January in Tokyo against a census written in Los Angeles, where the
+/// evening steps were counted under the 15th. `observedDays` is what Health returns.
+private func reconcileAfterFlyingToTokyo(observedDays: [String: [SampleRecord]]) async throws -> String {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-travel-\(UUID().uuidString)")
+    let out = root.appendingPathComponent("out")
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let metric = MetricCatalog.stepCount.id
+    let uuid = lateEveningSteps().key.uuid
+    let store = MemoryStateStore()
+    try store.transaction.upsertCensus(
+        CensusRow(metric: metric, day: "2026-01-15", sampleCount: 1, digest: Census.digestUUIDs([uuid]))
+    )
+    try store.transaction.upsertEmittedIndex(
+        EmittedIndexRow(
+            uuid: uuid, metric: metric, day: "2026-01-15",
+            digest: Census.digestUUIDs([uuid]), batchID: BatchID(rawValue: "earlier")
+        )
+    )
+    let tokyo = TemporalContext(
+        timeZoneIdentifier: "Asia/Tokyo", localeIdentifier: "en_US_POSIX", tzDatabaseVersion: "test"
+    )
+    _ = try await ReconcileSweep(
+        observations: FixtureDays(byDay: observedDays),
+        destination: .testing(LocalFileSink(directory: out)),
+        store: store,
+        metric: metric,
+        scratchDirectory: root.appendingPathComponent("scratch"),
+        envelope: testEnvelope(),
+        temporal: tokyo
+    ).run(throughDay: "2026-01-15")
+    return try FileManager.default.contentsOfDirectory(at: out, includingPropertiesForKeys: nil)
+        .filter { $0.pathExtension == "ndjson" }
+        .map { try String(contentsOf: $0, encoding: .utf8) }
+        .joined()
+}
+
+/// In Tokyo the same steps are on the 16th. They were moved by the zone, not deleted,
+/// so no tombstone goes out.
+@Test func aZoneChangeDoesNotTombstoneASampleThatMovedDay() async throws {
+    let payload = try await reconcileAfterFlyingToTokyo(observedDays: ["2026-01-16": [lateEveningSteps()]])
+    #expect(!payload.contains("\"kind\":\"tombstone\""), "\(payload.prefix(400))")
+}
+
+/// Gone from Health altogether: still a deletion.
+@Test func aZoneChangeStillTombstonesADeletedSample() async throws {
+    let payload = try await reconcileAfterFlyingToTokyo(observedDays: [:])
+    #expect(payload.contains("\"kind\":\"tombstone\""))
+    #expect(payload.contains(lateEveningSteps().key.uuid))
 }

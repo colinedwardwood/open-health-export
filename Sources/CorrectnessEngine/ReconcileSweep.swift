@@ -249,7 +249,9 @@ public struct ReconcileSweep: Sendable {
                         categories.append(contentsOf: observedDay)
                     }
                 case .emitAbsenceTombstones(let tombs):
-                    tombstones.append(contentsOf: tombs)
+                    tombstones.append(
+                        contentsOf: try await confirmedAbsences(tombs, day: day, isCategory: isCategory)
+                    )
                 }
             }
         }
@@ -565,6 +567,30 @@ public struct ReconcileSweep: Sendable {
                 errorClass: nil
             )
         }
+    }
+
+    /// #223: census days carry no zone. After a zone change a sample counted under the
+    /// old zone can sit up to 26 h outside the same-named day here, so it is absent only
+    /// when the two days either side lack it too. The extra reads happen only for a
+    /// suspected deletion.
+    private func confirmedAbsences(
+        _ tombs: [TombstoneRecord],
+        day: String,
+        isCategory: Bool
+    ) async throws -> [TombstoneRecord] {
+        guard !tombs.isEmpty, let start = ExportScopeGate.dayStartUTC(day) else { return tombs }
+        var seen: Set<String> = []
+        for offset in [-2, -1, 1, 2] {
+            let neighbour = ExportScopeGate.dayString(
+                start.addingTimeInterval(TimeInterval(offset) * ExportScopeGate.secondsPerDay)
+            )
+            if isCategory {
+                seen.formUnion(try await observations.categories(metric: metric, day: neighbour).map(\.key.uuid))
+            } else {
+                seen.formUnion(try await observations.samples(metric: metric, day: neighbour).map(\.key.uuid))
+            }
+        }
+        return tombs.filter { !seen.contains($0.key.uuid) }
     }
 
     private func permits(day: String, scope: DestinationExportScope?) -> Bool {
