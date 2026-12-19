@@ -569,3 +569,57 @@ private func expectCloseDuringResolutionKeepsNoConnection(
     #expect(String(decoding: received, as: UTF8.self) == "fresh")
     await stream.close()
 }
+     await stream.close()
+ }
+
+/// A TCP-like stream whose peer hangs up after DISCONNECT, as a broker does: until the
+/// stream is closed and opened again, every write fails. Packets go to a loopback broker.
+private actor PeerClosingStream: ByteStream {
+    let broker = LoopbackMQTTBroker()
+    private var isOpen = false
+    private var peerClosed = false
+    private(set) var opens = 0
+
+    func open() async throws {
+        if isOpen { return }
+        isOpen = true
+        peerClosed = false
+        opens += 1
+    }
+
+    func send(_ data: Data) async throws {
+        guard isOpen, !peerClosed else { throw StreamError.transport("send") }
+        try await broker.send(data)
+        if data.first == 0xE0 { peerClosed = true }
+    }
+
+    func receive(max: Int) async throws -> Data {
+        guard isOpen, !peerClosed else { throw StreamError.transport("recv") }
+        return try await broker.receive(max: max)
+    }
+
+    func close() async { isOpen = false }
+
+    func identity() async -> TLSIdentity? { nil }
+}
+
+/// #211: one MQTT sink delivers every batch of a run. The broker closes its side on
+/// DISCONNECT, so the sink must open a new connection for the next batch; it used to
+/// write to the dead socket, which failed as unreachable (and raised SIGPIPE before #250).
+@Test func oneMQTTSinkDeliversConsecutiveBatchesOnFreshConnections() async throws {
+    let stream = PeerClosingStream()
+    let destination = try MQTTDestination(
+        urlString: "mqtt://127.0.0.1:1883",
+        allowedHosts: ["127.0.0.1"],
+        allowInsecure: true,
+        clientID: "ohe-two-batches",
+        topic: "ohe/health"
+    )
+    let sink = MQTTSink(destination: destination, pipe: ByteStreamMQTTPipe(stream: stream))
+    for _ in 0 ..< 2 {
+        let (file, batchID) = try writeMQTTPayload()
+        let receipt = try await sink.send(fileHandle: file.path, idempotencyKey: batchID)
+        #expect(receipt.accepted == 1)
+    }
+    #expect(await stream.opens == 2)
+}

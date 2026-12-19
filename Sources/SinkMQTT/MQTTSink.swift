@@ -12,7 +12,8 @@ public protocol MQTTBytePipe: Sendable {
     func send(_ data: Data) async throws
     func receive(max: Int) async throws -> Data
     func identity() async -> TLSIdentity?
-    /// Drops the connection and anything still queued on it.
+    /// Drops the connection and anything still queued on it, so the next send opens a
+    /// fresh one.
     func close() async
 }
 
@@ -144,8 +145,17 @@ public actor MQTTSession {
         }
     }
 
+    /// The broker closes its side on DISCONNECT, so the socket is closed here too: left
+    /// open, the next delivery on the same sink wrote to a dead socket, which failed as
+    /// unreachable, and before #250 killed the app with SIGPIPE (#211).
     public func disconnect() async throws {
-        try await pipe.send(try MQTTCodec.disconnect())
+        do {
+            try await pipe.send(try MQTTCodec.disconnect())
+        } catch {
+            await pipe.close()
+            throw error
+        }
+        await pipe.close()
     }
 
     private func nextPacketID() -> UInt16 {
@@ -227,13 +237,20 @@ public struct MQTTSink: DestinationSink, Sendable {
         let homeAssistant = homeAssistantMessages(after: payload)
         let planned = destination.homeAssistant == nil || homeAssistant != nil
         let session = MQTTSession(pipe: pipe)
-        try await session.connect(destination: destination)
-        try await session.publish(
-            topic: try destination.resolvedTopic(batchID: idempotencyKey.rawValue),
-            payload: payload,
-            qos: destination.qos,
-            retain: false
-        )
+        do {
+            try await session.connect(destination: destination)
+            try await session.publish(
+                topic: try destination.resolvedTopic(batchID: idempotencyKey.rawValue),
+                payload: payload,
+                qos: destination.qos,
+                retain: false
+            )
+        } catch {
+            // A failed delivery leaves the connection in an unknown state; the retry starts
+            // on a fresh one.
+            await pipe.close()
+            throw error
+        }
         // The batch is the delivery of record. Discovery and state are a projection of it,
         // so neither planning nor publishing them may fail a batch or turn it into a retry.
         // A failure is reported on the receipt instead, so today's state is sent again.
@@ -241,7 +258,8 @@ public struct MQTTSink: DestinationSink, Sendable {
             try await publish(homeAssistant ?? [], on: session)
         } catch {
             // The session that just failed a publish is usually broken; its disconnect
-            // failing is expected and says nothing new about the delivered batch.
+            // failing is expected and says nothing new about the delivered batch. It
+            // closes the connection either way.
             try? await session.disconnect()
             return receipt(batchID: idempotencyKey, count: count, currentDayShown: false)
         }
