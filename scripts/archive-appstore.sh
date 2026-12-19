@@ -28,9 +28,7 @@ die() { echo "archive-appstore: $*" >&2; exit 1; }
 
 [[ -z "$(git status --porcelain)" ]] || die "the working tree is not clean; commit or stash first"
 
-pinned="$(tr -d '[:space:]' < .xcode-version)"
-installed="$(xcodebuild -version | sed -n 's/^Xcode //p')"
-[[ "$installed" == "$pinned" ]] || die "Xcode $installed is selected; .xcode-version pins $pinned"
+scripts/assert-toolchain.sh >/dev/null || die "the selected Xcode is not the one .xcode-version pins"
 
 git fetch --quiet origin main
 git merge-base --is-ancestor HEAD origin/main || die "HEAD is not on origin/main"

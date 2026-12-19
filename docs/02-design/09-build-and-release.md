@@ -93,7 +93,7 @@ open-health-exporter/
   Package.swift                     # single package, many targets, one Package.resolved
   Package.resolved                  # committed
   .swift-version                    # 6.3.3   (swiftly, Linux/core path)
-  .xcode-version                    # 26.6 + exact build number (asserted at build start)
+  .xcode-version                    # Xcode version + exact build number (asserted at build start)
   project.yml                       # generator input; the ONLY place target/scheme names live
   Brand.xcconfig                    # the ONLY place the brand lives
   Sources/
@@ -746,7 +746,8 @@ Two further precisions, because over-claiming here would be worse than under-cla
 **1. Toolchain pinning.**
 
 - `.swift-version` = `6.3.3`, consumed by `swiftly` for the Linux and core paths.
-- `.xcode-version` = `26.6` plus the exact build number. **This is not redundant with
+- `.xcode-version` = the Xcode version on line 1 and its exact build on line 2, checked by
+  `scripts/assert-toolchain.sh` (`--select` also selects it). **This is not redundant with
   `.swift-version`**: on Apple platforms the SDK always comes from the currently selected Xcode,
   and Xcode's Swift toolchain is always a distinct build from the swift.org toolchain of the same
   nominal version [45]. Pinning only `.swift-version` produces a build that is reproducible on
