@@ -237,6 +237,8 @@ actor MQTTPipeGate {
     func run<T: Sendable>(_ body: @Sendable () async throws -> T) async throws -> T {
         await acquire()
         do {
+            // A delivery cancelled while it waited its turn must not publish when it gets it.
+            try Task.checkCancellation()
             let result = try await body()
             release()
             return result
@@ -249,7 +251,7 @@ actor MQTTPipeGate {
 
 public struct MQTTSink: DestinationSink, Sendable {
     public var destination: MQTTDestination
-    public let pipe: any MQTTBytePipe
+    public var pipe: any MQTTBytePipe
     public var meteredPolicy: MeteredNetworkPolicy
     public var pathConditions: NetworkPathConditions
     private let gate = MQTTPipeGate()

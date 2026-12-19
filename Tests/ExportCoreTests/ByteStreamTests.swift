@@ -648,3 +648,24 @@ private actor PeerClosingStream: ByteStream {
     #expect(accepted == 4)
     #expect(await stream.opens == 4)
 }
+
+/// A delivery cancelled before its turn at the connection comes never publishes: the gate
+/// checks for cancellation when the turn starts, whether or not the delivery had to wait.
+@Test func aCancelledMQTTDeliveryPublishesNothingWhenItsTurnComes() async throws {
+    let stream = PeerClosingStream()
+    let destination = try MQTTDestination(
+        urlString: "mqtt://127.0.0.1:1883",
+        allowedHosts: ["127.0.0.1"],
+        allowInsecure: true,
+        clientID: "ohe-cancelled",
+        topic: "ohe/health"
+    )
+    let sink = MQTTSink(destination: destination, pipe: ByteStreamMQTTPipe(stream: stream))
+    let (file, batchID) = try writeMQTTPayload()
+    let delivery = Task { try await sink.send(fileHandle: file.path, idempotencyKey: batchID) }
+    delivery.cancel()
+    await #expect(throws: CancellationError.self) { try await delivery.value }
+    #expect(await stream.opens == 0)
+    let (next, nextID) = try writeMQTTPayload()
+    #expect(try await sink.send(fileHandle: next.path, idempotencyKey: nextID).accepted == 1)
+}
