@@ -12,7 +12,8 @@ public protocol MQTTBytePipe: Sendable {
     func send(_ data: Data) async throws
     func receive(max: Int) async throws -> Data
     func identity() async -> TLSIdentity?
-    /// Drops the connection and anything still queued on it.
+    /// Drops the connection and anything still queued on it, so the next send opens a
+    /// fresh one.
     func close() async
 }
 
@@ -144,8 +145,19 @@ public actor MQTTSession {
         }
     }
 
+    /// The broker closes its side on DISCONNECT, so the socket is closed here too: left
+    /// open, the next delivery on the same sink wrote to a dead socket, which failed as
+    /// unreachable, and before #250 killed the app with SIGPIPE (#211).
     public func disconnect() async throws {
-        try await pipe.send(try MQTTCodec.disconnect())
+        let failure: Error?
+        do {
+            try await pipe.send(try MQTTCodec.disconnect())
+            failure = nil
+        } catch {
+            failure = error
+        }
+        await pipe.close()
+        if let failure { throw failure }
     }
 
     private func nextPacketID() -> UInt16 {
@@ -198,11 +210,51 @@ public struct HomeAssistantPublishing: Sendable {
     }
 }
 
+/// One delivery at a time on a pipe. Runs of different metrics can overlap on one
+/// destination, and each delivery closes the connection when it ends, so without this a
+/// delivery could close a connection another one is still publishing on.
+actor MQTTPipeGate {
+    private var busy = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        guard busy else {
+            busy = true
+            return
+        }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    /// Hands the pipe straight to the next waiter, in arrival order.
+    func release() {
+        if waiters.isEmpty {
+            busy = false
+        } else {
+            waiters.removeFirst().resume()
+        }
+    }
+
+    func run<T: Sendable>(_ body: @Sendable () async throws -> T) async throws -> T {
+        await acquire()
+        do {
+            // A delivery cancelled while it waited its turn must not publish when it gets it.
+            try Task.checkCancellation()
+            let result = try await body()
+            release()
+            return result
+        } catch {
+            release()
+            throw error
+        }
+    }
+}
+
 public struct MQTTSink: DestinationSink, Sendable {
     public var destination: MQTTDestination
     public var pipe: any MQTTBytePipe
     public var meteredPolicy: MeteredNetworkPolicy
     public var pathConditions: NetworkPathConditions
+    private let gate = MQTTPipeGate()
 
     public init(
         destination: MQTTDestination,
@@ -220,6 +272,10 @@ public struct MQTTSink: DestinationSink, Sendable {
     public var showsCurrentDay: Bool { destination.homeAssistant != nil }
 
     public func send(fileHandle: String, idempotencyKey: BatchID) async throws -> DeliveryReceipt {
+        try await gate.run { try await deliver(fileHandle: fileHandle, idempotencyKey: idempotencyKey) }
+    }
+
+    private func deliver(fileHandle: String, idempotencyKey: BatchID) async throws -> DeliveryReceipt {
         try MeteredNetworkGate.require(path: pathConditions, policy: meteredPolicy)
         let file = URL(fileURLWithPath: fileHandle)
         let payload = try Data(contentsOf: file)
@@ -227,13 +283,20 @@ public struct MQTTSink: DestinationSink, Sendable {
         let homeAssistant = homeAssistantMessages(after: payload)
         let planned = destination.homeAssistant == nil || homeAssistant != nil
         let session = MQTTSession(pipe: pipe)
-        try await session.connect(destination: destination)
-        try await session.publish(
-            topic: try destination.resolvedTopic(batchID: idempotencyKey.rawValue),
-            payload: payload,
-            qos: destination.qos,
-            retain: false
-        )
+        do {
+            try await session.connect(destination: destination)
+            try await session.publish(
+                topic: try destination.resolvedTopic(batchID: idempotencyKey.rawValue),
+                payload: payload,
+                qos: destination.qos,
+                retain: false
+            )
+        } catch {
+            // A failed delivery leaves the connection in an unknown state; the retry starts
+            // on a fresh one.
+            await pipe.close()
+            throw error
+        }
         // The batch is the delivery of record. Discovery and state are a projection of it,
         // so neither planning nor publishing them may fail a batch or turn it into a retry.
         // A failure is reported on the receipt instead, so today's state is sent again.
@@ -241,7 +304,8 @@ public struct MQTTSink: DestinationSink, Sendable {
             try await publish(homeAssistant ?? [], on: session)
         } catch {
             // The session that just failed a publish is usually broken; its disconnect
-            // failing is expected and says nothing new about the delivered batch.
+            // failing is expected and says nothing new about the delivered batch. It
+            // closes the connection either way.
             try? await session.disconnect()
             return receipt(batchID: idempotencyKey, count: count, currentDayShown: false)
         }
@@ -268,6 +332,10 @@ public struct MQTTSink: DestinationSink, Sendable {
         // A removal cancelled at its deadline (Delete everything) must not publish later,
         // over a device the person may have set up again since. Cancelling closes the
         // connection, so a clear still queued on it is dropped rather than sent late.
+        try await gate.run { try await clear(configuration) }
+    }
+
+    private func clear(_ configuration: HADiscoveryConfiguration) async throws {
         try await withTaskCancellationHandler {
             let session = MQTTSession(pipe: pipe)
             try await session.connect(destination: destination)

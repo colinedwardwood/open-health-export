@@ -569,3 +569,101 @@ private func expectCloseDuringResolutionKeepsNoConnection(
     #expect(String(decoding: received, as: UTF8.self) == "fresh")
     await stream.close()
 }
+
+/// A TCP-like stream whose peer hangs up after DISCONNECT, as a broker does: until the
+/// stream is closed and opened again, every write fails. Packets go to a loopback broker.
+private actor PeerClosingStream: ByteStream {
+    private let inner = LoopbackByteStream(mqtt: LoopbackMQTTBroker())
+    private let disconnectPacket = try! MQTTCodec.disconnect()
+    private var isOpen = false
+    private var peerClosed = false
+    private(set) var opens = 0
+
+    func open() async throws {
+        if isOpen { return }
+        isOpen = true
+        peerClosed = false
+        opens += 1
+    }
+
+    func send(_ data: Data) async throws {
+        guard isOpen, !peerClosed else { throw StreamError.transport("send") }
+        try await inner.send(data)
+        if data == disconnectPacket { peerClosed = true }
+    }
+
+    func receive(max: Int) async throws -> Data {
+        guard isOpen, !peerClosed else { throw StreamError.transport("recv") }
+        return try await inner.receive(max: max)
+    }
+
+    func close() async { isOpen = false }
+
+    func identity() async -> TLSIdentity? { nil }
+}
+
+/// #211: one MQTT sink delivers every batch of a run. The broker closes its side on
+/// DISCONNECT, so the sink must open a new connection for the next batch; it used to
+/// write to the dead socket, which failed as unreachable (and raised SIGPIPE before #250).
+@Test func oneMQTTSinkDeliversConsecutiveBatchesOnFreshConnections() async throws {
+    let stream = PeerClosingStream()
+    let destination = try MQTTDestination(
+        urlString: "mqtt://127.0.0.1:1883",
+        allowedHosts: ["127.0.0.1"],
+        allowInsecure: true,
+        clientID: "ohe-two-batches",
+        topic: "ohe/health"
+    )
+    let sink = MQTTSink(destination: destination, pipe: ByteStreamMQTTPipe(stream: stream))
+    for _ in 0 ..< 2 {
+        let (file, batchID) = try writeMQTTPayload()
+        let receipt = try await sink.send(fileHandle: file.path, idempotencyKey: batchID)
+        #expect(receipt.accepted == 1)
+    }
+    #expect(await stream.opens == 2)
+}
+
+/// Runs of different metrics can deliver to one MQTT destination at the same time. Each
+/// delivery closes the connection when it ends, so they take turns: one delivery's close
+/// must not cut off another's publish.
+@Test(.timeLimit(.minutes(1))) func overlappingMQTTDeliveriesOnOneSinkTakeTurns() async throws {
+    let stream = PeerClosingStream()
+    let destination = try MQTTDestination(
+        urlString: "mqtt://127.0.0.1:1883",
+        allowedHosts: ["127.0.0.1"],
+        allowInsecure: true,
+        clientID: "ohe-overlapping",
+        topic: "ohe/health"
+    )
+    let sink = MQTTSink(destination: destination, pipe: ByteStreamMQTTPipe(stream: stream))
+    let batches = try (0 ..< 4).map { _ in try writeMQTTPayload() }
+    let accepted = try await withThrowingTaskGroup(of: Int.self) { group in
+        for (file, batchID) in batches {
+            group.addTask { try await sink.send(fileHandle: file.path, idempotencyKey: batchID).accepted }
+        }
+        return try await group.reduce(0, +)
+    }
+    #expect(accepted == 4)
+    #expect(await stream.opens == 4)
+}
+
+/// A delivery cancelled before its turn at the connection comes never publishes: the gate
+/// checks for cancellation when the turn starts, whether or not the delivery had to wait.
+@Test func aCancelledMQTTDeliveryPublishesNothingWhenItsTurnComes() async throws {
+    let stream = PeerClosingStream()
+    let destination = try MQTTDestination(
+        urlString: "mqtt://127.0.0.1:1883",
+        allowedHosts: ["127.0.0.1"],
+        allowInsecure: true,
+        clientID: "ohe-cancelled",
+        topic: "ohe/health"
+    )
+    let sink = MQTTSink(destination: destination, pipe: ByteStreamMQTTPipe(stream: stream))
+    let (file, batchID) = try writeMQTTPayload()
+    let delivery = Task { try await sink.send(fileHandle: file.path, idempotencyKey: batchID) }
+    delivery.cancel()
+    await #expect(throws: CancellationError.self) { try await delivery.value }
+    #expect(await stream.opens == 0)
+    let (next, nextID) = try writeMQTTPayload()
+    #expect(try await sink.send(fileHandle: next.path, idempotencyKey: nextID).accepted == 1)
+}
