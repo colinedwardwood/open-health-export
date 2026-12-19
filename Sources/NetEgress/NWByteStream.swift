@@ -163,15 +163,18 @@ public actor NWByteStream: ByteStream {
         }
         self.connection = connection
         generation += 1
+        let opened = generation
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             openContinuation = continuation
-            let id = generation
+            let id = opened
             connection.stateUpdateHandler = { [weak self] state in
                 Task { await self?.handle(state: state, of: id) }
             }
             connection.start(queue: queue)
             armConnectTimeout()
         }
+        // The connection can fail or be closed between becoming ready and this resuming.
+        guard isCurrent(opened) else { throw StreamError.closedByPeer }
         isReady = true
         resolvedAddress = remoteAddress(of: connection)
     }

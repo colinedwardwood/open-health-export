@@ -21,6 +21,12 @@ public actor POSIXByteStream: ByteStream {
     /// is closed, so a late failure from a replaced connection is recognised by this
     /// instead.
     private var generation = 0
+    /// Sends and receives still running on each descriptor. A descriptor is only closed
+    /// once none are: closing it under them would free its number for the next socket,
+    /// and a blocked call would then read or write that one. `close()` shuts such a
+    /// descriptor down instead, which wakes the calls, and the last one to finish closes it.
+    private var inFlight: [Int32: Int] = [:]
+    private var retiring: Set<Int32> = []
 
     public init(endpoint: StreamEndpoint, resolver: any AddressResolver = SystemAddressResolver()) {
         self.endpoint = endpoint
@@ -52,7 +58,7 @@ public actor POSIXByteStream: ByteStream {
         try await open()
         EgressAttemptLog.record(kind: .byteStream, host: endpoint.host, bytes: data.count)
         let socket = fd
-        try await dropOnFailure(generation) {
+        try await dropOnFailure(generation, socket) {
             try data.withUnsafeBytes { raw in
                 var sent = 0
                 let total = raw.count
@@ -70,7 +76,7 @@ public actor POSIXByteStream: ByteStream {
     public func receive(max: Int) async throws -> Data {
         try await open()
         let socket = fd
-        return try await dropOnFailure(generation) {
+        return try await dropOnFailure(generation, socket) {
             try Self.wait(fd: socket, events: Int16(POLLIN))
             var buffer = [UInt8](repeating: 0, count: max)
             let n = buffer.withUnsafeMutableBytes { raw in
@@ -85,10 +91,14 @@ public actor POSIXByteStream: ByteStream {
     }
 
     public func close() async {
-        if fd >= 0 {
+        guard fd >= 0 else { return }
+        if inFlight[fd, default: 0] > 0 {
+            DarwinOrGlibc.shutdownSocket(fd)
+            retiring.insert(fd)
+        } else {
             DarwinOrGlibc.closeSocket(fd)
-            fd = -1
         }
+        fd = -1
     }
 
     /// Runs `work` on the connection of `generation` and closes it if it fails: a failed
@@ -97,14 +107,29 @@ public actor POSIXByteStream: ByteStream {
     /// connection that a concurrent call already replaced is left alone.
     private func dropOnFailure<T: Sendable>(
         _ generation: Int,
+        _ socket: Int32,
         _ work: @escaping @Sendable () throws -> T
     ) async throws -> T {
+        inFlight[socket, default: 0] += 1
+        let result: Result<T, Error>
         do {
-            return try await Self.offPool(work)
+            result = .success(try await Self.offPool(work))
         } catch {
-            if generation == self.generation { await close() }
-            throw error
+            result = .failure(error)
         }
+        finished(socket)
+        if case .failure = result, generation == self.generation { await close() }
+        return try result.get()
+    }
+
+    private func finished(_ socket: Int32) {
+        let remaining = inFlight[socket, default: 1] - 1
+        if remaining > 0 {
+            inFlight[socket] = remaining
+            return
+        }
+        inFlight[socket] = nil
+        if retiring.remove(socket) != nil { DarwinOrGlibc.closeSocket(socket) }
     }
 
     private static func offPool<T: Sendable>(
@@ -224,6 +249,15 @@ private enum DarwinOrGlibc {
         return Darwin.connect(fd, addr, len)
         #else
         return Glibc.connect(fd, addr, len)
+        #endif
+    }
+
+    /// Ends both directions without freeing the descriptor, which wakes any call blocked on it.
+    static func shutdownSocket(_ fd: Int32) {
+        #if canImport(Darwin)
+        _ = Darwin.shutdown(fd, SHUT_RDWR)
+        #else
+        _ = Glibc.shutdown(fd, Int32(SHUT_RDWR))
         #endif
     }
 
