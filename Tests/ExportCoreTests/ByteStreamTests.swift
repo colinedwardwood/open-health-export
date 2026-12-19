@@ -432,8 +432,14 @@ private func expectConcurrentOpensShareOneConnection(_ makeStream: (UInt16) thro
 #endif
 
 /// Answers after a pause, so a test can close a stream while its open is resolving.
-private struct SlowLoopbackResolver: AddressResolver {
+/// `started` says the open has reached the resolver.
+private final class SlowLoopbackResolver: AddressResolver, @unchecked Sendable {
+    private let lock = NSLock()
+    private var began = false
+    var started: Bool { lock.withLock { began } }
+
     func resolve(host: String) throws -> [String] {
+        lock.withLock { began = true }
         usleep(500_000)
         return ["127.0.0.1"]
     }
@@ -442,15 +448,16 @@ private struct SlowLoopbackResolver: AddressResolver {
 /// A stream closed while its open is still resolving the address ends that open and
 /// keeps no connection: the caller gave it up.
 private func expectCloseDuringResolutionKeepsNoConnection(
-    _ makeStream: (StreamEndpoint) -> any ByteStream
+    _ makeStream: (StreamEndpoint, SlowLoopbackResolver) -> any ByteStream
 ) async throws {
     let (listener, port) = try #require(LoopbackListener.open())
     defer { close(listener) }
     var endpoint = try loopbackEndpoint(port)
     endpoint.addressPolicy = .requireLocal
-    let stream = makeStream(endpoint)
+    let resolver = SlowLoopbackResolver()
+    let stream = makeStream(endpoint, resolver)
     let opening = Task { try await stream.open() }
-    try await Task.sleep(for: .milliseconds(100))
+    while !resolver.started { try await Task.sleep(for: .milliseconds(10)) }
     await stream.close()
     await #expect(throws: StreamError.self) { try await opening.value }
     if let peer = acceptWithin(listener, seconds: 1) {
@@ -464,14 +471,14 @@ private func expectCloseDuringResolutionKeepsNoConnection(
 
 @Test(.timeLimit(.minutes(1))) func closingAPOSIXStreamWhileItResolvesKeepsNoConnection() async throws {
     try await expectCloseDuringResolutionKeepsNoConnection {
-        POSIXByteStream(endpoint: $0, resolver: SlowLoopbackResolver())
+        POSIXByteStream(endpoint: $0, resolver: $1)
     }
 }
 
 #if canImport(Network)
 @Test(.timeLimit(.minutes(1))) func closingANetworkStreamWhileItResolvesKeepsNoConnection() async throws {
     try await expectCloseDuringResolutionKeepsNoConnection {
-        NWByteStream(endpoint: $0, options: NWByteStream.Options(connectTimeout: .seconds(5)), resolver: SlowLoopbackResolver())
+        NWByteStream(endpoint: $0, options: NWByteStream.Options(connectTimeout: .seconds(5)), resolver: $1)
     }
 }
 
@@ -481,16 +488,17 @@ private func expectCloseDuringResolutionKeepsNoConnection(
     let (listener, port) = try #require(LoopbackListener.open())
     defer { close(listener) }
     let endpoint = try StreamEndpoint.parse("mqtts://127.0.0.1:\(port)", allowedHosts: ["127.0.0.1"])
-    let stream = NWByteStream(endpoint: endpoint, options: NWByteStream.Options(connectTimeout: .seconds(3)))
+    let stream = NWByteStream(endpoint: endpoint, options: NWByteStream.Options(connectTimeout: .seconds(8)))
     let first = Task { try await stream.open() }
-    let firstPeer = try #require(acceptWithin(listener, seconds: 5))
+    let firstPeer = try #require(acceptWithin(listener, seconds: 20))
     defer { close(firstPeer) }
-    try await Task.sleep(for: .milliseconds(1500))
+    try await Task.sleep(for: .seconds(4))
     await stream.close()
     await #expect(throws: StreamError.self) { try await first.value }
     let started = ContinuousClock.now
     await #expect(throws: StreamError.self) { try await stream.open() }
-    #expect(ContinuousClock.now - started >= .milliseconds(2500), "the earlier open's timer ended this one")
+    // Its own timer runs 8 s; the first open's had at most 4 s left.
+    #expect(ContinuousClock.now - started >= .seconds(6), "the earlier open's timer ended this one")
 }
 #endif
 
