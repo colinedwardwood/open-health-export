@@ -6458,7 +6458,7 @@ private func anchorHoldFixture(
         .deletingLastPathComponent()
         .deletingLastPathComponent()
     let privacyGate = try String(
-        contentsOf: root.appendingPathComponent("Apps/Exporter-iOS/AppPrivacyGate.swift"),
+        contentsOf: root.appendingPathComponent("Sources/AppServices/PrivacyGate.swift"),
         encoding: .utf8
     )
     let exportHarness = try [

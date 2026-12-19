@@ -1,16 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
 // SPDX-License-Identifier: FSL-1.1-ALv2
 
-import CoreDomain
+import AppServices
 import LocalAuthentication
-import Observation
-
-/// The only authentication seam used by the optional foreground privacy gate.
-/// Export and destination-delivery code deliberately have no dependency on it.
-@MainActor
-protocol UserPresenceAuthenticating {
-    func authenticate(reason: String) async -> Bool
-}
 
 struct LocalAuthenticationAdapter: UserPresenceAuthenticating {
     func authenticate(reason: String) async -> Bool {
@@ -40,56 +32,6 @@ enum CredentialPresentationPolicy {
     static let allowsStoredCredentialReveal = false
     static let copy =
         "Saved credential values are never shown. Replace a credential by entering a new one."
-}
-
-@MainActor
-@Observable
-final class AppPrivacyGate {
-    enum State: Equatable {
-        case locked
-        case authenticating
-        case unlocked
-    }
-
-    private(set) var state: State = .locked
-    private(set) var authenticationFailed = false
-
-    @ObservationIgnored
-    private let authenticator: any UserPresenceAuthenticating
-
-    init(authenticator: any UserPresenceAuthenticating) {
-        self.authenticator = authenticator
-    }
-
-    func prepare(enabled: Bool) {
-        state = enabled ? .locked : .unlocked
-        authenticationFailed = false
-    }
-
-    func lockIfEnabled(_ enabled: Bool) {
-        guard enabled else { return }
-        state = .locked
-        authenticationFailed = false
-    }
-
-    @discardableResult
-    func authenticateIfNeeded(enabled: Bool) async -> Bool {
-        guard enabled else {
-            state = .unlocked
-            authenticationFailed = false
-            return true
-        }
-        guard state != .unlocked else { return true }
-        guard state != .authenticating else { return false }
-
-        state = .authenticating
-        let authenticated = await authenticator.authenticate(
-            reason: "Unlock \(ProductName.display)"
-        )
-        state = authenticated ? .unlocked : .locked
-        authenticationFailed = !authenticated
-        return authenticated
-    }
 }
 
 #if DEBUG

@@ -40,6 +40,7 @@ final class AppModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let services: AppEnvironment
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var linkExports = LinkExportThrottle()
 
     init(
         authenticator: any UserPresenceAuthenticating,
@@ -114,8 +115,15 @@ final class AppModel {
         selectedTab = target.tab
         paths[target.tab] = target.path
         if target.exportNow {
-            // Control Centre's button is the only link that asks for this.
-            Task { await exportNow(trigger: .widgetControl) }
+            // Control Centre's button is the only link that asks for this, but any app
+            // can open it (SEC-11): it honours the app lock and is throttled.
+            Task {
+                guard await privacyGate.authenticateIfNeeded(enabled: privacyGateEnabled),
+                      !exporting,
+                      linkExports.admit(at: Date())
+                else { return }
+                await exportNow(trigger: .widgetControl)
+            }
         }
     }
 

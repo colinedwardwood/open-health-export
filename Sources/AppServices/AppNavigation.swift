@@ -65,3 +65,23 @@ public enum DeepLinkRouter {
         return disclosureAcknowledged ? target : NavigationTarget(tab: .status)
     }
 }
+
+/// SEC-11: any app can open the URL scheme, so a link that asks for an export is
+/// admitted at most once per interval. Exports the person starts in the app are
+/// not throttled.
+public struct LinkExportThrottle: Sendable {
+    public static let minimumInterval: TimeInterval = 60
+
+    private var lastAdmitted: Date?
+
+    public init() {}
+
+    /// True when an export may start now; records it as the last one admitted.
+    public mutating func admit(at now: Date) -> Bool {
+        if let lastAdmitted, now.timeIntervalSince(lastAdmitted) < Self.minimumInterval {
+            return false
+        }
+        lastAdmitted = now
+        return true
+    }
+}
