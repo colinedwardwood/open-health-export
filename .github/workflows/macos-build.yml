@@ -182,12 +182,6 @@ jobs:
           container="$(xcrun simctl get_app_container booted com.cewdesign.exporter.ios data)" || exit 0
           sqlite3 "$container/Library/Application Support/OpenHealthExporter/state.sqlite" \
             "select outcome, error_class, detail from journal where error_class is not null order by id desc limit 30;" || true
-          # The journal names only the error class. The app's own error log carries
-          # the underlying framework error an unclassified fault came from.
-          app="$(xcrun simctl get_app_container booted com.cewdesign.exporter.ios app)" || exit 0
-          process="$(basename "$app" .app)"
-          xcrun simctl spawn booted log show --last 40m --style compact \
-            --predicate "process == \"$process\" AND messageType >= error" | tail -n 150 || true
       # xcodebuild's summary names the failing case but not the assertion, which
       # leaves a red UI run with nothing to diagnose it from.
       - name: Keep the UI result bundle when a case fails
