@@ -27,6 +27,19 @@ private struct LiveDaySink: DestinationSink {
     }
 }
 
+/// A live destination that takes the batch but couldn't show today, or fails outright.
+private struct UnshownLiveSink: DestinationSink {
+    let files: LocalFileSink
+    let fails: Bool
+    var showsCurrentDay: Bool { true }
+    func send(fileHandle: String, idempotencyKey: BatchID) async throws -> DeliveryReceipt {
+        if fails { throw DestinationSendError.destinationUnreachable }
+        var receipt = try await files.send(fileHandle: fileHandle, idempotencyKey: idempotencyKey)
+        receipt.currentDayShown = false
+        return receipt
+    }
+}
+
 private actor NoStatistics: StatisticsSource {
     func dailyBucket(metric _: MetricID, day _: String) async throws -> AggregateRecord? { nil }
 }
@@ -208,4 +221,32 @@ private func batchFiles(_ directory: URL) throws -> [URL] {
     _ = try await run(liveMetrics: [metric, MetricCatalog.heartRate.id])
     let batch = try Data(contentsOf: try #require(try batchFiles(live).first))
     #expect(String(decoding: batch, as: UTF8.self).contains("\"value\":4321"))
+}
+
+/// #204: today is recorded as sent only once a live destination has shown it. A failed
+/// delivery, or a Home Assistant publish that didn't land, leaves it owed.
+@Test(arguments: [false, true])
+func todayStaysOwedUntilALiveDestinationShowsIt(deliveryFails: Bool) async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-today-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let out = root.appendingPathComponent("out")
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    let store = MemoryStateStore()
+    let sink = UnshownLiveSink(files: LocalFileSink(directory: out), fails: deliveryFails)
+    let statistics = TodaysTotal()
+    try await store.transact { try $0.markDirty(metric: MetricCatalog.stepCount.id, day: today) }
+
+    _ = try await emptyRun(sink: sink, store: store, root: root, statistics: statistics)
+    let recorded = try await store.transact {
+        try $0.loadCurrentDaySent(destinationID: "local-file", metric: MetricCatalog.stepCount.id)
+    }
+    #expect(recorded == nil)
+
+    let shown = LiveDaySink(files: LocalFileSink(directory: out))
+    let retry = try await emptyRun(sink: shown, store: store, root: root, statistics: statistics)
+    #expect(retry.kind == .success, "\(retry)")
+    let batches = try batchFiles(out)
+    #expect(batches.count == (deliveryFails ? 1 : 2))
+    let sent = try batches.map { String(decoding: try Data(contentsOf: $0), as: UTF8.self) }
+    #expect(sent.allSatisfy { $0.contains("\"value\":4321") })
 }

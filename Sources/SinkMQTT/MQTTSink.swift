@@ -222,6 +222,7 @@ public struct MQTTSink: DestinationSink, Sendable {
         let payload = try Data(contentsOf: file)
         let count = NativeWire.countRecords(in: String(decoding: payload, as: UTF8.self))
         let homeAssistant = homeAssistantMessages(after: payload)
+        let planned = destination.homeAssistant == nil || homeAssistant != nil
         let session = MQTTSession(pipe: pipe)
         try await session.connect(destination: destination)
         try await session.publish(
@@ -232,25 +233,27 @@ public struct MQTTSink: DestinationSink, Sendable {
         )
         // The batch is the delivery of record. Discovery and state are a projection of it,
         // so neither planning nor publishing them may fail a batch or turn it into a retry.
+        // A failure is reported on the receipt instead, so today's state is sent again.
         do {
-            try await publish(homeAssistant, on: session)
+            try await publish(homeAssistant ?? [], on: session)
         } catch {
             // The session that just failed a publish is usually broken; its disconnect
             // failing is expected and says nothing new about the delivered batch.
             try? await session.disconnect()
-            return receipt(batchID: idempotencyKey, count: count)
+            return receipt(batchID: idempotencyKey, count: count, currentDayShown: false)
         }
         try await session.disconnect()
-        return receipt(batchID: idempotencyKey, count: count)
+        return receipt(batchID: idempotencyKey, count: count, currentDayShown: planned)
     }
 
-    private func homeAssistantMessages(after payload: Data) -> [HAMessage] {
+    /// nil when Home Assistant publishing is on but its messages couldn't be planned.
+    private func homeAssistantMessages(after payload: Data) -> [HAMessage]? {
         guard let publishing = destination.homeAssistant else { return [] }
-        return (try? HAPublishPlan.messages(
+        return try? HAPublishPlan.messages(
             afterBatch: payload,
             configuration: publishing.configuration,
             now: publishing.now()
-        )) ?? []
+        )
     }
 
     /// R-43: removes the Home Assistant device and the retained status from the broker.
@@ -276,11 +279,16 @@ public struct MQTTSink: DestinationSink, Sendable {
         }
     }
 
-    private func receipt(batchID idempotencyKey: BatchID, count: Int) -> DeliveryReceipt {
+    private func receipt(batchID idempotencyKey: BatchID, count: Int, currentDayShown: Bool) -> DeliveryReceipt {
         if destination.qos == .atMostOnce {
-            return DeliveryReceipt(batchID: idempotencyKey, accepted: 0, statusOnly: false, unconfirmed: count)
+            return DeliveryReceipt(
+                batchID: idempotencyKey, accepted: 0, statusOnly: false, unconfirmed: count,
+                currentDayShown: currentDayShown
+            )
         }
-        return DeliveryReceipt(batchID: idempotencyKey, accepted: count, statusOnly: false)
+        return DeliveryReceipt(
+            batchID: idempotencyKey, accepted: count, statusOnly: false, currentDayShown: currentDayShown
+        )
     }
 
     /// Host, port and TLS taken from the already-allowlisted destination URL.

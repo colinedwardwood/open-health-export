@@ -255,6 +255,7 @@ import WireFormat
     let sink = MQTTSink(destination: destination, pipe: broker)
     let receipt = try await sink.send(fileHandle: file.path, idempotencyKey: BatchID(rawValue: "b1"))
     #expect(receipt.accepted == 1)
+    #expect(receipt.currentDayShown)
     let published = await broker.published
     #expect(published.map(\.topic) == [
         "ohe/health",
@@ -280,6 +281,7 @@ import WireFormat
     let sink = MQTTSink(destination: destination, pipe: pipe)
     let receipt = try await sink.send(fileHandle: file.path, idempotencyKey: BatchID(rawValue: "b1"))
     #expect(receipt.accepted == 1)
+    #expect(!receipt.currentDayShown)
     // The batch, then the discovery config that failed: discovery was attempted.
     #expect(await pipe.publishes == 2)
 }

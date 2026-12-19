@@ -578,6 +578,7 @@ public struct ExportRun: Sendable {
                 statusOnly = statusOnly || receipt.statusOnly
                 lastReceipt = receipt
             }
+            try await recordCurrentDayShown(receipts, aggregates: aggregates)
         }
         let attemptedCount = owed.filter(\.attemptNow).count
         let owedExpected = owed.filter(\.attemptNow).reduce(0) {
@@ -767,20 +768,31 @@ public struct ExportRun: Sendable {
             now: clock.now(),
             emptyDays: liveToday?.unopened == true ? [liveToday!.day] : []
         )
+        return plans
+    }
+
+    /// Records today as sent to each live destination that took this batch and showed it
+    /// (#204). A failed delivery, or a Home Assistant publish that didn't land, leaves today
+    /// owed, so the next run sends it again.
+    private func recordCurrentDayShown(
+        _ receipts: [(RunDestination, DeliveryReceipt)],
+        aggregates: [AggregateDayPlan]
+    ) async throws {
         let today = temporal.day(of: clock.now())
-        if plans.contains(where: { $0.day == today }), !liveDestinationIDs.isEmpty {
-            try await store.transact { tx in
-                for id in liveDestinationIDs {
-                    try tx.saveCurrentDaySent(destinationID: id, metric: metric, day: today)
-                }
+        let shown = receipts
+            .filter { $0.0.destination.sink.showsCurrentDay && $0.1.currentDayShown }
+            .map(\.0.id)
+        guard !shown.isEmpty, aggregates.contains(where: { $0.day == today }) else { return }
+        try await store.transact { tx in
+            for id in shown {
+                try tx.saveCurrentDaySent(destinationID: id, metric: metric, day: today)
             }
         }
-        return plans
     }
 
     /// Destinations that show today's daily total live (Home Assistant state topics) and
     /// receive this run's batch: in scope for the metric, allowed for the trigger, and
-    /// attempted now. Only those are recorded as sent today.
+    /// attempted now.
     private var liveDestinationIDs: [String] {
         ((try? owedDestinations()) ?? [])
             .filter { $0.attemptNow && $0.destination.sink.showsCurrentDay }

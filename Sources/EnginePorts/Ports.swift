@@ -431,18 +431,23 @@ public struct DeliveryReceipt: Sendable {
     public var statusOnly: Bool
     public var unconfirmed: Int
     public var traceparentAutoDisabled: Bool
+    /// False when a destination that shows today live (`DestinationSink.showsCurrentDay`)
+    /// took the batch but couldn't update what it shows, so today is sent again (#204).
+    public var currentDayShown: Bool
     public init(
         batchID: BatchID,
         accepted: Int,
         statusOnly: Bool,
         unconfirmed: Int = 0,
-        traceparentAutoDisabled: Bool = false
+        traceparentAutoDisabled: Bool = false,
+        currentDayShown: Bool = true
     ) {
         self.batchID = batchID
         self.accepted = accepted
         self.statusOnly = statusOnly
         self.unconfirmed = unconfirmed
         self.traceparentAutoDisabled = traceparentAutoDisabled
+        self.currentDayShown = currentDayShown
     }
 }
 
