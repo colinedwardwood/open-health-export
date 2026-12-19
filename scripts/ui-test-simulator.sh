@@ -16,6 +16,10 @@ if [[ "$#" -ne 1 ]]; then
 fi
 
 family="$1"
+# The UI suite and its audits are written against iOS 26. iOS 27 changes Apple's
+# Health permission sheet and adds audit checks; moving the suite is tracked
+# separately, so until then the newest iOS 26 runtime is used even when Xcode is 27.
+runtime="${OHE_UI_TEST_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-26}"
 
 case "$family" in
   iPhone) models=("iPhone 17 Pro" "iPhone 17" "iPhone 16 Pro") ;;
@@ -30,13 +34,15 @@ devices="$(xcrun simctl list devices available -j)"
 
 for model in "${models[@]}"; do
   udid="$(
-    MODEL="$model" python3 -c '
+    MODEL="$model" RUNTIME="$runtime" python3 -c '
 import json, os, sys
 model = os.environ["MODEL"]
 devices = json.load(sys.stdin)["devices"]
-# Newest runtime first, so a pinned model resolves the same way on an image that
-# still carries an older runtime alongside the current one.
+# Newest matching runtime first, so a pinned model resolves the same way on an image
+# that carries several runtimes.
 for runtime in sorted(devices, reverse=True):
+    if not runtime.startswith(os.environ["RUNTIME"]):
+        continue
     for device in devices[runtime]:
         if device["name"] == model:
             print(device["udid"])
@@ -50,7 +56,7 @@ for runtime in sorted(devices, reverse=True):
   fi
 done
 
-echo "None of the pinned $family simulators are installed: ${models[*]}" >&2
+echo "None of the pinned $family simulators are installed on $runtime: ${models[*]}" >&2
 echo "Installed $family devices:" >&2
 FAMILY="$family" python3 -c '
 import json, os, sys
@@ -59,6 +65,6 @@ devices = json.load(sys.stdin)["devices"]
 for runtime in sorted(devices, reverse=True):
     for device in devices[runtime]:
         if family in device["name"]:
-            print(f"  {device[\"name\"]} ({runtime})")
+            print("  " + device["name"] + " (" + runtime + ")")
 ' <<<"$devices" >&2
 exit 1
