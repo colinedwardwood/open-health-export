@@ -1,6 +1,6 @@
 # Launch status
 
-**As of:** 2026-11-25. Tracking issue: #131. Backlog: GitHub Project 6.
+**As of:** 2026-12-17. Tracking issue: #131. Backlog: GitHub Project 6.
 Read this first when picking the work up; it says what's done, what's in flight and
 what's next. Decisions live in the PRD's decision table (§11.0a) and the ADRs.
 
@@ -26,7 +26,7 @@ what's next. Decisions live in the PRD's decision table (§11.0a) and the ADRs.
 | Visual system | #44, #57 | `StatusTone`, `Theme.xcassets` (light and dark), `Styles.swift`; layered `Apps/Icon/AppIcon.icon` |
 | First run | #45 | `Apps/Exporter-iOS/Onboarding` |
 | Status | #46 | `Apps/Exporter-iOS/Status`, `StatusDashboard`, `UserFacingFailure` |
-| Destinations | #47–#49 | Files, HTTPS, Home Assistant webhook, MQTT with discovery; shared test checklist |
+| Destinations | #47–#49 | Files, HTTPS, Home Assistant webhook, MQTT (discovery encoder only; publishing is #204); shared test checklist |
 | Unlock | #68 | `AutomationGate`, `PurchaseStore` (StoreKit 2, `OHE_STORE_BUILD` archives only) |
 | Store listing | #53 | `store/en/` in the brand voice |
 
@@ -39,36 +39,25 @@ deletion with the 600-line and `@State` lint and the release-artifact string sca
 folder warning (#59). Localisation (#54, #192) moved `Sources/` copy to catalog keys
 (ADR-0006); the data-flow explainer and scheduling copy are not migrated yet.
 
-After that: #194 (category day reader for Mindful minutes and Sleep, Home Assistant discovery
-names, the flaky ledger test, Data save errors, more copy as catalog keys) and #196
-(launch and background failures shown on Status, overdue-alarm blind spots, backfill when
-a scope widens, DEBUG-gated test hooks and release scan). Open gaps are recorded on #61,
-#63, #69 and #74; #60 (Time Sensitive notices) needs an owner decision on permission
-prompts and the entitlement. Launch docs (corrected claims, runbooks, changelog draft) are
-in PR #195 awaiting owner review.
-
-No product UI remains for OTLP, the anchor-hold banner, diagnostics, backfill or the
-Live Activity trigger; their backend code is still there. Decide whether to build
-screens for them or remove the code.
+Also merged: #194 (category day reader, HA discovery names, Data save errors), #196 (launch
+and background failures on Status, overdue-alarm gaps, scope-widening backfill), #195
+(launch docs and runbooks) and #198 (screens for backfill, anchor-hold, diagnostics, OTLP).
 
 GitHub's macOS runners are the bottleneck: run CI for one PR at a time, or jobs queue
 for hours and get cancelled (rerun with `gh run rerun <id> --failed`). Text-only PRs
 (docs, store copy) can merge on the Linux checks, which include `policycheck`.
 
-## Next engineering work, in order
+## Plan and next work
 
-1. Follow-ups: #172 (audit fold suppression), #60, #74, the gaps on #61/#63/#69, Remove for network destinations, MQTT client certificates, and wiring `HADiscovery.encodeDeviceConfig` (it needs `ProductName.display`).
-2. Finish #54: migrate the remaining plain-`String` copy and extend the pseudo-locale tests to every screen.
-3. **#67** Host the signed advisory feed at `advisories.cewdesign.com` (owner picks GitHub Pages or Cloudflare Pages).
-4. **#55** Manual VoiceOver and Voice Control pass (needs a person), and **#73** real-receiver end-to-end tests.
+The plan was re-baselined on 2026-12-17; dates and exit criteria live on #131 and the
+milestones, and launch decisions on #199 until they are copied into PRD §11.0a.
+D-24 is decided: Home Assistant MQTT discovery ships in 1.0 (#204).
 
-## Owner actions
-
-- **#21** Counsel: charging, liability, privacy policy and terms, CRA. (FSL already approved.)
-- **#22** Trademark clearance and filing for KeepMyMetrics.
-- **#23** Paid Apps Agreement, tax and banking; register the App IDs; create the app record and the in-app purchase `com.cewdesign.exporter.unlock` (not for sale until counsel replies); remove EU storefronts; Small Business Program.
-- **#20** cewdesign.com: registrar lock, DNSSEC, CAA, auto-renew. Register keepmymetrics.com and .app.
-- Move the advisory signing keys to Proton Pass and VeraCrypt, then delete the local copies.
+Next engineering work is milestone **M0 Stabilize**, in this order: #201 (main green and
+protected), #200 (paid AppStore build), #206 (Xcode pin), then #202, #203, #205, #207
+(rejection risks), #204 (HA discovery), #208 and #209. The real-broker test (#211) and the
+explanation of #8 that #204 asks for are milestone **M2 RC1 + soak**, due before the freeze. Owner actions are the `type:owner-action` issues in M0: #23 first, then #71,
+#20, #21, #22.
 
 ## Conventions that bit us
 
