@@ -57,9 +57,9 @@ receiver got the records, then check Status, History and the widget agree.
 - [ ] 2.3 HTTPS certificate change: change the server's certificate (new key). The app stops, says the identity changed, and only resumes after you accept it. No silent retry to the new identity.
 - [ ] 2.4 Home Assistant webhook on the LAN: the automation receives the feed. The setup copy says it creates no sensors by itself.
 - [ ] 2.5 MQTT with username/password over TLS (`mqtts://`): batches arrive on the topic. A wrong password fails test-before-enable with a clear reason and no secret in the message.
-- [ ] 2.6 MQTT with Home Assistant discovery, against the two pinned HA versions in `.github/workflows/container-contracts.yml` (oldest and current): the device and sensors appear; read back `unit_of_measurement`, `device_class`, `state_class` and state precision for each enabled metric (R-89, QA-12). After midnight, today's sensor moves off yesterday's total.
-- [ ] 2.7 MQTT broker restart during delivery: nothing is lost. The batch is retried; QoS 1 is at-least-once, so a repeat is allowed as long as the receiver converges on one copy by batch id and record key (R-90).
-- [ ] 2.8 Delete everything with MQTT discovery configured: the HA device disappears from Home Assistant (R-43). Requires #224 in the RC; mark `blocked` if the RC predates it.
+- [ ] 2.6 MQTT with Home Assistant discovery, against the two pinned HA versions in `.github/workflows/container-contracts.yml` (oldest and current; record each exact version): the device and sensors appear; read back `unit_of_measurement`, `device_class`, `state_class` and state precision for each enabled metric (R-89, QA-12). After midnight, today's sensor moves off yesterday's total.
+- [ ] 2.7 MQTT broker restart during delivery: nothing is lost. The batch is retried; QoS 1 is at-least-once, so a repeat is allowed as long as the receiver converges on one copy by batch id and record key (R-90). Record the broker version, when the restart happened relative to the publish, the retry count the app shows, and how many duplicate records the receiver held before converging.
+- [ ] 2.8 Delete everything with MQTT discovery configured: the HA device disappears from Home Assistant (R-43). Requires the HA discovery removal from #204 in the RC; mark `blocked` if the RC predates it.
 - [ ] 2.9 A new destination added after earlier exports offers to send earlier history, and backfill works without a purchase (D-33).
 
 ## 3. Background and system triggers
@@ -67,7 +67,7 @@ receiver got the records, then check Status, History and the widget agree.
 - [ ] 3.1 Overnight, locked, on charger and off (REF-A and REF-B). Health data can't be read while the device is locked, so: while locked, Status shows exports waiting for unlock and never a success or a failure it didn't have; after the first unlock, the catch-up export delivers without opening the app. Record the wake count, the waiting state and the catch-up time, not values.
 - [ ] 3.2 Shortcuts "Export now": asks for device unlock when the device is locked, then exports once.
 - [ ] 3.2a **(non-blocking)** The Control Centre control: same as 3.2.
-- [ ] 3.3 The app's export link (its URL scheme is in `Apps/Exporter-iOS/Info.plist`): a second link within a minute doesn't start another export.
+- [ ] 3.3 The app's export link (its URL scheme is in `Apps/Exporter-iOS/Info.plist`): a second link within a minute doesn't start another export (the link throttle from #115; mark `blocked` if the RC predates it).
 - [ ] 3.3a **(non-blocking)** With the app lock (privacy gate) on, the export link requires authentication first.
 - [ ] 3.4 Low Power Mode and a metered network with "unmetered only" set: the app waits and says why, then sends once conditions allow.
 - [ ] 3.5 Airplane mode mid-export: the run ends as failed or partial, never "success". Turning the network back on delivers the rest.
@@ -110,11 +110,17 @@ receiver got the records, then check Status, History and the widget agree.
 - [ ] 9.1 REF-C on iOS 18.x: sections 1.1, 1.2, 2.1, 2.2 and 3.1 pass.
 - [ ] 9.2 **(non-blocking)** iPad compatibility mode (simulator is fine): first run, add a Files destination, export. Nothing is cut off or unusable, and copy says "iPad".
 
-## 10. Linked protocols
+## 10. Diagnostics, demo mode and reconcile
 
-- [ ] 10.1 R-87 device pass: result validated with `qa/device-pass/validate.py`.
-- [ ] 10.2 Energy: one 24-hour run per `qa/energy-protocol.md`.
-- [ ] 10.3 R-88 soak per `qa/soak/PROTOCOL.md`: `pass` only with a completed, validated 21-day result for this build. A soak still running is `blocked`; one restarted under D-35 is `blocked` with the reason. The RC can't go to release until this is `pass`.
+- [ ] 10.1 Diagnostic bundle: create and share it. It holds no health values, credentials, hostnames or device names (spot-check the files).
+- [ ] 10.2 Demo mode: the demo export runs on synthetic data, is labelled as demo everywhere, and leaves no trace in real history or export state afterwards.
+- [ ] 10.3 Reconcile: edit or delete a sample in Health for a day already sent, then export. The receiver gets the corrected daily total, and a deleted sample is sent as a tombstone.
+
+## 11. Linked protocols
+
+- [ ] 11.1 R-87 device pass: result validated with `qa/device-pass/validate.py`.
+- [ ] 11.2 Energy: one 24-hour run per `qa/energy-protocol.md`.
+- [ ] 11.3 R-88 soak per `qa/soak/PROTOCOL.md`: `pass` only with a completed, validated 21-day result for this build. A soak still running is `blocked`; one restarted under D-35 is `blocked` with the reason. The RC can't go to release until this is `pass`.
 
 ## Results template
 
@@ -130,15 +136,16 @@ results to the repository.
 - REF-B: <model>, iOS <build>
 - REF-C: <model>, iOS <build>
 - iPad: <device or simulator>, iPadOS <build>
-- Home Assistant: <oldest version>, <current version>
-- MQTT broker: <name and version>
+- Home Assistant: <oldest exact version>, <current exact version>
+- MQTT broker: <name and exact version>
+- Broker restart (2.7): <restart timing>, <retry count>, <duplicates before convergence>
 
 | Item | Result | Evidence | Issue if failed |
 |---|---|---|---|
 | 1.1 | | | |
 | 1.2 | | | |
 | ... | | | |
-| 10.3 | | | |
+| 11.3 | | | |
 
 Summary: <n> pass, <n> fail, <n> blocked, <n> not-applicable. Non-blocking failures: <issues>. Promote: yes / no.
 ```
