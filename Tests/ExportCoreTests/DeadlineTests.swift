@@ -33,9 +33,11 @@ private func uncancellableWait(seconds: Double) -> Task<Void, Never> {
     let clock = ContinuousClock()
     let work = Task<Void, Never> {}
     let elapsed = await clock.measure {
-        await Deadline.wait(for: work, atMost: .seconds(30))
+        await Deadline.wait(for: work, atMost: .seconds(60))
     }
-    // Well short of the 30 s deadline, with room for a loaded CI runner.
-    #expect(elapsed < .seconds(10))
+    // The deadline cancels the work when it fires, so an uncancelled task shows the wait
+    // returned because the work finished. Elapsed time alone isn't the check: on a
+    // loaded iOS simulator runner, scheduling the finished task's resume once took 13 s.
     #expect(!work.isCancelled)
+    #expect(elapsed < .seconds(60))
 }
