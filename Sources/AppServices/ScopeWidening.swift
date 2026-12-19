@@ -110,10 +110,14 @@ public struct ScopeWidening: Sendable, Codable, Equatable {
         return destinations.filter { !behind.contains($0) }
     }
 
+    /// #209: what adding a destination says. The shared cursor is already past what
+    /// other destinations were sent, so a new one gets only new data until a backfill.
+    public static let addFlowCopy: LocalizedCopy = "New Health data is sent here from now on. To send what came before, open Settings and choose Send earlier history. Status reminds you until you do."
+
     /// What Status says while any destination is owed history.
     public static func statusCopy(_ pending: [ScopeWidening]) -> LocalizedCopy? {
         pending.isEmpty ? nil : LocalizedCopy(
-            "Earlier health history is waiting to be sent. Open Settings and run a backfill."
+            "Earlier health history is waiting to be sent. Open Settings and choose Send earlier history."
         )
     }
 }

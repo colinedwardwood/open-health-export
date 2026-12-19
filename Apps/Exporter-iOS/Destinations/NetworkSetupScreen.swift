@@ -219,6 +219,8 @@ private struct ConfirmServerSection: View {
             }
         } header: {
             SectionTitle("Confirm this server")
+        } footer: {
+            SectionFooter(LocalizedStringKey(ScopeWidening.addFlowCopy.key))
         }
         .accessibilityIdentifier("network-confirm-card")
     }

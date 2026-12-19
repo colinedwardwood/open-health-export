@@ -3835,14 +3835,14 @@
         }
       }
     },
-    "Earlier health history is waiting to be sent. Open Settings and run a backfill.": {
+    "Earlier health history is waiting to be sent. Open Settings and choose Send earlier history.": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Earlier health history is waiting to be sent. Open Settings and run a backfill."
+            "value": "Earlier health history is waiting to be sent. Open Settings and choose Send earlier history."
           }
         }
       }
@@ -6577,6 +6577,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Launch failures"
+          }
+        }
+      }
+    },
+    "New Health data is sent here from now on. To send what came before, open Settings and choose Send earlier history. Status reminds you until you do.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Health data is sent here from now on. To send what came before, open Settings and choose Send earlier history. Status reminds you until you do."
           }
         }
       }
