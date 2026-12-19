@@ -136,7 +136,7 @@ public struct ReconcileSweep: Sendable {
 
     public func runCensusDays(reason: String = DeletionUndatable.token) async throws -> RunOutcome {
         let days = try await store.transact { try $0.loadCensusDays(metric: metric) }
-        let throughDay = days.max() ?? String(clock.now().ISO8601Format().prefix(10))
+        let throughDay = days.max() ?? temporal.day(of: clock.now())
         return try await run(days: days, throughDay: throughDay, reason: reason)
     }
 
@@ -162,7 +162,7 @@ public struct ReconcileSweep: Sendable {
     ) async throws -> RunOutcome {
         try await run(
             days: days,
-            throughDay: days.max() ?? String(clock.now().ISO8601Format().prefix(10)),
+            throughDay: days.max() ?? temporal.day(of: clock.now()),
             reason: "backfill",
             includeRaw: mode == .raw
         )
@@ -223,6 +223,8 @@ public struct ReconcileSweep: Sendable {
         var observedSamples: [SampleRecord] = []
         var observedCategories: [CategoryRecord] = []
         var tombstones: [TombstoneRecord] = []
+        // Days a sample moved off: their totals drop it, though no tombstone goes out.
+        var movedFromDays: Set<String> = []
         for day in permittedDays {
             let observed = isCategory
                 ? []
@@ -249,7 +251,9 @@ public struct ReconcileSweep: Sendable {
                         categories.append(contentsOf: observedDay)
                     }
                 case .emitAbsenceTombstones(let tombs):
-                    tombstones.append(contentsOf: tombs)
+                    let confirmed = try await confirmedAbsences(tombs, day: day, isCategory: isCategory)
+                    if confirmed.count < tombs.count { movedFromDays.insert(day) }
+                    tombstones.append(contentsOf: confirmed)
                 }
             }
         }
@@ -262,7 +266,8 @@ public struct ReconcileSweep: Sendable {
             anchorBlob: Data(
                 "\(reason):\(days.first ?? throughDay):\(throughDay)".utf8
             ),
-            observedThrough: clock.now()
+            observedThrough: clock.now(),
+            dayContext: temporal
         )
         let censusPage = SamplePage(
             samples: observedSamples,
@@ -270,12 +275,13 @@ public struct ReconcileSweep: Sendable {
             tombstones: tombstones,
             metric: metric,
             anchorBlob: page.anchorBlob,
-            observedThrough: page.observedThrough
+            observedThrough: page.observedThrough,
+            dayContext: temporal
         )
         let aggregatePage = includeRaw ? page : censusPage
         let aggregates = try await drainPlans(
             for: aggregatePage,
-            forcedDays: includeRaw ? [] : Set(days)
+            forcedDays: (includeRaw ? [] : Set(days)).union(movedFromDays)
         )
         if !page.hasRecords, aggregates.isEmpty {
             let tally = RunTally(nothingDue: true, readExecuted: true)
@@ -297,7 +303,8 @@ public struct ReconcileSweep: Sendable {
         if let horizonBound {
             wire.verifiedThrough = EmittedIndexPolicy.verifiedThrough(
                 completeThrough: wire.completeThrough,
-                horizonDay: horizonBound
+                horizonDay: horizonBound,
+                context: temporal
             )
         }
         let batchID = NativeWire.mintBatchID(at: clock.now())
@@ -330,6 +337,7 @@ public struct ReconcileSweep: Sendable {
             createdAtEpoch: clock.now().timeIntervalSince1970,
             rangeStartDay: days.first,
             rangeEndDay: days.last,
+            rangeTimeZone: temporal.timeZoneIdentifier,
             evictionClass: QueueAdmission.evictionClass(
                 reason: reason,
                 pinnedBytes: pinnedBytes,
@@ -563,6 +571,30 @@ public struct ReconcileSweep: Sendable {
         }
     }
 
+    /// #223: census days carry no zone. After a zone change a sample counted under the
+    /// old zone can sit up to 26 h outside the same-named day here, so it is absent only
+    /// when the two days either side lack it too. The extra reads happen only for a
+    /// suspected deletion.
+    private func confirmedAbsences(
+        _ tombs: [TombstoneRecord],
+        day: String,
+        isCategory: Bool
+    ) async throws -> [TombstoneRecord] {
+        guard !tombs.isEmpty, let start = ExportScopeGate.dayStartUTC(day) else { return tombs }
+        var seen: Set<String> = []
+        for offset in [-2, -1, 1, 2] {
+            let neighbour = ExportScopeGate.dayString(
+                start.addingTimeInterval(TimeInterval(offset) * ExportScopeGate.secondsPerDay)
+            )
+            if isCategory {
+                seen.formUnion(try await observations.categories(metric: metric, day: neighbour).map(\.key.uuid))
+            } else {
+                seen.formUnion(try await observations.samples(metric: metric, day: neighbour).map(\.key.uuid))
+            }
+        }
+        return tombs.filter { !seen.contains($0.key.uuid) }
+    }
+
     private func permits(day: String, scope: DestinationExportScope?) -> Bool {
         guard let scope else { return true }
         do {
@@ -570,7 +602,8 @@ public struct ReconcileSweep: Sendable {
                 metric: metric,
                 rangeStartDay: day,
                 rangeEndDay: day,
-                scope: scope
+                scope: scope,
+                context: temporal
             )
             return true
         } catch {
@@ -621,8 +654,9 @@ public struct ReconcileSweep: Sendable {
         forcedDays: Set<String> = []
     ) async throws -> [AggregateDayPlan] {
         var days = forcedDays
-        days.formUnion(page.samples.map { String($0.start.prefix(10)) })
-        days.formUnion(page.categories.map { String($0.start.prefix(10)) })
+        let dayKeys = temporal.dayKeys()
+        days.formUnion(page.samples.map { dayKeys.day(ofTimestamp: $0.start) })
+        days.formUnion(page.categories.map { dayKeys.day(ofTimestamp: $0.start) })
         let tombDays = try await store.transact { tx -> Set<String> in
             var found: Set<String> = []
             for tomb in page.tombstones {

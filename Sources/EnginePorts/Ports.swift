@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 
 import CoreDomain
+import CoreTemporal
 import Foundation
 
 public struct SamplePage: Sendable {
@@ -32,7 +33,8 @@ public struct SamplePage: Sendable {
         tombstones: [TombstoneRecord],
         metric: MetricID,
         anchorBlob: Data,
-        observedThrough: Date
+        observedThrough: Date,
+        dayContext: TemporalContext = .utc
     ) {
         self.samples = samples
         self.categories = categories
@@ -57,7 +59,8 @@ public struct SamplePage: Sendable {
             audiograms: audiograms,
             medicationDoses: medicationDoses,
             series: series,
-            metric: metric
+            metric: metric,
+            dayContext: dayContext
         )
     }
 
@@ -80,20 +83,25 @@ public struct SamplePage: Sendable {
         audiograms: [AudiogramRecord],
         medicationDoses: [MedicationDoseRecord],
         series: [SeriesRecord],
-        metric: MetricID
+        metric: MetricID,
+        dayContext: TemporalContext
     ) -> [(uuid: String, day: String)] {
-        samples.map { ($0.key.uuid, String($0.start.prefix(10))) }
-            + categories.map { ($0.key.uuid, String($0.start.prefix(10))) }
+        // #223: census days are local days in the context the page was read in, the
+        // same days its aggregates and observation reads use.
+        let keys = dayContext.dayKeys()
+        func day(_ start: String) -> String { keys.day(ofTimestamp: start) }
+        return samples.map { ($0.key.uuid, day($0.start)) }
+            + categories.map { ($0.key.uuid, day($0.start)) }
             + correlations.compactMap { record in
                 guard record.metric == metric else { return nil }
-                return (record.key.uuid, String(record.start.prefix(10)))
+                return (record.key.uuid, day(record.start))
             }
-            + workouts.map { ($0.key.uuid, String($0.start.prefix(10))) }
-            + minds.map { ($0.key.uuid, String($0.start.prefix(10))) }
-            + electrocardiograms.map { ($0.key.uuid, String($0.start.prefix(10))) }
-            + audiograms.map { ($0.key.uuid, String($0.start.prefix(10))) }
-            + medicationDoses.map { ($0.key.uuid, String($0.start.prefix(10))) }
-            + series.map { ($0.uuid, String($0.parentStart.prefix(10))) }
+            + workouts.map { ($0.key.uuid, day($0.start)) }
+            + minds.map { ($0.key.uuid, day($0.start)) }
+            + electrocardiograms.map { ($0.key.uuid, day($0.start)) }
+            + audiograms.map { ($0.key.uuid, day($0.start)) }
+            + medicationDoses.map { ($0.key.uuid, day($0.start)) }
+            + series.map { ($0.uuid, day($0.parentStart)) }
     }
 
     /// Wire identities on this page, including pairing records that do not belong
@@ -142,6 +150,9 @@ public struct PendingBatch: Sendable, Equatable {
     public var createdAtEpoch: TimeInterval?
     public var rangeStartDay: String?
     public var rangeEndDay: String?
+    /// The IANA zone `rangeStartDay` and `rangeEndDay` are local days in (#223). Nil for
+    /// batches queued before it was recorded, whose days are UTC.
+    public var rangeTimeZone: String?
     public var evictionClass: QueueEvictionClass
 
     public init(
@@ -153,6 +164,7 @@ public struct PendingBatch: Sendable, Equatable {
         createdAtEpoch: TimeInterval? = nil,
         rangeStartDay: String? = nil,
         rangeEndDay: String? = nil,
+        rangeTimeZone: String? = nil,
         evictionClass: QueueEvictionClass = .normal
     ) {
         self.id = id
@@ -163,8 +175,12 @@ public struct PendingBatch: Sendable, Equatable {
         self.createdAtEpoch = createdAtEpoch
         self.rangeStartDay = rangeStartDay
         self.rangeEndDay = rangeEndDay
+        self.rangeTimeZone = rangeTimeZone
         self.evictionClass = evictionClass
     }
+
+    /// The zone to read the range days in, or nil when it cannot be resolved.
+    public var rangeContext: TemporalContext? { TemporalContext(recordedZone: rangeTimeZone) }
 }
 
 public enum DeliveryState: String, Sendable, Codable, Equatable {
@@ -356,6 +372,8 @@ public struct GapRecord: Sendable {
     public var metric: MetricID
     public var rangeStartDay: String?
     public var rangeEndDay: String?
+    /// The zone the range days are local days in; see `PendingBatch.rangeTimeZone`.
+    public var rangeTimeZone: String?
     public var expectedRecords: Int
 
     public init(
@@ -364,6 +382,7 @@ public struct GapRecord: Sendable {
         metric: MetricID = MetricID(rawValue: ""),
         rangeStartDay: String? = nil,
         rangeEndDay: String? = nil,
+        rangeTimeZone: String? = nil,
         expectedRecords: Int = 0
     ) {
         self.batchID = batchID
@@ -371,8 +390,12 @@ public struct GapRecord: Sendable {
         self.metric = metric
         self.rangeStartDay = rangeStartDay
         self.rangeEndDay = rangeEndDay
+        self.rangeTimeZone = rangeTimeZone
         self.expectedRecords = expectedRecords
     }
+
+    /// The zone to read the range days in, or nil when it cannot be resolved.
+    public var rangeContext: TemporalContext? { TemporalContext(recordedZone: rangeTimeZone) }
 
     /// Queue eviction, TTL expiry, and type purge all copy the pending batch's
     /// count and day extent so `delivered ∪ gap ⊇ read` can be checked later.
@@ -383,6 +406,7 @@ public struct GapRecord: Sendable {
             metric: batch.metric,
             rangeStartDay: batch.rangeStartDay,
             rangeEndDay: batch.rangeEndDay,
+            rangeTimeZone: batch.rangeTimeZone,
             expectedRecords: batch.expectedRecords
         )
     }
@@ -815,6 +839,11 @@ public protocol StateTransaction: AnyObject {
     func upsertIndexHorizonDay(_ day: String) throws
     func loadVerifiedThroughDay(metric: MetricID) throws -> String?
     func clampVerifiedThroughDay(metric: MetricID, horizonDay: String) throws
+    /// #223: the IANA zone every durable day label in this store is a local day in.
+    /// Pins `candidate` when none is pinned yet and returns the pinned zone. A store
+    /// that already holds day labels without a pin wrote them as UTC days, so it pins
+    /// "UTC" instead.
+    func pinDayZone(_ candidate: String) throws -> String
     func loadAggregateEmitSeq(bucketKey: String) throws -> Int?
     func upsertAggregateEmitSeq(bucketKey: String, emitSeq: Int) throws
     func loadJournal() throws -> [RunEvent]

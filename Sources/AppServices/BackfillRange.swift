@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
 // SPDX-License-Identifier: FSL-1.1-ALv2
 
+import CoreTemporal
 import CorrectnessEngine
 import Foundation
 
@@ -67,11 +68,12 @@ extension BackfillCheckpoint {
         range: BackfillRange?,
         today: String,
         owed: [ScopeWidening],
-        planned: [String]
+        planned: [String],
+        context: TemporalContext
     ) -> BackfillCheckpoint? {
         guard let saved else { return nil }
         if let range, range.supersedes(saved, today: today) { return nil }
-        if ScopeWidening.supersedes(saved, owed: owed, planned: planned) { return nil }
+        if ScopeWidening.supersedes(saved, owed: owed, planned: planned, context: context) { return nil }
         return saved
     }
 }

@@ -391,7 +391,8 @@ public struct ExportRun: Sendable {
         if let horizonBound {
             wireEnvelope.verifiedThrough = EmittedIndexPolicy.verifiedThrough(
                 completeThrough: wireEnvelope.completeThrough,
-                horizonDay: horizonBound
+                horizonDay: horizonBound,
+                context: temporal
             )
         }
         if wireEnvelope.tzDatabaseVersion == nil,
@@ -431,12 +432,14 @@ public struct ExportRun: Sendable {
         mark("transform")
 
         let recordCount = page.encodedRecordCount + aggregates.count
+        let dayKeys = temporal.dayKeys()
         var rangeDays = page.censusKeys.map(\.day)
         rangeDays.append(
-            contentsOf: page.correlations.map { String($0.start.prefix(10)) }
+            contentsOf: page.correlations.map { dayKeys.day(ofTimestamp: $0.start) }
         )
         rangeDays.append(
-            contentsOf: aggregates.map { String($0.record.bucketStart.prefix(10)) }
+            // The local day a bucket covers; its UTC start can fall on the day before.
+            contentsOf: aggregates.map { String($0.record.localStart.prefix(10)) }
         )
         let tombstoneDays = try await store.transact { tx in
             try page.tombstones.compactMap {
@@ -444,7 +447,7 @@ public struct ExportRun: Sendable {
             }
         }
         rangeDays.append(contentsOf: tombstoneDays)
-        let fallbackDay = String(page.observedThrough.ISO8601Format().prefix(10))
+        let fallbackDay = temporal.day(of: page.observedThrough)
         let applyEpoch = clock.now().timeIntervalSince1970
         let pending = PendingBatch(
             id: batchID,
@@ -454,7 +457,8 @@ public struct ExportRun: Sendable {
             metric: metric,
             createdAtEpoch: applyEpoch,
             rangeStartDay: rangeDays.min() ?? fallbackDay,
-            rangeEndDay: rangeDays.max() ?? fallbackDay
+            rangeEndDay: rangeDays.max() ?? fallbackDay,
+            rangeTimeZone: temporal.timeZoneIdentifier
         )
         let extraStarts = aggregates.map(\.record.bucketStart)
         let expectedByDestination = Dictionary(
@@ -711,8 +715,9 @@ public struct ExportRun: Sendable {
     }
 
     private func drainPlans(for page: SamplePage) async throws -> [AggregateDayPlan] {
-        var days = Set(page.samples.map { String($0.start.prefix(10)) })
-        days.formUnion(page.categories.map { String($0.start.prefix(10)) })
+        let dayKeys = temporal.dayKeys()
+        var days = Set(page.samples.map { dayKeys.day(ofTimestamp: $0.start) })
+        days.formUnion(page.categories.map { dayKeys.day(ofTimestamp: $0.start) })
         days.formUnion(page.censusKeys.map(\.day))
         let persistedDays = try await store.transact { tx -> Set<String> in
             var found: Set<String> = []
@@ -1054,7 +1059,7 @@ public struct ExportRun: Sendable {
         try FileWriteKit.writeAtomically(payload, to: payloadURL)
         mark("transform")
         let applyEpoch = clock.now().timeIntervalSince1970
-        let day = String(envelope.observedAt.prefix(10))
+        let day = temporal.day(ofTimestamp: envelope.observedAt)
         let pending = PendingBatch(
             id: batchID,
             payloadURL: payloadURL.path,
@@ -1063,7 +1068,8 @@ public struct ExportRun: Sendable {
             metric: metric,
             createdAtEpoch: applyEpoch,
             rangeStartDay: day,
-            rangeEndDay: day
+            rangeEndDay: day,
+            rangeTimeZone: temporal.timeZoneIdentifier
         )
         let dummyPage = SamplePage(
             samples: [],

@@ -139,10 +139,12 @@ public final class SQLiteStateStore: StateStore, @unchecked Sendable {
         ("pending_batches", "range_start_day", "TEXT"),
         ("pending_batches", "range_end_day", "TEXT"),
         ("pending_batches", "eviction_class", "TEXT NOT NULL DEFAULT 'normal'"),
+        ("pending_batches", "range_time_zone", "TEXT"),
         ("gaps", "metric", "TEXT NOT NULL DEFAULT ''"),
         ("gaps", "range_start_day", "TEXT"),
         ("gaps", "range_end_day", "TEXT"),
         ("gaps", "expected_records", "INTEGER NOT NULL DEFAULT 0"),
+        ("gaps", "range_time_zone", "TEXT"),
         ("journal", "trigger", "TEXT NOT NULL DEFAULT 'manual'"),
         ("journal", "samples_read", "INTEGER NOT NULL DEFAULT 0"),
         ("journal", "samples_committed", "INTEGER NOT NULL DEFAULT 0"),
@@ -271,7 +273,8 @@ public final class SQLiteStateStore: StateStore, @unchecked Sendable {
                 created_at_epoch REAL,
                 range_start_day TEXT,
                 range_end_day TEXT,
-                eviction_class TEXT NOT NULL DEFAULT 'normal'
+                eviction_class TEXT NOT NULL DEFAULT 'normal',
+                range_time_zone TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_pending_metric ON pending_batches (metric);
             CREATE TABLE IF NOT EXISTS deliveries (
@@ -302,7 +305,8 @@ public final class SQLiteStateStore: StateStore, @unchecked Sendable {
                 metric TEXT NOT NULL DEFAULT '',
                 range_start_day TEXT,
                 range_end_day TEXT,
-                expected_records INTEGER NOT NULL DEFAULT 0
+                expected_records INTEGER NOT NULL DEFAULT 0,
+                range_time_zone TEXT
             );
             CREATE TABLE IF NOT EXISTS emitted_index (
                 uuid TEXT PRIMARY KEY,
@@ -572,7 +576,7 @@ private final class SQLiteTransaction: StateTransaction {
 
     func enqueuePending(_ batch: PendingBatch) throws {
         let pending = try store.prepare(
-            "INSERT INTO pending_batches (batch_id, payload_url, expected_records, byte_count, metric, created_at_epoch, range_start_day, range_end_day, eviction_class) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);"
+            "INSERT INTO pending_batches (batch_id, payload_url, expected_records, byte_count, metric, created_at_epoch, range_start_day, range_end_day, eviction_class, range_time_zone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);"
         )
         defer { sqlite3_finalize(pending) }
         bindText(pending, 1, batch.id.rawValue)
@@ -588,6 +592,7 @@ private final class SQLiteTransaction: StateTransaction {
         bindOptionalText(pending, 7, batch.rangeStartDay)
         bindOptionalText(pending, 8, batch.rangeEndDay)
         bindText(pending, 9, batch.evictionClass.rawValue)
+        bindOptionalText(pending, 10, batch.rangeTimeZone)
         try stepDone(pending)
     }
 
@@ -667,7 +672,8 @@ private final class SQLiteTransaction: StateTransaction {
             SELECT p.batch_id, p.payload_url, p.expected_records, p.byte_count,
                    p.metric, p.created_at_epoch, p.range_start_day, p.range_end_day,
                    p.eviction_class, d.expected_records, d.scope_snapshot,
-                   d.scope_digest, d.attempt, d.state, d.next_earliest_at
+                   d.scope_digest, d.attempt, d.state, d.next_earliest_at,
+                   p.range_time_zone
             FROM delivery_obligations d
             JOIN pending_batches p ON p.batch_id = d.batch_id
             WHERE d.destination_id = ?
@@ -692,6 +698,7 @@ private final class SQLiteTransaction: StateTransaction {
                     : sqlite3_column_double(stmt, 5),
                 rangeStartDay: optionalText(stmt, 6),
                 rangeEndDay: optionalText(stmt, 7),
+                rangeTimeZone: optionalText(stmt, 15),
                 evictionClass: QueueEvictionClass(rawValue: text(stmt, 8)) ?? .normal
             )
             deliveries.append(
@@ -790,7 +797,7 @@ private final class SQLiteTransaction: StateTransaction {
 
     func pendingBatches() throws -> [PendingBatch] {
         let stmt = try store.prepare(
-            "SELECT batch_id, payload_url, expected_records, byte_count, metric, created_at_epoch, range_start_day, range_end_day, eviction_class FROM pending_batches ORDER BY rowid;"
+            "SELECT batch_id, payload_url, expected_records, byte_count, metric, created_at_epoch, range_start_day, range_end_day, eviction_class, range_time_zone FROM pending_batches ORDER BY rowid;"
         )
         defer { sqlite3_finalize(stmt) }
         var batches: [PendingBatch] = []
@@ -807,6 +814,7 @@ private final class SQLiteTransaction: StateTransaction {
                         : sqlite3_column_double(stmt, 5),
                     rangeStartDay: optionalText(stmt, 6),
                     rangeEndDay: optionalText(stmt, 7),
+                    rangeTimeZone: optionalText(stmt, 9),
                     evictionClass: QueueEvictionClass(rawValue: text(stmt, 8)) ?? .normal
                 )
             )
@@ -823,7 +831,7 @@ private final class SQLiteTransaction: StateTransaction {
 
     func loadGaps() throws -> [GapRecord] {
         let stmt = try store.prepare(
-            "SELECT batch_id, range_description, metric, range_start_day, range_end_day, expected_records FROM gaps ORDER BY rowid;"
+            "SELECT batch_id, range_description, metric, range_start_day, range_end_day, expected_records, range_time_zone FROM gaps ORDER BY rowid;"
         )
         defer { sqlite3_finalize(stmt) }
         var gaps: [GapRecord] = []
@@ -835,6 +843,7 @@ private final class SQLiteTransaction: StateTransaction {
                     metric: MetricID(rawValue: text(stmt, 2)),
                     rangeStartDay: optionalText(stmt, 3),
                     rangeEndDay: optionalText(stmt, 4),
+                    rangeTimeZone: optionalText(stmt, 6),
                     expectedRecords: Int(sqlite3_column_int64(stmt, 5))
                 )
             )
@@ -866,7 +875,7 @@ private final class SQLiteTransaction: StateTransaction {
             throw error
         }
         let stmt = try store.prepare(
-            "INSERT INTO gaps (batch_id, range_description, metric, range_start_day, range_end_day, expected_records) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(batch_id) DO UPDATE SET range_description = excluded.range_description, metric = excluded.metric, range_start_day = excluded.range_start_day, range_end_day = excluded.range_end_day, expected_records = excluded.expected_records;"
+            "INSERT INTO gaps (batch_id, range_description, metric, range_start_day, range_end_day, expected_records, range_time_zone) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(batch_id) DO UPDATE SET range_description = excluded.range_description, metric = excluded.metric, range_start_day = excluded.range_start_day, range_end_day = excluded.range_end_day, expected_records = excluded.expected_records, range_time_zone = excluded.range_time_zone;"
         )
         defer { sqlite3_finalize(stmt) }
         bindText(stmt, 1, batchID.rawValue)
@@ -875,6 +884,7 @@ private final class SQLiteTransaction: StateTransaction {
         bindOptionalText(stmt, 4, recording.rangeStartDay)
         bindOptionalText(stmt, 5, recording.rangeEndDay)
         sqlite3_bind_int64(stmt, 6, sqlite3_int64(recording.expectedRecords))
+        bindOptionalText(stmt, 7, recording.rangeTimeZone)
         try stepDone(stmt)
     }
 
@@ -1506,6 +1516,23 @@ private final class SQLiteTransaction: StateTransaction {
         bindText(stmt, 1, key)
         bindText(stmt, 2, value)
         try stepDone(stmt)
+    }
+
+    func pinDayZone(_ candidate: String) throws -> String {
+        if let pinned = try loadStateMeta("day_zone") { return pinned }
+        // Day labels written before the pin existed are UTC days.
+        var hasDays = false
+        for table in ["census", "emitted_index", "dirty", "pending_batches", "gaps", "backfill_checkpoints"] {
+            let stmt = try store.prepare("SELECT 1 FROM \(table) LIMIT 1;")
+            defer { sqlite3_finalize(stmt) }
+            if sqlite3_step(stmt) == SQLITE_ROW {
+                hasDays = true
+                break
+            }
+        }
+        let pinned = hasDays ? "UTC" : candidate
+        try upsertStateMeta("day_zone", value: pinned)
+        return pinned
     }
 
     func loadAggregateEmitSeq(bucketKey: String) throws -> Int? {

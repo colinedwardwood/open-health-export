@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 
 import CoreDomain
+import CoreTemporal
 import EnginePorts
 import Foundation
 
@@ -33,8 +34,12 @@ public enum EmittedIndexPolicy {
 
     /// Aggregate verification stops at the earlier of the page's complete day and the
     /// published index horizon. Returns a calendar day, not a timestamp.
-    public static func verifiedThrough(completeThrough: String?, horizonDay: String?) -> String? {
-        let completeDay = completeThrough.map { String($0.prefix(10)) }
+    public static func verifiedThrough(
+        completeThrough: String?,
+        horizonDay: String?,
+        context: TemporalContext
+    ) -> String? {
+        let completeDay = completeThrough.map { context.day(ofTimestamp: $0) }
         switch (completeDay, horizonDay) {
         case let (complete?, horizon?):
             return complete < horizon ? complete : horizon

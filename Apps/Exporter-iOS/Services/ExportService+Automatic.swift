@@ -116,7 +116,7 @@ extension ExportService {
                 limit: ExportPlan.drainLimit(trigger: trigger)
             )
         }
-        let context = TemporalContext.utcHost
+        let context = try await DayZone.context(store: store)
         let source = HealthKitAnchoredSource(
             context: context,
             limit: samplePageLimit(),
@@ -345,7 +345,7 @@ extension ExportService {
         )
         sweep.rowCollector = rows
         let reconciled = try await sweep.run(
-            throughDay: String(envelope.emittedAt.prefix(10))
+            throughDay: temporal.day(ofTimestamp: envelope.emittedAt)
         )
         let reported = await rows.rows()
         applyDestinationOutcomes(reported, to: covering.map(\.id))

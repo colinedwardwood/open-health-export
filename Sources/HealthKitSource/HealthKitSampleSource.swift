@@ -837,7 +837,8 @@ public final class HealthKitAnchoredSource: SampleSource, @unchecked Sendable {
                 tombstones: [],
                 metric: metric,
                 anchorBlob: afterAnchor ?? Data(),
-                observedThrough: Date(timeIntervalSince1970: 0)
+                observedThrough: Date(timeIntervalSince1970: 0),
+                dayContext: context
             )
         }
         if SampleConversion.quantityType(for: metric) != nil {
@@ -968,7 +969,8 @@ public final class HealthKitStructuredSource: SampleSource, @unchecked Sendable 
                         },
                         metric: metric,
                         anchorBlob: blob,
-                        observedThrough: latest
+                        observedThrough: latest,
+                        dayContext: self.context
                     )
                 )
             }
@@ -1020,7 +1022,8 @@ public final class HealthKitSampleSource: SampleSource, @unchecked Sendable {
             tombstones: page.tombstones,
             metric: page.metric,
             anchorBlob: page.anchorBlob,
-            observedThrough: page.observedThrough
+            observedThrough: page.observedThrough,
+            dayContext: context
         )
     }
 
@@ -1064,7 +1067,8 @@ public final class HealthKitSampleSource: SampleSource, @unchecked Sendable {
                         tombstones: tombs,
                         metric: metric,
                         anchorBlob: blob,
-                        observedThrough: latest
+                        observedThrough: latest,
+                        dayContext: self.context
                     )
                 )
             }
@@ -1184,7 +1188,8 @@ public final class HealthKitCategorySource: SampleSource, @unchecked Sendable {
                         tombstones: tombstones,
                         metric: metric,
                         anchorBlob: blob,
-                        observedThrough: latest
+                        observedThrough: latest,
+                        dayContext: self.context
                     )
                 )
             }
@@ -1265,7 +1270,8 @@ public final class HealthKitCorrelationSource: SampleSource, @unchecked Sendable
                         tombstones: tombstones,
                         metric: metric,
                         anchorBlob: blob,
-                        observedThrough: latest
+                        observedThrough: latest,
+                        dayContext: self.context
                     )
                 )
             }
@@ -1295,8 +1301,7 @@ public final class HealthKitDayObservationSource: BoundedDayObservationSource, @
             return nil
         }
         let last = try await boundary(type: type, ascending: false) ?? first
-        return DayBucket.containing(first.startDate, context: context).isoDay
-            ... DayBucket.containing(last.startDate, context: context).isoDay
+        return context.day(of: first.startDate) ... context.day(of: last.startDate)
     }
 
     public func samples(metric: MetricID, day: String) async throws -> [SampleRecord] {

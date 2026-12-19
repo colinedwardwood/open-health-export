@@ -3,6 +3,7 @@
 
 import AppServices
 import CoreDomain
+import CoreTemporal
 import DestinationTrust
 import EnginePorts
 import Foundation
@@ -189,22 +190,47 @@ private func row(_ id: String, _ kind: RunOutcome.Kind, errorClass: String? = ni
     ]
     let window = ExportPlan.backfillWindow(
         scopes: scopes,
-        available: [heart: "2024-01-01" ... "2024-06-30", steps: "2024-01-20" ... "2024-06-30"]
+        available: [heart: "2024-01-01" ... "2024-06-30", steps: "2024-01-20" ... "2024-06-30"],
+        context: .utc
     )
     #expect(window == BackfillWindow(metrics: [heart, steps], firstDay: "2024-01-15", lastDay: "2024-06-30"))
 }
 
 @Test func backfillWindowSkipsTypesWithoutHistoryOrScopesWithoutAStart() throws {
-    #expect(ExportPlan.backfillWindow(scopes: [try scope("a", [heart], start: "2024-01-01")], available: [:]) == nil)
+    #expect(ExportPlan.backfillWindow(scopes: [try scope("a", [heart], start: "2024-01-01")], available: [:], context: .utc) == nil)
     // A scope with no start date never asks for history.
-    #expect(ExportPlan.backfillWindow(scopes: [try scope("a", [heart])], available: [heart: "2024-01-01" ... "2024-02-01"]) == nil)
+    #expect(ExportPlan.backfillWindow(scopes: [try scope("a", [heart])], available: [heart: "2024-01-01" ... "2024-02-01"], context: .utc) == nil)
     // Window entirely after the available history.
     #expect(
         ExportPlan.backfillWindow(
             scopes: [try scope("a", [heart], start: "2025-01-01")],
-            available: [heart: "2024-01-01" ... "2024-02-01"]
+            available: [heart: "2024-01-01" ... "2024-02-01"],
+            context: .utc
         ) == nil
     )
+}
+
+@Test func backfillWindowEdgesAreLocalDays() throws {
+    let losAngeles = TemporalContext(
+        timeZoneIdentifier: "America/Los_Angeles",
+        localeIdentifier: "en_US_POSIX",
+        tzDatabaseVersion: "test"
+    )
+    let formatter = ISO8601DateFormatter()
+    // 15 January up to 1 February, both Los Angeles midnights.
+    let grant = try DestinationExportScope(
+        destinationID: "a",
+        metrics: [heart],
+        startInclusive: try #require(formatter.date(from: "2024-01-15T08:00:00Z")),
+        endExclusive: try #require(formatter.date(from: "2024-02-01T08:00:00Z"))
+    )
+    let window = ExportPlan.backfillWindow(
+        scopes: [grant],
+        available: [heart: "2024-01-01" ... "2024-06-30"],
+        context: losAngeles
+    )
+    // As UTC days the window would end on 1 February, a day the grant excludes.
+    #expect(window == BackfillWindow(metrics: [heart], firstDay: "2024-01-15", lastDay: "2024-01-31"))
 }
 
 // MARK: Tuning under low power, thermal and settings

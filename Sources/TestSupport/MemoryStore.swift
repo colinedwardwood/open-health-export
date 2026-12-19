@@ -439,6 +439,17 @@ public final class MemoryTransaction: StateTransaction {
         }
     }
 
+    public var dayZone: String?
+
+    public func pinDayZone(_ candidate: String) throws -> String {
+        if let dayZone { return dayZone }
+        let hasDays = !census.isEmpty || !emittedIndex.isEmpty || !dirty.isEmpty
+            || !pending.isEmpty || !gaps.isEmpty || !backfillCheckpoints.isEmpty
+        let pinned = hasDays ? "UTC" : candidate
+        dayZone = pinned
+        return pinned
+    }
+
     public func loadAggregateEmitSeq(bucketKey: String) throws -> Int? {
         aggregateEmitSeq[bucketKey]
     }
@@ -507,6 +518,7 @@ public final class MemoryTransaction: StateTransaction {
         ledger = []
         cursors = [:]
         backfillCheckpoints = [:]
+        dayZone = nil
         gaps = []
         census = [:]
         dirty = [:]

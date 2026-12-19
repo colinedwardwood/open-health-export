@@ -4499,13 +4499,15 @@ private func anchorHoldFixture(
     #expect(
         EmittedIndexPolicy.verifiedThrough(
             completeThrough: "2024-06-01T12:00:00Z",
-            horizonDay: "2024-01-15"
+            horizonDay: "2024-01-15",
+            context: .utc
         ) == "2024-01-15"
     )
     #expect(
         EmittedIndexPolicy.verifiedThrough(
             completeThrough: "2024-01-01T00:00:00Z",
-            horizonDay: "2024-06-01"
+            horizonDay: "2024-06-01",
+            context: .utc
         ) == "2024-01-01"
     )
 }

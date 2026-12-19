@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 
 import CoreDomain
+import CoreTemporal
 import CorrectnessEngine
 import EnginePorts
 import Foundation
@@ -269,25 +270,25 @@ public enum ExportPlan {
         destinationIDs.isEmpty ? "no enabled destination" : destinationIDs.joined(separator: ",")
     }
 
-    /// The first day a scope asks for, as a UTC day. A scope with no start never
-    /// contributes history.
-    static func startDay(_ scope: DestinationExportScope) -> String {
-        String((scope.startInclusive ?? .distantFuture).ISO8601Format().prefix(10))
+    /// The first day a scope asks for, as a local day in `context`, the zone Health's
+    /// day range is read in (#223). A scope with no start never contributes history.
+    static func startDay(_ scope: DestinationExportScope, context: TemporalContext) -> String {
+        context.day(of: scope.startInclusive ?? .distantFuture)
     }
 
-    static func endDay(_ scope: DestinationExportScope) -> String? {
-        scope.endExclusive.map {
-            String($0.addingTimeInterval(-1).ISO8601Format().prefix(10))
-        }
+    static func endDay(_ scope: DestinationExportScope, context: TemporalContext) -> String? {
+        scope.endExclusive.map { context.day(of: $0.addingTimeInterval(-1)) }
     }
 
     /// The window a new backfill job spans. Each sink carries its own window, so the
     /// job spans their union and the per-sink sweep drops the days that sink never
     /// asked for. `available` is the history Health holds per type; a type with none
-    /// is skipped. Nil when nothing is left to backfill.
+    /// is skipped. `context` is the zone `available` was read in. Nil when nothing is
+    /// left to backfill.
     public static func backfillWindow(
         scopes: [DestinationExportScope],
-        available: [MetricID: ClosedRange<String>]
+        available: [MetricID: ClosedRange<String>],
+        context: TemporalContext
     ) -> BackfillWindow? {
         var metrics: [MetricID] = []
         var firstDay: String?
@@ -295,8 +296,8 @@ public enum ExportPlan {
         for metric in Self.metrics(for: scopes) {
             guard let range = available[metric] else { continue }
             for scope in scopes where scope.metrics.contains(metric) {
-                let lower = max(range.lowerBound, startDay(scope))
-                let upper = min(range.upperBound, endDay(scope) ?? range.upperBound)
+                let lower = max(range.lowerBound, startDay(scope, context: context))
+                let upper = min(range.upperBound, endDay(scope, context: context) ?? range.upperBound)
                 guard lower <= upper else { continue }
                 if !metrics.contains(metric) { metrics.append(metric) }
                 firstDay = min(firstDay ?? lower, lower)

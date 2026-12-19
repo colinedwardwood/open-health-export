@@ -51,6 +51,58 @@ public struct TemporalContext: Sendable {
         )
     }
 
+    /// The zone the device is in now. Daily totals do not follow it after the first
+    /// export; see `DayZone` (#223).
+    public static var currentZoneIdentifier: String {
+        TimeZone.current.identifier
+    }
+
+    /// The context of a zone recorded with stored day labels (#223): UTC when none was
+    /// recorded, which is what labels written before then are. Nil for a zone this host
+    /// cannot resolve, so a caller refuses rather than guesses.
+    public init?(recordedZone identifier: String?) {
+        guard let identifier else {
+            self = .utc
+            return
+        }
+        guard TimeZone(identifier: identifier) != nil else { return nil }
+        self.init(
+            timeZoneIdentifier: identifier,
+            localeIdentifier: "en_US_POSIX",
+            tzDatabaseVersion: Self.hostTzDatabaseVersion
+        )
+    }
+
+    /// The `yyyy-MM-dd` day containing `date` in this context's zone. Every day key
+    /// (census, emitted index, aggregate plans, "today") comes from here, so they all
+    /// agree with the bucket bounds (#223). Loops over many records use `dayKeys()`.
+    public func day(of date: Date) -> String {
+        dayKeys().day(of: date)
+    }
+
+    /// `day(of:)` for an RFC 3339 UTC timestamp; its own date when it can't be read.
+    public func day(ofTimestamp string: String) -> String {
+        dayKeys().day(ofTimestamp: string)
+    }
+
+    /// The instants `[local midnight, next local midnight)` of a `yyyy-MM-dd` day in
+    /// this context's zone. Nil when `day` is not a real calendar day.
+    public func interval(ofDay day: String) -> DateInterval? {
+        let parts = day.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
+        guard parts.count == 3, let year = parts[0], let month = parts[1], let dayOfMonth = parts[2]
+        else { return nil }
+        let calendar = calendar()
+        guard let start = calendar.date(from: DateComponents(year: year, month: month, day: dayOfMonth)),
+              let end = calendar.date(byAdding: .day, value: 1, to: start)
+        else { return nil }
+        return DateInterval(start: start, end: end)
+    }
+
+    /// One calendar for many day keys.
+    public func dayKeys() -> DayKeys {
+        DayKeys(calendar: calendar())
+    }
+
     public func timeZone() -> TimeZone {
         TimeZone(identifier: timeZoneIdentifier) ?? TimeZone(secondsFromGMT: 0)!
     }
@@ -94,12 +146,33 @@ public struct DayBucket: Hashable, Sendable {
     }
 
     public static func containing(_ date: Date, context: TemporalContext) -> DayBucket {
-        let components = context.calendar().dateComponents([.year, .month, .day], from: date)
+        containing(date, calendar: context.calendar())
+    }
+
+    static func containing(_ date: Date, calendar: Calendar) -> DayBucket {
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
         return DayBucket(year: components.year ?? 0, month: components.month ?? 0, day: components.day ?? 0)
     }
 
     public var isoDay: String {
-        String(format: "%04d-%02d-%02d", year, month, day)
+        func padded(_ value: Int, _ width: Int) -> String {
+            let digits = String(value)
+            return String(repeating: "0", count: max(0, width - digits.count)) + digits
+        }
+        return "\(padded(year, 4))-\(padded(month, 2))-\(padded(day, 2))"
+    }
+}
+
+/// Day keys from one calendar, built once per context (see `TemporalContext.dayKeys()`).
+public struct DayKeys: Sendable {
+    let calendar: Calendar
+
+    public func day(of date: Date) -> String {
+        DayBucket.containing(date, calendar: calendar).isoDay
+    }
+
+    public func day(ofTimestamp string: String) -> String {
+        UTCTimestamp.parse(string).map(day(of:)) ?? String(string.prefix(10))
     }
 }
 

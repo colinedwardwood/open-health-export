@@ -55,6 +55,23 @@ enum DeliveryExecutor {
     }
     #endif
 
+    /// A queued batch's labels are read in the zone that wrote them. A zone this host
+    /// cannot resolve is a refusal, never a guess (#223).
+    private static func rangeContext(
+        of batch: PendingBatch,
+        scope: DestinationExportScope
+    ) throws -> TemporalContext {
+        guard let context = batch.rangeContext else {
+            throw ExportScopeViolation.rangeDayMalformed(
+                destinationID: scope.destinationID,
+                metric: batch.metric,
+                boundary: .rangeStart,
+                value: batch.rangeTimeZone ?? ""
+            )
+        }
+        return context
+    }
+
     private static func sendImpl(
         batch: PendingBatch,
         destination: VerifiedDestination,
@@ -72,7 +89,8 @@ enum DeliveryExecutor {
                     metric: batch.metric,
                     rangeStartDay: batch.rangeStartDay,
                     rangeEndDay: batch.rangeEndDay,
-                    scope: scope
+                    scope: scope,
+                    context: try rangeContext(of: batch, scope: scope)
                 )
             }
         }

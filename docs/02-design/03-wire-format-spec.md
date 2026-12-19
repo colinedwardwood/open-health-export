@@ -432,7 +432,7 @@ See §"Aggregation records and bucket key construction" for the full treatment.
 | `bucketStart` | string | R | RFC 3339 UTC, inclusive |
 | `bucketEnd` | string | R | RFC 3339 UTC, **exclusive** |
 | `bucketDurationSeconds` | integer | R | Actual elapsed seconds. 82800 or 90000 for a `P1D` bucket across a DST transition |
-| `tzId` | string | R | The IANA zone the bucket boundaries were computed in — user-selected per export configuration (AR-09) |
+| `tzId` | string | R | The IANA zone the bucket boundaries were computed in — user-selected per export configuration (AR-09). In 1.0 it is the device's zone when the app first exported, pinned for the life of its local state (#223). Travel does not move the day boundary; resetting the app's export state re-pins it to the current zone, and buckets written before carry their old `tzId` |
 | `localStart` | string | R | Local wall clock without offset, e.g. `2026-03-29T00:00:00`. A derived convenience; `bucketStart` is normative |
 | `value` | number | N | `null` is meaningful: the bucket exists and is empty (distinct from the bucket being absent, which means we have not computed it) |
 | `unit` | string | R | |
@@ -672,8 +672,10 @@ are computed by applying the `tzId` calendar. `PT*` granularities align to the U
 `P1D`/`P1W`/`P1M` align to local midnight in `tzId`. `P1W` starts on Monday (ISO 8601), not on the
 locale's first day of week — a locale-dependent week boundary would break AR-11.
 
-`tzId` is the **user-selected zone for the export configuration** (AR-09), not the device's current
-zone and not the sample's zone. It is required, not optional: there is no such thing as a daily
+`tzId` is the **export configuration's zone** (AR-09), not the sample's zone and not the zone the
+device happens to be in today. In 1.0 there is no zone picker: the configuration's zone is the device's
+zone when the app first exported, pinned for the life of its local state (#223), so travel does not
+move it. It is required, not optional: there is no such thing as a daily
 bucket without a stated zone, and making it optional would invite implementers to default to UTC and
 then explain to users why their step count resets at 01:00.
 
@@ -683,7 +685,8 @@ consumer computing a rate (steps per hour) gets it right without knowing anythin
 fall-back day the value is 90,000. A sample landing in the repeated local hour is placed by UTC
 interval containment and is therefore unambiguous.
 
-**Time zone change mid-window.** If the user changes the configured `tzId`, previously emitted
+**Time zone change mid-window.** If the configured `tzId` changes (in 1.0, only when the app's export
+state is reset and re-pins to the device's current zone), previously emitted
 buckets are **not** recomputed and not deleted. New buckets carry the new `tzId` and therefore a new
 `bucketKey`. The old series simply ends. This is honest and it is visible; the alternative
 (retroactive recomputation) would rewrite history and is forbidden.

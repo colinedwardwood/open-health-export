@@ -128,7 +128,7 @@ public enum AggregateDrain {
         guard let end = UTCTimestamp.parse(bucketEnd), now >= end else {
             return .open
         }
-        let today = DayBucket.containing(now, context: context).isoDay
+        let today = context.day(of: now)
         let window = ReconcilePlanner.trailingDays(throughDay: today, count: reconcileWindowDays)
         if window.contains(day) {
             return .open

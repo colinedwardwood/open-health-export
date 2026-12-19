@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 
 import CoreDomain
+import CoreTemporal
 import CorrectnessEngine
 import Foundation
 
@@ -77,16 +78,18 @@ public struct ScopeWidening: Sendable, Codable, Equatable {
 
     /// Whether a saved backfill job must be dropped so a new one can span `owed`. A
     /// finished job is never run again, and one planned before the grant grew would
-    /// resume without the new days, destinations or types.
+    /// resume without the new days, destinations or types. The plan's days are local
+    /// days in `context`, the export's pinned zone (#223).
     public static func supersedes(
         _ checkpoint: BackfillCheckpoint,
         owed: [ScopeWidening],
-        planned: [String]
+        planned: [String],
+        context: TemporalContext
     ) -> Bool {
         let relevant = owed.filter { planned.contains($0.destinationID) }
         guard !relevant.isEmpty else { return false }
         let plan = checkpoint.plan
-        let windowStart = ExportScopeGate.dayStartUTC(plan.windowStartDay)
+        let windowStart = context.interval(ofDay: plan.windowStartDay)?.start
         let covered = windowStart.map { windowStart in
             relevant.allSatisfy {
                 plan.destinations.contains($0.destinationID)
@@ -99,13 +102,14 @@ public struct ScopeWidening: Sendable, Codable, Equatable {
     }
 
     /// The destinations a backfill starting at `firstDay` has caught up, which is those
-    /// that are owed nothing from before it.
+    /// that are owed nothing from before it. `firstDay` is a local day in `context`.
     public static func settled(
         destinations: [String],
         owed: [ScopeWidening],
-        firstDay: String
+        firstDay: String,
+        context: TemporalContext
     ) -> [String] {
-        guard let start = ExportScopeGate.dayStartUTC(firstDay) else { return [] }
+        guard let start = context.interval(ofDay: firstDay)?.start else { return [] }
         let behind = Set(owed.filter { $0.since < start }.map(\.destinationID))
         return destinations.filter { !behind.contains($0) }
     }

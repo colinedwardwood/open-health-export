@@ -141,7 +141,7 @@ extension ExportService {
         defer { withExtendedLifetime(folderAccess) {} }
         let scratch = try AppFiles.protectedPayloadDirectory(named: "scratch", under: root)
         let store = try stateStore(root)
-        let context = TemporalContext.utcHost
+        let context = try await DayZone.context(store: store)
         let observations = HealthKitDayObservationSource(
             context: context,
             limit: samplePageLimit()
@@ -205,7 +205,7 @@ extension ExportService {
                 destinations: covering
             )
             sweep.rowCollector = rows
-            let outcome = try await sweep.runFullHistory(throughDay: String(now.prefix(10)))
+            let outcome = try await sweep.runFullHistory(throughDay: context.day(ofTimestamp: now))
             let reported = await rows.rows()
             applyDestinationOutcomes(reported, to: covering.map(\.id))
             for destination in covering {
@@ -253,20 +253,21 @@ extension ExportService {
         defer { withExtendedLifetime(folderAccess) {} }
         let scratch = try AppFiles.protectedPayloadDirectory(named: "backfill-scratch", under: root)
         let store = try stateStore(root)
-        let context = TemporalContext.utcHost
+        let context = try await DayZone.context(store: store)
         let observations = HealthKitDayObservationSource(context: context, limit: samplePageLimit())
 
         let checkpointURL = root.appendingPathComponent(
             mode == .raw ? "backfill-raw.json" : "backfill-aggregate.json"
         )
-        let today = ExportScopeGate.dayString(Date())
+        let today = context.day(of: Date())
         let saved = try? BackfillCheckpoint.read(from: checkpointURL)
         let resumed = BackfillCheckpoint.resolveResume(
             saved: saved,
             range: range,
             today: today,
             owed: AppDestinations.repository.pendingBackfills(),
-            planned: plannedIDs
+            planned: plannedIDs,
+            context: context
         )
         if saved != nil, resumed == nil {
             try FileManager.default.removeItem(at: checkpointURL)
@@ -302,7 +303,7 @@ extension ExportService {
                 available[metric] = range
             }
         }
-        guard var window = ExportPlan.backfillWindow(scopes: scopes, available: available) else {
+        guard var window = ExportPlan.backfillWindow(scopes: scopes, available: available, context: context) else {
             return [ExportPlan.noBackfillHistoryLine]
         }
         if let range {
@@ -366,7 +367,8 @@ extension ExportService {
             for: ScopeWidening.settled(
                 destinations: destinations.map(\.id),
                 owed: AppDestinations.repository.pendingBackfills(),
-                firstDay: completed.plan.windowStartDay
+                firstDay: completed.plan.windowStartDay,
+                context: context
             )
         )
         var lines = [
@@ -408,7 +410,9 @@ extension ExportService {
         defer { withExtendedLifetime(folderAccess) {} }
         let scratch = try AppFiles.protectedPayloadDirectory(named: "scratch", under: root)
         let store = try stateStore(root)
-        let context = TemporalContext.utcHost
+        // #223: the gap's days are local days in the zone of the export that read
+        // them, so they are re-read in that zone, not the one the phone is in now.
+        guard let context = gap.rangeContext else { return .failed }
         let now = Date().ISO8601Format()
         let exporterID = try AppFiles.installationID()
         var owed: [RunDestination] = []
