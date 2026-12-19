@@ -231,7 +231,7 @@ public actor NWByteStream: ByteStream {
             connection.send(content: data, completion: .contentProcessed { [weak self] error in
                 Task { await self?.finishSend(token: token, of: id, error: error) }
             })
-            armSendTimeout(token: token)
+            armSendTimeout(token: token, of: id)
         }
     }
 
@@ -254,7 +254,7 @@ public actor NWByteStream: ByteStream {
                     )
                 }
             }
-            armReadTimeout(token: token)
+            armReadTimeout(token: token, of: id)
         }
     }
 
@@ -272,6 +272,16 @@ public actor NWByteStream: ByteStream {
         // An open still in flight ends here: the cancelled connection's own state change
         // is ignored once it is no longer current, so nothing else would resume it.
         finishOpen(StreamError.closedByPeer)
+        // So do a send and a receive still waiting: the cancelled connection's callbacks
+        // can arrive after a new call has taken their slot, and would then be ignored.
+        if let send = sendContinuation {
+            sendContinuation = nil
+            send.resume(throwing: StreamError.closedByPeer)
+        }
+        if let receive = receiveContinuation {
+            receiveContinuation = nil
+            receive.resume(throwing: StreamError.closedByPeer)
+        }
         connection?.cancel()
         connection = nil
         isReady = false
@@ -367,16 +377,16 @@ public actor NWByteStream: ByteStream {
 
     /// A broker that completes the handshake and then refuses us — an mTLS listener we
     /// have no client certificate for — never acknowledges the write at all.
-    private func armSendTimeout(token: Int) {
+    private func armSendTimeout(token: Int, of id: Int) {
         let timeout = options.readTimeout
         Task { [weak self] in
             try? await Task.sleep(for: timeout)
-            await self?.timeoutSend(token: token)
+            await self?.timeoutSend(token: token, of: id)
         }
     }
 
-    private func timeoutSend(token: Int) {
-        guard token == sendToken, let continuation = sendContinuation else { return }
+    private func timeoutSend(token: Int, of id: Int) {
+        guard isCurrent(id), token == sendToken, let continuation = sendContinuation else { return }
         sendContinuation = nil
         continuation.resume(throwing: StreamError.readTimeout)
         drop()
@@ -411,18 +421,18 @@ public actor NWByteStream: ByteStream {
         continuation.resume(returning: Data())
     }
 
-    private func armReadTimeout(token: Int) {
+    private func armReadTimeout(token: Int, of id: Int) {
         let timeout = options.readTimeout
         Task { [weak self] in
             try? await Task.sleep(for: timeout)
-            await self?.timeoutReceive(token: token)
+            await self?.timeoutReceive(token: token, of: id)
         }
     }
 
     /// A silent peer is a delivery failure, not a hang. Cancelling the connection also
     /// releases the pending `receive` callback so the next attempt starts clean.
-    private func timeoutReceive(token: Int) {
-        guard token == receiveToken, let continuation = receiveContinuation else { return }
+    private func timeoutReceive(token: Int, of id: Int) {
+        guard isCurrent(id), token == receiveToken, let continuation = receiveContinuation else { return }
         receiveContinuation = nil
         continuation.resume(throwing: StreamError.readTimeout)
         drop()

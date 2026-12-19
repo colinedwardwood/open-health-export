@@ -509,6 +509,35 @@ private func expectCloseDuringResolutionKeepsNoConnection(
 }
 #endif
 
+#if canImport(Network)
+/// A receive still waiting when the stream is closed ends then, even if the stream is
+/// reopened and receiving again before the old connection's cancellation arrives.
+@Test(.timeLimit(.minutes(1))) func aNetworkReceiveWaitingAcrossACloseAndReopenEnds() async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    let stream = NWByteStream(
+        endpoint: try loopbackEndpoint(port),
+        options: NWByteStream.Options(connectTimeout: .seconds(10), readTimeout: .seconds(40))
+    )
+    try await stream.open()
+    let first = try #require(acceptWithin(listener, seconds: 20))
+    defer { close(first) }
+    let stale = Task { try await stream.receive(max: 16) }
+    try await Task.sleep(for: .milliseconds(200))
+    let closedAt = ContinuousClock.now
+    await stream.close()
+    let fresh = Task { try await stream.receive(max: 16) }
+    await #expect(throws: StreamError.self) { _ = try await stale.value }
+    #expect(ContinuousClock.now - closedAt < .seconds(10), "the closed stream's receive waited on")
+    let second = try #require(acceptWithin(listener, seconds: 20))
+    defer { close(second) }
+    _ = "fresh".withCString { send(second, $0, 5, 0) }
+    let received = try await fresh.value
+    #expect(String(decoding: received, as: UTF8.self) == "fresh")
+    await stream.close()
+}
+#endif
+
 /// A receive still waiting when its connection is closed ends at once and touches
 /// nothing of the replacement: the descriptor isn't freed while the receive uses it, so
 /// the new connection can't get its number, and the stale failure leaves it open.
