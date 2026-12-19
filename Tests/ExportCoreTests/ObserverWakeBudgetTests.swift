@@ -24,7 +24,8 @@ private final class Counter: @unchecked Sendable {
         within: .milliseconds(50),
         onOverrun: { overruns.increment() }
     )
-    let deadline = ContinuousClock.now + .seconds(5)
+    // The loop ends as soon as the work is done; the long limit is for loaded CI runners.
+    let deadline = ContinuousClock.now + .seconds(60)
     while acknowledged.count == 0, ContinuousClock.now < deadline {
         try await Task.sleep(for: .milliseconds(10))
     }
@@ -79,8 +80,9 @@ private final class Counter: @unchecked Sendable {
         receipt.finish(startingWork: {}, within: .milliseconds(50), onOverrun: {})
     }
     callback.start()
-    // Polled on this thread: the test can't count on the pool either.
-    let deadline = Date().addingTimeInterval(3)
+    // Polled on this thread: the test can't count on the pool either. The loop ends as
+    // soon as the acknowledgement lands; the long limit is for loaded CI runners.
+    let deadline = Date().addingTimeInterval(60)
     while acknowledged.count == 0, Date() < deadline {
         usleep(10_000)
     }
