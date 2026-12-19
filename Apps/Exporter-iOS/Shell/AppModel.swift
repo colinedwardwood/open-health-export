@@ -117,9 +117,11 @@ final class AppModel {
         if target.exportNow {
             // Control Centre's button is the only link that asks for this, but any app
             // can open it (SEC-11): it honours the app lock and is throttled.
-            guard linkExports.admit(at: Date()) else { return }
             Task {
-                guard await privacyGate.authenticateIfNeeded(enabled: privacyGateEnabled) else { return }
+                guard await privacyGate.authenticateIfNeeded(enabled: privacyGateEnabled),
+                      !exporting,
+                      linkExports.admit(at: Date())
+                else { return }
                 await exportNow(trigger: .widgetControl)
             }
         }
