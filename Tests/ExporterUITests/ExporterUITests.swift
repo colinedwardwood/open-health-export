@@ -167,23 +167,36 @@ final class ExporterUITests: XCTestCase {
         } else {
             return
         }
-        let allow = [
-            app.navigationBars.buttons["Allow"],
-            app.buttons["Allow"],
-            app.staticTexts["Allow"],
-        ].first { $0.waitForExistence(timeout: 2) }
-        guard let allow else { return }
-        // iOS 27's Allow is a text row at the end of the sheet's own list: scroll that
-        // list, not the app behind it, then tap the row where it is.
-        let sheetList = [app.collectionViews, app.tables]
-            .map { $0.containing(.cell, identifier: "UIA.Health.AuthSheet.AllCategoryButton").firstMatch }
-            .first { $0.exists }
-        for _ in 0 ..< 10 where !allow.isHittable {
-            (sheetList ?? app).swipeUp()
+        // iOS 26 has Allow in the navigation bar. iOS 27 has a button at the foot of the
+        // sheet, labelled "Continue" on 27.3, so it is found by Health's identifier. The
+        // list loads lazily, so look again after every swipe.
+        let navigationAllow = app.navigationBars.buttons["Allow"]
+        let footerAllow = app.buttons["UIA.Health.Allow.Button"]
+        if navigationAllow.waitForExistence(timeout: 2) {
+            navigationAllow.tap()
+        } else {
+            let list: XCUIElement = [app.collectionViews.firstMatch, app.tables.firstMatch].first { $0.exists } ?? app
+            for _ in 0 ..< 12 where !(footerAllow.exists && footerAllow.isHittable) {
+                list.swipeUp(velocity: .slow)
+            }
+            XCTAssertTrue(footerAllow.isHittable, "Allow never became tappable on the Health permission sheet")
+            footerAllow.tap()
+            // iOS 27.3 then asks how much history to share. Choose all of it, as the
+            // app's backfill expects, and allow.
+            let allHistory = app.staticTexts["All Recorded Data and Future Data"]
+            if allHistory.waitForExistence(timeout: uiWait) {
+                allHistory.tap()
+                let allow = app.buttons["Allow"]
+                XCTAssertTrue(allow.waitForExistence(timeout: uiWait), "no Allow after choosing how much history")
+                allow.tap()
+            }
         }
-        allow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        let dismissed = NSPredicate(format: "exists == false")
-        let gone = XCTNSPredicateExpectation(predicate: dismissed, object: allow)
+        let decline = app.buttons["UIA.Health.DoNotAllow.Button"]
+        let declineByLabel = app.buttons["Don’t Allow"]
+        let gone = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in !decline.exists && !declineByLabel.exists },
+            object: nil
+        )
         XCTAssertEqual(
             XCTWaiter().wait(for: [gone], timeout: uiWait), .completed,
             "Health permission sheet stayed open after tapping Allow"
@@ -638,7 +651,13 @@ final class ExporterUITests: XCTestCase {
     private func changeDataSelection() throws -> XCUIElement {
         XCTAssertFalse(app.buttons["data-save"].exists)
         let search = app.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: uiWait))
+        // iOS 27 keeps the search field out of the hierarchy until the list is pulled
+        // down (#249).
+        if !search.waitForExistence(timeout: 2) {
+            let list: XCUIElement = [app.collectionViews.firstMatch, app.tables.firstMatch].first { $0.exists } ?? app
+            list.swipeDown(velocity: .slow)
+        }
+        XCTAssertTrue(search.waitForExistence(timeout: uiWait), "no search field: \(visibleIdentifiers())")
         search.tap()
         search.typeText("glucose\n")
         let glucose = identified("data-type-bloodGlucose")
@@ -1256,6 +1275,13 @@ final class ExporterUITests: XCTestCase {
                                 || element.elementType == .searchField
                     {
                         cause = "systemTextFieldPlaceholder"
+                    } else if issue.element == nil,
+                              issue.auditType == .textClipped || issue.auditType.rawValue == 131_072,
+                              issue.detailedDescription.contains("UISearchBarTextField")
+                    {
+                        // iOS 27 reports the system search field's placeholder with no
+                        // element, naming only its UIKit class (#249).
+                        cause = "systemTextFieldPlaceholder"
                     } else if issue.auditType == .dynamicType {
                         cause = self.dynamicTypeSuppressionCause(
                             for: issue.element,
@@ -1579,10 +1605,17 @@ final class ExporterUITests: XCTestCase {
         return !keyboardIsShowing()
     }
 
+    /// From one snapshot: resolving each element by index fails when the screen changes
+    /// mid-walk, and that hid the real assertion behind "No matches found" (#249).
     private func visibleIdentifiers() -> [String] {
-        app.descendants(matching: .any).allElementsBoundByIndex
-            .map(\.identifier)
-            .filter { !$0.isEmpty }
+        guard let root = try? app.snapshot() else { return ["<no snapshot>"] }
+        var identifiers: [String] = []
+        var pending: [any XCUIElementSnapshot] = [root]
+        while let next = pending.popLast() {
+            if !next.identifier.isEmpty { identifiers.append(next.identifier) }
+            pending.append(contentsOf: next.children.reversed())
+        }
+        return identifiers
     }
 }
 
