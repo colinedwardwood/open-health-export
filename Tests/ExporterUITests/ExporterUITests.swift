@@ -358,7 +358,10 @@ final class ExporterUITests: XCTestCase {
             XCTAssertTrue(export.waitForEnabled(timeout: 120), "export did not finish: \(visibleIdentifiers())")
             openTab("history")
             let delivered = identified("history-empty")
-            XCTAssertTrue(delivered.waitForExistence(timeout: uiWait), "history: \(visibleIdentifiers())")
+            func runs() -> [String] {
+                app.buttons.matching(identifier: "history-row").allElementsBoundByIndex.map(\.label)
+            }
+            XCTAssertTrue(delivered.waitForExistence(timeout: uiWait), "export failed: \(runs())")
             XCTAssertTrue(delivered.label.contains("delivered"), "history: \(delivered.label)")
             app.segmentedControls.buttons["All"].tap()
             XCTAssertTrue(app.buttons["history-row"].firstMatch.waitForExistence(timeout: uiWait), "history row")
