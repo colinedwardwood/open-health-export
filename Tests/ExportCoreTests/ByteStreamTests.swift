@@ -448,8 +448,8 @@ private final class HeldLoopbackResolver: AddressResolver, @unchecked Sendable {
     }
 }
 
-/// A stream closed while its open is still resolving the address ends that open and
-/// keeps no connection: the caller gave it up.
+/// A stream closed while its open is still resolving the address ends that open at
+/// once and keeps no connection: the caller gave it up.
 private func expectCloseDuringResolutionKeepsNoConnection(
     _ makeStream: (StreamEndpoint, HeldLoopbackResolver) -> any ByteStream
 ) async throws {
@@ -461,9 +461,12 @@ private func expectCloseDuringResolutionKeepsNoConnection(
     let stream = makeStream(endpoint, resolver)
     let opening = Task { try await stream.open() }
     while !resolver.started { try await Task.sleep(for: .milliseconds(10)) }
+    // The lookup is still held: the open must end on the close, not on the lookup.
+    let closedAt = ContinuousClock.now
     await stream.close()
-    resolver.release()
     await #expect(throws: StreamError.self) { try await opening.value }
+    #expect(ContinuousClock.now - closedAt < .seconds(5), "the open waited for its lookup")
+    resolver.release()
     if let peer = acceptWithin(listener, seconds: 1) {
         defer { close(peer) }
         var fds = [pollfd(fd: peer, events: Int16(POLLIN), revents: 0)]

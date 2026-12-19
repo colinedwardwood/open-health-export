@@ -86,7 +86,8 @@ public actor NWByteStream: ByteStream {
     /// told apart from the current one's. A counter, not the connection's identity: a freed
     /// connection's address can be reused by the next one.
     private var generation = 0
-    private var opening: Task<Void, Error>?
+    /// Callers waiting on the open in flight; empty when none is.
+    private var openWaiters: [CheckedContinuation<Void, Error>] = []
     /// Counts `close()` calls, so an open that a close overtook doesn't dial.
     private var closes = 0
     private var sendToken = 0
@@ -135,13 +136,29 @@ public actor NWByteStream: ByteStream {
         if isReady { return }
         // Callers that arrive while an open is in flight share it: a second dial would
         // replace the first connection and leave its caller waiting on nothing.
-        if let opening { return try await opening.value }
-        // Read here, not in the task: a `close()` before the task starts still counts.
-        let closedBefore = closes
-        let task = Task { try await connect(closedBefore: closedBefore) }
-        opening = task
-        defer { opening = nil }
-        try await task.value
+        if openWaiters.isEmpty {
+            // Read here, not in the task: a `close()` before the task starts still counts.
+            let closedBefore = closes
+            Task {
+                let result: Result<Void, Error>
+                do {
+                    try await connect(closedBefore: closedBefore)
+                    result = .success(())
+                } catch {
+                    result = .failure(error)
+                }
+                // A close since then has already failed these callers.
+                if closes == closedBefore { resumeOpenWaiters(with: result) }
+            }
+        }
+        try await withCheckedThrowingContinuation { openWaiters.append($0) }
+    }
+
+    /// Ends every caller waiting on the open in flight, so the next `open()` starts afresh.
+    private func resumeOpenWaiters(with result: Result<Void, Error>) {
+        let waiters = openWaiters
+        openWaiters = []
+        for waiter in waiters { waiter.resume(with: result) }
     }
 
     private func connect(closedBefore: Int) async throws {
@@ -243,6 +260,8 @@ public actor NWByteStream: ByteStream {
 
     public func close() async {
         closes += 1
+        // Callers waiting on an open end now, not when its address lookup returns.
+        resumeOpenWaiters(with: .failure(StreamError.closedByPeer))
         drop()
     }
 

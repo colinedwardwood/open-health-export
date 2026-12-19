@@ -27,7 +27,8 @@ public actor POSIXByteStream: ByteStream {
     /// descriptor down instead, which wakes the calls, and the last one to finish closes it.
     private var inFlight: [Int32: Int] = [:]
     private var retiring: Set<Int32> = []
-    private var opening: Task<Void, Error>?
+    /// Callers waiting on the open in flight; empty when none is.
+    private var openWaiters: [CheckedContinuation<Void, Error>] = []
     /// Counts `close()` calls, so a dial that finishes after one is discarded.
     private var closes = 0
 
@@ -42,13 +43,29 @@ public actor POSIXByteStream: ByteStream {
         if fd >= 0 { return }
         // Callers that arrive while a dial is in flight share it: a second dial would
         // overwrite the first descriptor and leak it.
-        if let opening { return try await opening.value }
-        // Read here, not in the task: a `close()` before the task starts still counts.
-        let closedBefore = closes
-        let task = Task { try await connect(closedBefore: closedBefore) }
-        opening = task
-        defer { opening = nil }
-        try await task.value
+        if openWaiters.isEmpty {
+            // Read here, not in the task: a `close()` before the task starts still counts.
+            let closedBefore = closes
+            Task {
+                let result: Result<Void, Error>
+                do {
+                    try await connect(closedBefore: closedBefore)
+                    result = .success(())
+                } catch {
+                    result = .failure(error)
+                }
+                // A close since then has already failed these callers.
+                if closes == closedBefore { resumeOpenWaiters(with: result) }
+            }
+        }
+        try await withCheckedThrowingContinuation { openWaiters.append($0) }
+    }
+
+    /// Ends every caller waiting on the open in flight, so the next `open()` starts afresh.
+    private func resumeOpenWaiters(with result: Result<Void, Error>) {
+        let waiters = openWaiters
+        openWaiters = []
+        for waiter in waiters { waiter.resume(with: result) }
     }
 
     private func connect(closedBefore: Int) async throws {
@@ -113,6 +130,8 @@ public actor POSIXByteStream: ByteStream {
 
     public func close() async {
         closes += 1
+        // Callers waiting on an open end now, not when its address lookup returns.
+        resumeOpenWaiters(with: .failure(StreamError.closedByPeer))
         release()
     }
 
