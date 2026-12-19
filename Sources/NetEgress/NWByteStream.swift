@@ -160,8 +160,9 @@ public actor NWByteStream: ByteStream {
         self.connection = connection
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             openContinuation = continuation
+            let id = ObjectIdentifier(connection)
             connection.stateUpdateHandler = { [weak self] state in
-                Task { await self?.handle(state: state) }
+                Task { await self?.handle(state: state, of: id) }
             }
             connection.start(queue: queue)
             armConnectTimeout()
@@ -181,10 +182,11 @@ public actor NWByteStream: ByteStream {
         guard let connection else { throw StreamError.notOpen }
         sendToken += 1
         let token = sendToken
+        let id = ObjectIdentifier(connection)
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             sendContinuation = continuation
             connection.send(content: data, completion: .contentProcessed { [weak self] error in
-                Task { await self?.finishSend(token: token, error: error) }
+                Task { await self?.finishSend(token: token, of: id, error: error) }
             })
             armSendTimeout(token: token)
         }
@@ -195,12 +197,14 @@ public actor NWByteStream: ByteStream {
         guard let connection else { throw StreamError.notOpen }
         receiveToken += 1
         let token = receiveToken
+        let id = ObjectIdentifier(connection)
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
             receiveContinuation = continuation
             connection.receive(minimumIncompleteLength: 1, maximumLength: max) { [weak self] data, _, isComplete, error in
                 Task {
                     await self?.finishReceive(
                         token: token,
+                        of: id,
                         data: data,
                         isComplete: isComplete,
                         error: error
@@ -212,19 +216,31 @@ public actor NWByteStream: ByteStream {
     }
 
     public func close() async {
+        drop()
+    }
+
+    /// Forgets the connection, so the next call opens a fresh one. A connection that
+    /// failed, timed out or was closed by the peer can't carry anything again; keeping it
+    /// made every later delivery on this stream fail until the app relaunched (#257).
+    private func drop() {
         connection?.cancel()
         connection = nil
         isReady = false
     }
 
-    private func handle(state: NWConnection.State) {
+    /// Only the current connection's states count: a replaced connection's late
+    /// `.cancelled` would otherwise fail the open of the one that replaced it.
+    private func handle(state: NWConnection.State, of id: ObjectIdentifier) {
+        guard let current = connection, ObjectIdentifier(current) == id else { return }
         switch state {
         case .ready:
             finishOpen(nil)
         case .failed(let error):
             finishOpen(classify(error))
+            drop()
         case .cancelled:
             finishOpen(StreamError.closedByPeer)
+            drop()
         case .waiting(let error):
             lastWaitingError = classify(error)
             if options.failFastOnWaiting {
@@ -236,6 +252,12 @@ public actor NWByteStream: ByteStream {
         @unknown default:
             break
         }
+    }
+
+    /// A send or receive failed on `id`. One replaced since then is left alone.
+    private func dropIfCurrent(_ id: ObjectIdentifier) {
+        guard let connection, ObjectIdentifier(connection) == id else { return }
+        drop()
     }
 
     /// A TLS failure after we saw an identity that does not satisfy the pin is a pin change,
@@ -280,11 +302,12 @@ public actor NWByteStream: ByteStream {
         }
     }
 
-    private func finishSend(token: Int, error: NWError?) {
+    private func finishSend(token: Int, of id: ObjectIdentifier, error: NWError?) {
         guard token == sendToken, let continuation = sendContinuation else { return }
         sendContinuation = nil
         if let error {
             continuation.resume(throwing: classify(error))
+            dropIfCurrent(id)
         } else {
             continuation.resume()
         }
@@ -304,12 +327,12 @@ public actor NWByteStream: ByteStream {
         guard token == sendToken, let continuation = sendContinuation else { return }
         sendContinuation = nil
         continuation.resume(throwing: StreamError.readTimeout)
-        connection?.cancel()
-        isReady = false
+        drop()
     }
 
     private func finishReceive(
         token: Int,
+        of id: ObjectIdentifier,
         data: Data?,
         isComplete: Bool,
         error: NWError?
@@ -318,6 +341,7 @@ public actor NWByteStream: ByteStream {
         receiveContinuation = nil
         if let error {
             continuation.resume(throwing: classify(error))
+            dropIfCurrent(id)
             return
         }
         if let data, !data.isEmpty {
@@ -326,6 +350,7 @@ public actor NWByteStream: ByteStream {
         }
         if isComplete {
             continuation.resume(throwing: StreamError.closedByPeer)
+            dropIfCurrent(id)
             return
         }
         continuation.resume(returning: Data())
@@ -345,8 +370,7 @@ public actor NWByteStream: ByteStream {
         guard token == receiveToken, let continuation = receiveContinuation else { return }
         receiveContinuation = nil
         continuation.resume(throwing: StreamError.readTimeout)
-        connection?.cancel()
-        isReady = false
+        drop()
     }
 
     private func armConnectTimeout() {

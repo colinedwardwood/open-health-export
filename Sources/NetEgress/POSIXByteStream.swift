@@ -47,7 +47,7 @@ public actor POSIXByteStream: ByteStream {
         try await open()
         EgressAttemptLog.record(kind: .byteStream, host: endpoint.host, bytes: data.count)
         let socket = fd
-        try await Self.offPool {
+        try await dropOnFailure(socket) {
             try data.withUnsafeBytes { raw in
                 var sent = 0
                 let total = raw.count
@@ -65,7 +65,7 @@ public actor POSIXByteStream: ByteStream {
     public func receive(max: Int) async throws -> Data {
         try await open()
         let socket = fd
-        return try await Self.offPool {
+        return try await dropOnFailure(socket) {
             try Self.wait(fd: socket, events: Int16(POLLIN))
             var buffer = [UInt8](repeating: 0, count: max)
             let n = buffer.withUnsafeMutableBytes { raw in
@@ -83,6 +83,22 @@ public actor POSIXByteStream: ByteStream {
         if fd >= 0 {
             DarwinOrGlibc.closeSocket(fd)
             fd = -1
+        }
+    }
+
+    /// Runs `work` on `socket` and closes the socket if it fails: a failed send, a timeout
+    /// or a peer that hung up leaves a connection nothing can use again, so the next call
+    /// opens a fresh one instead of failing on the dead one (#257). A socket that a
+    /// concurrent call already replaced is left alone.
+    private func dropOnFailure<T: Sendable>(
+        _ socket: Int32,
+        _ work: @escaping @Sendable () throws -> T
+    ) async throws -> T {
+        do {
+            return try await Self.offPool(work)
+        } catch {
+            if fd == socket { await close() }
+            throw error
         }
     }
 

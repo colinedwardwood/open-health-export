@@ -311,3 +311,51 @@ private func writeStreamPayload(uuid: String) throws -> (URL, BatchID) {
     }
     await stream.close()
 }
+
+/// #257: once the peer hangs up, the next call on the stream opens a fresh connection
+/// instead of failing on the dead one. The Mac companion drops the phone's connection
+/// whenever its window closes or it sleeps; before this, every later delivery on that
+/// stream failed until the app relaunched.
+private func expectReconnectAfterThePeerHangsUp(_ makeStream: (UInt16) throws -> any ByteStream) async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    let stream = try makeStream(port)
+    try await stream.open()
+    let first = try #require(acceptWithin(listener, seconds: 5))
+    close(first)
+    await #expect(throws: StreamError.self) { _ = try await stream.receive(max: 16) }
+    try await stream.send(Data("again".utf8))
+    let second = try #require(acceptWithin(listener, seconds: 5), "no new connection after the peer hung up")
+    defer { close(second) }
+    var buffer = [UInt8](repeating: 0, count: 16)
+    let n = recv(second, &buffer, buffer.count, 0)
+    #expect(String(decoding: buffer.prefix(max(n, 0)), as: UTF8.self) == "again")
+    await stream.close()
+}
+
+/// `accept` that gives up after `seconds` instead of blocking the test run.
+private func acceptWithin(_ listener: Int32, seconds: Int32) -> Int32? {
+    var fds = [pollfd(fd: listener, events: Int16(POLLIN), revents: 0)]
+    guard poll(&fds, 1, seconds * 1000) > 0 else { return nil }
+    let peer = accept(listener, nil, nil)
+    return peer >= 0 ? peer : nil
+}
+
+private func loopbackEndpoint(_ port: UInt16) throws -> StreamEndpoint {
+    try StreamEndpoint.parse("mqtt://127.0.0.1:\(port)", allowedHosts: ["127.0.0.1"], allowInsecure: true)
+}
+
+@Test func aPOSIXStreamReconnectsAfterThePeerHangsUp() async throws {
+    try await expectReconnectAfterThePeerHangsUp { POSIXByteStream(endpoint: try loopbackEndpoint($0)) }
+}
+
+#if canImport(Network)
+@Test func aNetworkStreamReconnectsAfterThePeerHangsUp() async throws {
+    try await expectReconnectAfterThePeerHangsUp {
+        NWByteStream(
+            endpoint: try loopbackEndpoint($0),
+            options: NWByteStream.Options(connectTimeout: .seconds(5), failFastOnWaiting: true)
+        )
+    }
+}
+#endif
