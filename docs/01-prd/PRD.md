@@ -620,13 +620,42 @@ superseded.
 | D-08b | **The free tier is manual export; the unlock is automation.** Free: every destination, every data type, "Export now" and the Export Now control. *Owner confirmation 2026-10-03: Shortcuts are part of the unlock, because a Shortcut can be scheduled as an automation.* The US$14.99 unlock adds automatic exports (background wakes, Health observers, catch-up on open). Security notices, security updates and fixes are never gated, and a refund or revocation drops back to manual export without deleting any configuration | Owner decision 2026-09-29. Implemented by #68; the Settings and paywall copy say what the unlock adds rather than what it costs |
 | D-15 | **iPhone-only for 1.0**; iPad later | #12, #33 |
 | D-16 | **Mac companion ships in 1.1**, after its pairing protocol is redesigned | #15, #110 |
-| D-17 | **No EU/EEA storefronts at launch.** Add them once the counsel opinion and a Cyber Resilience Act reporting process exist | #19, RK-10 |
-| D-18 | **The advisory feed is built properly for 1.0**: Ed25519 signatures with offline keys (#65, done), on a host the owner controls (#20, #67). Off by default until then (#30). **Amended 2026-12-18:** the 1.0 app ships without the feed; it returns in 1.0.1 (#207, #67) | #14 |
+| D-17 | **No EU/EEA storefronts at launch.** Add them once the counsel opinion and a Cyber Resilience Act reporting process exist | #19, RK-10. *Extended 2026-12-17:* 1.0 and the unlock are also unavailable in Russia and Belarus; base price US$14.99 (United States), other storefronts on Apple's automatic pricing |
+| D-18 | **The advisory feed is built properly for 1.0**: Ed25519 signatures with offline keys (#65, done), on a host the owner controls (#20, #67). Off by default until then (#30). **Amended 2026-12-18:** the 1.0 app ships without the feed; it returns in 1.0.1 (#207, #67) | #14. *Superseded for 1.0 by D-25* |
 | D-06a | **The product name is KeepMyMetrics** (owner decision after two screened rounds of about 90 candidates). Store name "KeepMyMetrics", subtitle "Your vitals, on your server" (owner confirmed 2026-10-03); the home-screen label and in-app name is "Keep Metrics" (12 characters, so it does not truncate). `keepmymetrics.com` and `.app` were unregistered when checked | Counsel must still clear it (#22), in particular against the registered "keep metrics®" mark of an e-commerce accounting firm. Supersedes the open part of D-06 |
 | D-20 | **v1.0 launch scope adopted (PM-1, owner 2026-10-03).** **Must:** HealthKit read with the Core Daily preset and sensitive-type opt-in, the Data screen; Files (NDJSON), HTTPS, MQTT with Home Assistant discovery, Home Assistant webhook (secondary); Status, widget, History; test-before-enable; Shortcuts; aggregate backfill, reconcile, Delete everything; diagnostic bundle; demo mode; the one-time unlock (D-08b). Security notices (#14) moved to 1.0.1 (D-18, amended 2026-12-18). **Should (1.0.x within 60 days):** raw-history backfill, app lock, Live Activity, settings-file import, Control Centre control, more languages. **Won't (1.0):** OTLP, traceparent and measurement tools outside the debug Developer screen; an iPad-optimised layout (D-15); the Mac companion (D-16); HACS, Grafana catalogue, Watch app, iCloud sync, OAuth cloud destinations, non-English listings | Closes #17. Amends D-14 (full scope). OTLP and traceparent are already unreachable in Release (#52) |
 | D-21 | **Release gates split (PM-2, owner 2026-10-03).** **Blocks 1.0:** crash, storage, observer, background-fetch and session fixes; the R-87 device pass; the R-88 21-day soak on the beta release candidate; the R-33 encrypted-backup scan; one 24-hour energy run; the R-62/R-63 permission screens; a manual real Home Assistant and MQTT check; the manual VoiceOver pass (#55). **After launch:** the R-71 five-week wake study; R-70, R-73 and R-79 timings; the R-108 stranger build; the community device matrix; HACS; Grafana | Closes #18. #82 implements the split in `qa/release-gate.json` |
 | D-22 | **Relicensed to FSL-1.1-ALv2 (owner, with counsel's approval, 2026-10-05).** App and libraries are source-available under FSL-1.1-ALv2, converting to Apache-2.0 two years after each release; the reference receiver is Apache-2.0; spec CC0-1.0 and docs CC-BY-4.0 unchanged. Copy says "source-available", never "open source" | Supersedes D-01 and ADR-0001; see ADR-0005. Closes the cheaper-clone gap in #90. Versions before this date stay AGPL-3.0 |
-| D-19 | **No branch protection on `main` during the beta**; the previous rules are saved for reinstatement before public release | #16 |
+| D-19 | **No branch protection on `main` during the beta**; the previous rules are saved for reinstatement before public release | #16. *Superseded by D-38* |
+
+#### 11.0a, continued: launch re-review decisions, 2026-12-17
+
+Each was reviewed by six persona reviewers, an adversarial reviewer and an independent
+second-model review; where they disagreed, the resolution is the one recorded here
+(tracking issue #199, part of #131). Rows that change an earlier decision say so, and the
+earlier row is marked superseded.
+
+| ID | Decision | Resolution |
+|---|---|---|
+| D-23 | OTLP in 1.0 | Hidden in Release until it sends. |
+| D-24 | HA MQTT discovery | **Decided 2026-12-17:** implement for 1.0 (#204, PR #224), with a real-HA read-back test (#211) before the freeze. |
+| D-25 | Security-notice feed (D-18) | Removed from 1.0 (toggle, endpoint, claims). Back in 1.0.1 with #67/#64. 1.0 incident channel: fixed build plus an expedited review request, and a GitHub notice. |
+| D-26 | Release build | Dedicated AppStore build configuration plus an archive script with post-archive checks. Full pipeline (#70) in 1.0.1. |
+| D-27 | Toolchain | One exact Xcode build for CI, soak and archive. |
+| D-28 | Counsel | Narrowed brief (US/non-EU charging, privacy and terms, Washington MHMDA, FTC HBNR). **Submission** needs the opinion **or** a recorded accepted-risk decision. Fallback decision date 2027-02-05. |
+| D-29 | Privacy policy | The owner publishes a v1 privacy policy, terms and support page at first-party URLs before the external beta. Counsel revises the text at the URL. |
+| D-30 | IAP | Created, testable in sandbox, and attached to the 1.0 submission (Apple requires the first non-consumable to ship with a version). Manual release is the gate. |
+| D-31 | Trademark | Knockout search before screenshots and press (by 2027-02-01). Filing doesn't gate launch. |
+| D-32 | Price and pitch | US$14.99 one-time with Family Sharing, no launch discount. Pitch: never reports success when nothing arrived; overdue alarm; late data re-sent. |
+| D-33 | Free tier | Backfill counts as a manual export, so it's free. Reflected in the #104 unlock-rate target. |
+| D-34 | Rollout | No phased release exists for a first version. 1.0 controls: internal then external TestFlight, Manual release, quiet week 1, Remove from sale (stops new installs only). |
+| D-35 | Soak | Runs on the internal TestFlight AppStore build. Any change to shipped-binary behaviour restarts it. Copy/asset-only changes get a 72-hour mini-soak plus the UI suite. Checked by `scripts/soak-diff.sh`. |
+| D-36 | #60 Time Sensitive notices | Deferred to 1.1. Unacknowledged trust events show as a Status row. Entitlement, copy and tests stay consistent with that. |
+| D-37 | Removing network destinations | 1.0.1. Delete everything covers credential removal in 1.0. |
+| D-38 | Branch protection (D-19 sunset) | Ruleset now, with a written emergency bypass. `ios-ui` required as soon as it's green. |
+| D-39 | iCloud folders | Refused in the 1.0 Files destination; removed from the listing. |
+| D-40 | Replanning | Weekly explicit replan on #131 when a gate misses. No automatic date shifting. |
+| D-41 | Release target | Release 2027-03-02 (window to 03-16); RC1 freeze 2027-01-25; submit 2027-02-17. |
 
 ### 11.1 Original decision framing
 
