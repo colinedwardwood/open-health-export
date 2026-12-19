@@ -844,6 +844,11 @@ public protocol StateTransaction: AnyObject {
     /// that already holds day labels without a pin wrote them as UTC days, so it pins
     /// "UTC" instead.
     func pinDayZone(_ candidate: String) throws -> String
+    /// #204: the last local day whose daily total for `metric` was sent to a destination
+    /// that shows today's value live, so a new day, or a destination added later, is sent
+    /// today's total even when no new sample arrives.
+    func loadCurrentDaySent(destinationID: String, metric: MetricID) throws -> String?
+    func saveCurrentDaySent(destinationID: String, metric: MetricID, day: String) throws
     func loadAggregateEmitSeq(bucketKey: String) throws -> Int?
     func upsertAggregateEmitSeq(bucketKey: String, emitSeq: Int) throws
     func loadJournal() throws -> [RunEvent]

@@ -730,8 +730,8 @@ public struct ExportRun: Sendable {
             return found
         }
         days.formUnion(persistedDays)
-        let openingToday = try await todayIsUnopened()
-        if let openingToday { days.insert(openingToday) }
+        let liveToday = try await todayOwedToLiveDestinations()
+        if let liveToday { days.insert(liveToday.day) }
         var aggregateSamples = page.samples
             + CategoryDayFold.durationSamples(page.categories, metric: metric)
         if let observations,
@@ -755,7 +755,7 @@ public struct ExportRun: Sendable {
             }
             aggregateSamples = Array(byUUID.values)
         }
-        return try await AggregateResolver.plans(
+        let plans = try await AggregateResolver.plans(
             metric: metric,
             days: days,
             samples: aggregateSamples,
@@ -765,17 +765,35 @@ public struct ExportRun: Sendable {
             computedAt: envelope.emittedAt,
             observedAt: envelope.observedAt,
             now: clock.now(),
-            emptyDays: openingToday.map { [$0] } ?? []
+            emptyDays: liveToday?.unopened == true ? [liveToday!.day] : []
         )
+        let today = temporal.day(of: clock.now())
+        if plans.contains(where: { $0.day == today }), !liveDestinationIDs.isEmpty {
+            try await store.transact { tx in
+                for id in liveDestinationIDs {
+                    try tx.saveCurrentDaySent(destinationID: id, metric: metric, day: today)
+                }
+            }
+        }
+        return plans
     }
 
-    /// Today's local day when its daily bucket has never been emitted and a destination
-    /// shows today's total live. The first run of a day then opens it even with no
-    /// samples yet (an empty bucket, `value: null`), so that destination moves off
-    /// yesterday's total at midnight (#204). Other destinations keep "nothing due".
-    private func todayIsUnopened() async throws -> String? {
-        guard let declaration = MetricCatalog.declaration(for: metric), declaration.hasDailyTotal,
-              destination.sink.showsCurrentDay || destinations.contains(where: \.destination.sink.showsCurrentDay)
+    /// Destinations that show today's daily total live (Home Assistant state topics).
+    private var liveDestinationIDs: [String] {
+        var ids = destinations.filter(\.destination.sink.showsCurrentDay).map(\.id)
+        if destination.sink.showsCurrentDay, !ids.contains(destinationName) { ids.append(destinationName) }
+        return ids
+    }
+
+    /// Today's local day when a destination that shows today's total live has not been
+    /// sent it yet: a new day, or a destination added after today's total went elsewhere
+    /// (#204). `unopened` when no destination was ever sent today's bucket; that run sends
+    /// it empty (`value: null`) if there is nothing to total yet, so the live value moves
+    /// off yesterday's at midnight. Destinations that don't show today keep "nothing due".
+    private func todayOwedToLiveDestinations() async throws -> (day: String, unopened: Bool)? {
+        let live = liveDestinationIDs
+        guard !live.isEmpty,
+              let declaration = MetricCatalog.declaration(for: metric), declaration.hasDailyTotal
         else { return nil }
         let now = clock.now()
         let today = temporal.day(of: now)
@@ -789,8 +807,16 @@ public struct ExportRun: Sendable {
             observedAt: envelope.observedAt,
             now: now
         ) else { return nil }
-        let emitted = try await store.transact { try $0.loadAggregateEmitSeq(bucketKey: probe.record.bucketKey) }
-        return emitted == nil ? today : nil
+        let (emitted, owed) = try await store.transact { tx -> (Bool, Bool) in
+            let emitted = try tx.loadAggregateEmitSeq(bucketKey: probe.record.bucketKey) != nil
+            let owed = try live.contains { try tx.loadCurrentDaySent(destinationID: $0, metric: metric) != today }
+            return (emitted, owed)
+        }
+        guard owed else { return nil }
+        // Re-sending a total already emitted means recomputing the whole day, which a
+        // local fold can only do from a full-day read.
+        guard !emitted || declaration.usesHealthKitStatistics || observations != nil else { return nil }
+        return (today, !emitted)
     }
 
     private func hold(

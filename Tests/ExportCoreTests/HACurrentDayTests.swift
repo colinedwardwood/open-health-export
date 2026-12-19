@@ -31,12 +31,28 @@ private actor NoStatistics: StatisticsSource {
     func dailyBucket(metric _: MetricID, day _: String) async throws -> AggregateRecord? { nil }
 }
 
-private let pinnedNow = Date(timeIntervalSince1970: 1_797_000_000) // 2026-12-12T12:00:00Z
+private let pinnedNow = Date(timeIntervalSince1970: 1_797_000_000)
+private let today = TemporalContext.utc.day(of: pinnedNow)
+
+/// Health's total for today, as the statistics query reports it.
+private actor TodaysTotal: StatisticsSource {
+    func dailyBucket(metric: MetricID, day: String) async throws -> AggregateRecord? {
+        guard var record = AggregateDrain.planDay(
+            metric: metric, day: day, samples: [], context: .utc, emitSeq: 1,
+            computedAt: "2026-12-11T12:00:00Z", observedAt: "2026-12-11T12:00:00Z", now: pinnedNow
+        )?.record else { return nil }
+        record.computation = .healthKitStatisticsCollectionQuery
+        record.value = 4321
+        record.sampleCount = 7
+        return record
+    }
+}
 
 private func emptyRun(
     sink: any DestinationSink,
     store: any StateStore,
-    root: URL
+    root: URL,
+    statistics: any StatisticsSource = NoStatistics()
 ) async throws -> RunOutcome {
     let metric = MetricCatalog.stepCount.id
     return try await ExportRun(
@@ -51,7 +67,7 @@ private func emptyRun(
         envelope: testEnvelope(),
         clock: PinnedClock(date: pinnedNow),
         temporal: .utc,
-        statistics: NoStatistics()
+        statistics: statistics
     ).run()
 }
 
@@ -101,4 +117,42 @@ private func batchFiles(_ directory: URL) throws -> [URL] {
     let outcome = try await emptyRun(sink: LocalFileSink(directory: out), store: MemoryStateStore(), root: root)
     #expect(outcome.kind == .successNothingDue, "\(outcome)")
     #expect(try batchFiles(out).isEmpty)
+}
+
+/// #204: a live destination added after today's total already went to another one still
+/// receives it on its first run, with no new sample, so Home Assistant isn't left empty.
+@Test func aLiveDestinationAddedLaterIsSentTodaysTotal() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-today-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let files = root.appendingPathComponent("files")
+    let live = root.appendingPathComponent("live")
+    for directory in [files, live] {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+    let store = MemoryStateStore()
+    let statistics = TodaysTotal()
+    // Today's total goes to the file destination first, while it is the only one.
+    try await store.transact { try $0.markDirty(metric: MetricCatalog.stepCount.id, day: today) }
+    _ = try await ExportRun(
+        source: FixtureSource(pages: [SamplePage(
+            samples: [], tombstones: [], metric: MetricCatalog.stepCount.id,
+            anchorBlob: Data([0x01]), observedThrough: pinnedNow
+        )]),
+        destination: .testing(LocalFileSink(directory: files)),
+        store: store,
+        metric: MetricCatalog.stepCount.id,
+        scratchDirectory: root.appendingPathComponent("scratch"),
+        envelope: testEnvelope(),
+        clock: PinnedClock(date: pinnedNow),
+        temporal: .utc,
+        statistics: statistics
+    ).run()
+    #expect(try batchFiles(files).count == 1)
+
+    let outcome = try await emptyRun(
+        sink: LiveDaySink(files: LocalFileSink(directory: live)), store: store, root: root, statistics: statistics
+    )
+    #expect(outcome.kind == .success, "\(outcome)")
+    let batch = try Data(contentsOf: try #require(try batchFiles(live).first))
+    #expect(String(decoding: batch, as: UTF8.self).contains("\"value\":4321"))
 }
