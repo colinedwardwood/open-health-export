@@ -284,10 +284,9 @@ enum AppDestinationSetup {
     /// wiped. Best effort within `deadline`: a broker that accepts the connection and
     /// then stalls must not hold up deleting everything.
     /// `Deadline` returns on time even while the removal is blocked in a connect or read,
-    /// and the wipe then deletes the credentials. A removal still running past the deadline
-    /// touches no wiped state: it holds its own in-memory copy of the destination and only
-    /// finishes publishing the empty retained clears. One whose load ends after the
-    /// deadline is cancelled and never connects.
+    /// and the wipe then deletes the credentials. `Deadline` cancels a removal still running
+    /// past the deadline: one whose load ends late never connects, and one whose connect
+    /// ends late publishes nothing, so it can't clear a device set up again since.
     static func removeMQTTHomeAssistantDevice(root: URL, deadline: Duration = .seconds(5)) async {
         let removal = Task {
             guard let saved = try? await savedMQTTSink(root: root), !Task.isCancelled else { return }

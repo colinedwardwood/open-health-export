@@ -286,6 +286,25 @@ import WireFormat
     #expect(await pipe.publishes == 2)
 }
 
+/// A removal cancelled at the Delete everything deadline publishes nothing afterwards.
+@Test func aCancelledHomeAssistantRemovalPublishesNothing() async throws {
+    let broker = LoopbackMQTTBroker()
+    let destination = try MQTTDestination(
+        urlString: "mqtts://broker.example:8883",
+        allowedHosts: ["broker.example"],
+        clientID: "c1",
+        topic: "ohe/health",
+        homeAssistant: HomeAssistantPublishing(configuration: try haConfiguration(), now: { haInstant() })
+    )
+    let sink = MQTTSink(destination: destination, pipe: broker)
+    let removal = Task {
+        withUnsafeCurrentTask { $0?.cancel() }
+        try await sink.removeHomeAssistantDevice()
+    }
+    await #expect(throws: CancellationError.self) { try await removal.value }
+    #expect(await broker.published.isEmpty)
+}
+
 @Test func mqttSinkRemovesTheHomeAssistantDevice() async throws {
     let broker = LoopbackMQTTBroker()
     let destination = try MQTTDestination(

@@ -299,3 +299,52 @@ func todayStaysOwedUntilALiveDestinationShowsIt(deliveryFails: Bool) async throw
     )
     #expect(settled.kind == .successNothingDue, "\(settled)")
 }
+
+/// A live destination whose scope starts after today gets no records from the batch, so
+/// it isn't recorded as sent today.
+@Test func aLiveDestinationThatGotNoRecordsIsNotMarkedSent() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-today-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let files = root.appendingPathComponent("files")
+    let live = root.appendingPathComponent("live")
+    for directory in [files, live] {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+    let metric = MetricCatalog.stepCount.id
+    let store = MemoryStateStore()
+    try await store.transact { try $0.markDirty(metric: metric, day: today) }
+    _ = try await ExportRun(
+        source: FixtureSource(pages: [SamplePage(
+            samples: [], tombstones: [], metric: metric,
+            anchorBlob: Data([0x01]), observedThrough: pinnedNow
+        )]),
+        destination: .testing(LocalFileSink(directory: files)),
+        store: store,
+        metric: metric,
+        scratchDirectory: root.appendingPathComponent("scratch"),
+        envelope: testEnvelope(),
+        clock: PinnedClock(date: pinnedNow),
+        temporal: .utc,
+        statistics: TodaysTotal(),
+        destinations: [
+            RunDestination(
+                id: "files",
+                destination: .testing(LocalFileSink(directory: files)),
+                scope: try DestinationExportScope(
+                    destinationID: "files", metrics: [metric], startInclusive: Date(timeIntervalSince1970: 0)
+                )
+            ),
+            RunDestination(
+                id: "live",
+                destination: .testing(LiveDaySink(files: LocalFileSink(directory: live))),
+                scope: try DestinationExportScope(
+                    destinationID: "live", metrics: [metric], startInclusive: pinnedNow.addingTimeInterval(86400)
+                )
+            ),
+        ]
+    ).run()
+    #expect(try batchFiles(files).count == 1)
+    #expect(try batchFiles(live).isEmpty)
+    let recorded = try await store.transact { try $0.loadCurrentDaySent(destinationID: "live", metric: metric) }
+    #expect(recorded == nil)
+}

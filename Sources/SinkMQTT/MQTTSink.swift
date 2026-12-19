@@ -264,6 +264,9 @@ public struct MQTTSink: DestinationSink, Sendable {
         guard let configuration = destination.homeAssistant?.configuration else { return }
         let session = MQTTSession(pipe: pipe)
         try await session.connect(destination: destination)
+        // A removal cancelled at its deadline (Delete everything) must not publish later,
+        // over a device the person may have set up again since.
+        try Task.checkCancellation()
         try await publish(try HAPublishPlan.removal(configuration: configuration), on: session)
         try await session.disconnect()
     }

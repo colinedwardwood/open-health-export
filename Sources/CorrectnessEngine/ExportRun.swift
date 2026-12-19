@@ -1266,10 +1266,12 @@ public struct ExportRun: Sendable {
         expectedRecords: Int
     ) async throws -> DeliveryReceipt {
         if expectedRecords == 0 {
+            // Nothing went to this destination, so nothing of today's was shown there.
             return DeliveryReceipt(
                 batchID: pending.id,
                 accepted: 0,
-                statusOnly: false
+                statusOnly: false,
+                currentDayShown: false
             )
         }
         var attempt = pending
