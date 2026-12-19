@@ -150,3 +150,41 @@ private final class Acks: @unchecked Sendable {
     #expect(try wakes.records().count == 1)
 }
 #endif
+
+private final class Holds: @unchecked Sendable {
+    private let lock = NSLock()
+    private var events: [String] = []
+    func add(_ event: String) { lock.withLock { events.append(event) } }
+    var log: [String] { lock.withLock { events } }
+}
+
+/// #208: background time is held before HealthKit is acknowledged, and kept until the
+/// export has run, so an acknowledged wake can't be suspended before it exports.
+@Test func aWakeHoldsBackgroundTimeUntilItsExportHasRun() async throws {
+    let directory = FileManager.default.temporaryDirectory
+    let wakes = WakeLedger(path: directory.appendingPathComponent("ohe-wake-\(UUID().uuidString).ndjson").path)
+    let events = Holds()
+    HealthKitObserverCoordinator.handleWake(
+        metric: MetricCatalog.stepCount.id,
+        error: nil,
+        completion: { events.add("ack") },
+        wakeLedger: wakes,
+        clock: SystemClock(),
+        wakeBudget: .milliseconds(50),
+        overrunLedger: nil,
+        holdForWork: {
+            events.add("hold")
+            return { events.add("release") }
+        },
+        onWake: { _ in
+            try? await Task.sleep(for: .milliseconds(300))
+            events.add("export")
+        }
+    )
+    #expect(events.log.first == "hold")
+    let deadline = ContinuousClock.now + .seconds(5)
+    while !events.log.contains("release"), ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(events.log == ["hold", "ack", "export", "release"])
+}

@@ -124,7 +124,8 @@ struct HealthService: Sendable {
     ) async throws -> HealthKitObserverCoordinator {
         let coordinator = HealthKitObserverCoordinator(
             wakeLedger: try wakeLedger(),
-            overrunLedger: try wakeBudgetOverruns()
+            overrunLedger: try wakeBudgetOverruns(),
+            holdForWork: ObserverWakeHold.begin
         )
         let metrics = try await selectedMetrics()
         guard !metrics.isEmpty else {

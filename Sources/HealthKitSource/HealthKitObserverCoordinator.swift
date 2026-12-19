@@ -50,6 +50,8 @@ public struct ObserverRegistration: Sendable, Equatable {
 /// throw on sleep, workouts or any category type and tear down every observer (#28).
 public final class HealthKitObserverCoordinator: @unchecked Sendable {
     public typealias WakeHandler = @Sendable (MetricID) async -> Void
+    /// Asks the system to keep the app running and returns the call that lets it go.
+    public typealias WorkHold = @Sendable () -> @Sendable () -> Void
 
     private let store: any ObserverHealthStore
     private let wakeLedger: WakeLedger
@@ -57,6 +59,7 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
     private let isAvailable: @Sendable () -> Bool
     private let wakeBudget: Duration
     private let overrunLedger: WakeLedger?
+    private let holdForWork: WorkHold
     private let lock = NSLock()
     private var queries: [HKObserverQuery] = []
     private var started = false
@@ -67,8 +70,10 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
         clock: any Clock = SystemClock(),
         isAvailable: @escaping @Sendable () -> Bool = { HealthKitAvailability.isAvailable() },
         wakeBudget: Duration = .seconds(15),
-        overrunLedger: WakeLedger? = nil
+        overrunLedger: WakeLedger? = nil,
+        holdForWork: @escaping WorkHold = { {} }
     ) {
+        self.holdForWork = holdForWork
         self.store = store
         self.wakeLedger = wakeLedger
         self.clock = clock
@@ -128,7 +133,7 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
         onWake: @escaping WakeHandler
     ) -> HKObserverQuery {
         HKObserverQuery(sampleType: type, predicate: nil) {
-            [wakeLedger, clock, wakeBudget, overrunLedger] _, completion, error in
+            [wakeLedger, clock, wakeBudget, overrunLedger, holdForWork] _, completion, error in
             Self.handleWake(
                 metric: metric,
                 error: error,
@@ -137,6 +142,7 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
                 clock: clock,
                 wakeBudget: wakeBudget,
                 overrunLedger: overrunLedger,
+                holdForWork: holdForWork,
                 onWake: onWake
             )
         }
@@ -153,6 +159,7 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
         clock: any Clock,
         wakeBudget: Duration,
         overrunLedger: WakeLedger?,
+        holdForWork: WorkHold = { {} },
         onWake: @escaping WakeHandler
     ) {
         let receipt = ObserverCompletionReceipt(completion: completion)
@@ -168,8 +175,14 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
             receipt.finish()
             return
         }
+        // Held before the budget can acknowledge HealthKit: once it has, iOS may suspend
+        // the app, and the export task may not have started yet (#208).
+        let release = holdForWork()
         receipt.finish(
-            startingWork: { await onWake(metric) },
+            startingWork: {
+                await onWake(metric)
+                release()
+            },
             within: wakeBudget,
             onOverrun: {
                 // Diagnostics only: losing this record must not touch the wake.
