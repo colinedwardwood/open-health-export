@@ -32,7 +32,7 @@ enum SampleConversion {
     }
 
     static func parseUTC(_ string: String) -> Date? {
-        try? Date(string, strategy: .iso8601)
+        UTCTimestamp.parse(string)
     }
 
     static func quantityType(for metric: MetricID) -> HKQuantityType? {

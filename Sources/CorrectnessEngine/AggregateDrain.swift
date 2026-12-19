@@ -125,10 +125,7 @@ public enum AggregateDrain {
         if priorEmitSeq != nil {
             return .revised
         }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        formatter.timeZone = TimeZone(secondsFromGMT: 0)
-        guard let end = formatter.date(from: bucketEnd), now >= end else {
+        guard let end = UTCTimestamp.parse(bucketEnd), now >= end else {
             return .open
         }
         let today = DayBucket.containing(now, context: context).isoDay

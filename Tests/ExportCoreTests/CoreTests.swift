@@ -6881,3 +6881,43 @@ private struct SilentDiscardSink: DestinationSink {
     #expect(try await sweep.runFullHistory(throughDay: "2024-01-07").kind == .successNothingDue)
     #expect(await observations.dayReads == 0)
 }
+
+/// Day bounds carry fractional seconds and sample times do not; both must parse. A reader
+/// that rejected the fractional form failed every per-day Health read as "invalid day".
+@Test func utcTimestampReadsDayBoundsAndSampleTimes() throws {
+    let context = TemporalContext(
+        timeZoneIdentifier: "America/Los_Angeles",
+        localeIdentifier: "en_US_POSIX",
+        tzDatabaseVersion: "2024a"
+    )
+    let bounds = try #require(BucketKey.boundsP1D(day: "2026-12-12", context: context))
+    let start = try #require(UTCTimestamp.parse(bounds.bucketStart))
+    let end = try #require(UTCTimestamp.parse(bounds.bucketEnd))
+    #expect(end.timeIntervalSince(start) == Double(bounds.bucketDurationSeconds))
+
+    let whole = Date(timeIntervalSince1970: 1_797_000_000)
+    #expect(UTCTimestamp.parse(whole.ISO8601Format()) == whole)
+}
+
+/// A local-day aggregate is gated at its real start instant, not at UTC midnight of the
+/// same date: a Los Angeles day starts at 08:00Z.
+@Test func fanoutGatesALocalDayBucketAtItsRealStart() throws {
+    let context = TemporalContext(
+        timeZoneIdentifier: "America/Los_Angeles",
+        localeIdentifier: "en_US_POSIX",
+        tzDatabaseVersion: "2024a"
+    )
+    let bounds = try #require(BucketKey.boundsP1D(day: "2026-12-12", context: context))
+    let metric = MetricID(rawValue: "stepCount")
+    let line = try JSONSerialization.data(withJSONObject: ["kind": "aggregate", "bucketStart": bounds.bucketStart])
+    let scopeStartingAt = { (iso: String) throws -> DestinationExportScope in
+        try DestinationExportScope(
+            destinationID: "d",
+            metrics: [metric],
+            startInclusive: try #require(UTCTimestamp.parse(iso))
+        )
+    }
+    #expect(FanoutPayload.keepsRecord(line, metric: metric, scope: try scopeStartingAt("2026-12-12T08:00:00Z")))
+    #expect(FanoutPayload.keepsRecord(line, metric: metric, scope: try scopeStartingAt("2026-12-12T04:00:00Z")))
+    #expect(!FanoutPayload.keepsRecord(line, metric: metric, scope: try scopeStartingAt("2026-12-12T09:00:00Z")))
+}

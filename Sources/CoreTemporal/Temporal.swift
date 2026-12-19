@@ -3,6 +3,18 @@
 
 import Foundation
 
+/// Reads the UTC instants this app writes. Day bounds (`BucketKey.boundsP1D`) carry
+/// fractional seconds; sample times (`Date.ISO8601Format()`) do not. Each ISO 8601
+/// style rejects the other form, so every reader goes through here.
+public enum UTCTimestamp {
+    private static let whole = Date.ISO8601FormatStyle()
+    private static let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+
+    public static func parse(_ string: String) -> Date? {
+        (try? whole.parse(string)) ?? (try? fractional.parse(string))
+    }
+}
+
 /// The only module that constructs `Calendar`, `TimeZone`, and `Locale`.
 public struct TemporalContext: Sendable {
     public var timeZoneIdentifier: String
