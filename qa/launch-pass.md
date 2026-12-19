@@ -65,7 +65,7 @@ receiver got the records, then check Status, History and the widget agree.
 - [ ] 2.6 MQTT with Home Assistant discovery, against the two pinned HA versions in `.github/workflows/container-contracts.yml` (oldest and current; record each exact version): the device and sensors appear; read back `unit_of_measurement`, `device_class`, `state_class` and state precision for each enabled metric (R-89, QA-12). After midnight, today's sensor moves off yesterday's total.
 - [ ] 2.6a Long-term statistics: after at least one hour of HA's statistics compilation, `recorder/statistics_during_period` returns rows for each enabled daily-total sensor (R-89). Record the sensor count and row count, not the values.
 - [ ] 2.6b Restart Home Assistant (both pinned versions): every entity comes back from the retained discovery config without a new export, and the next export updates its state.
-- [ ] 2.7 MQTT broker restart during delivery: nothing is lost. The batch is retried; QoS 1 is at-least-once, so a repeat is allowed under the delivery rule above (R-90). Record the broker version, when the restart happened relative to the publish, the retry count the app shows, and how many repeated batches the receiver saw.
+- [ ] 2.7 MQTT broker restart during delivery: nothing is lost. The batch is retried; QoS 1 is at-least-once, so a repeat is allowed under the delivery rule above (R-90). Record the broker version, when the restart happened relative to the publish, when History shows the retried run delivered, and how many repeated batches the receiver saw.
 - [ ] 2.8 Delete everything with MQTT discovery configured: the HA device disappears from Home Assistant (R-43). Requires the HA discovery removal from #204 in the RC; mark `blocked` if the RC predates it.
 - [ ] 2.9 A new destination added after earlier exports offers to send earlier history, and backfill works without a purchase (D-33).
 
@@ -85,7 +85,7 @@ receiver got the records, then check Status, History and the widget agree.
 
 - [ ] 4.1 Upgrade from the previous RC (or the previous TestFlight build) with destinations configured: they keep working with no re-setup, and export state carries over (no full re-send, no gap).
 - [ ] 4.2 Delete everything, then delete the app and reinstall, as `docs/03-implementation/uninstall-and-data-removal.md` says: the app starts clean with no destinations or credentials. Re-adding a destination sends history again; repeats are allowed under the delivery rule above.
-- [ ] 4.2a Delete the app *without* Delete everything, then reinstall: record whether the app shows any destination or uses any earlier credential. App deletion alone isn't relied on to remove Keychain items, so this is a record, not a pass or fail. File an issue if an earlier credential is used without the person setting the destination up again.
+- [ ] 4.2a Delete the app *without* Delete everything, then reinstall: `pass` when no earlier credential is used until the person sets that destination up again; `fail` otherwise, with an issue filed. App deletion alone isn't relied on to remove Keychain items, so also record whether any destination is shown; that by itself doesn't fail the item.
 - [ ] 4.3 Encrypted backup scan and restore per `qa/encrypted-backup/PROTOCOL.md` (R-33). Link the result.
 
 ## 5. Privacy and deletion
@@ -126,7 +126,7 @@ receiver got the records, then check Status, History and the widget agree.
 ## 11. Linked protocols
 
 - [ ] 11.1 R-87 device pass: result validated with `qa/device-pass/validate.py`.
-- [ ] 11.2 Energy: one 24-hour run per `qa/energy-protocol.md`.
+- [ ] 11.2 Energy: one 24-hour run per `qa/energy-protocol.md`. The protocol sets no threshold, so `pass` means the full 24 hours ran on this build and the result is linked; a run cut short is `fail` and is repeated.
 - [ ] 11.3 R-88 soak per `qa/soak/PROTOCOL.md`: `pass` only with a completed, validated 21-day result for this build. A soak still running is `blocked`; one restarted under D-35 is `blocked` with the reason. The RC can't go to release until this is `pass`.
 
 ## Results template
