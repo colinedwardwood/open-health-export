@@ -24,6 +24,30 @@
 3. Move the folded fragments to `changes/archive/<version>/` (git keeps history) so
    `changes/unreleased/` is empty at tag time. No CI check reads that directory's emptiness today.
 
+## Archive and upload
+
+Only the `AppStore` configuration ships: it compiles the paywall (`OHE_STORE_BUILD`) and
+sets `MARKETING_VERSION` 1.0.0. Debug, Release and from-source builds stay unlocked.
+
+1. On the release machine, from a clean clone of `main` with the pinned Xcode
+   (`.xcode-version`) selected:
+   ```
+   security unlock-keychain ~/Library/Keychains/login.keychain-db   # once per SSH session
+   ./scripts/archive-appstore.sh                                     # --no-upload to stop before upload
+   ```
+2. The script refuses a dirty tree, another Xcode, or a commit not on `origin/main`. The build
+   number is the commit count (`scripts/version-settings.sh`), so each archive needs a new
+   commit on `main`.
+3. Before uploading it runs `scripts/check-appstore-build.sh` on the exported IPA: store
+   condition on app and widget, version 1.0.0, matching build and a clean commit stamp,
+   StoreKit linked, Apple Distribution signature, HealthKit with background delivery and the
+   App Group. A failure stops the upload. Paste its last line into the release issue.
+4. Machine setup it needs (not in the repo): an App Store Connect API key in
+   `~/.appstoreconnect/private_keys/`, `~/.appstoreconnect/ohe-release.env` with
+   `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_PATH` and `DEVELOPMENT_TEAM`, and two App Store
+   provisioning profiles named `<bundle id> AppStore` for the app and the widget. Signing is
+   manual because automatic signing needs a registered device for its development profile.
+
 ## Phased rollout
 
 Turn on phased release for automatic updates in App Store Connect. TODO-owner: confirm the

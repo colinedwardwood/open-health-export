@@ -10,9 +10,16 @@ options:
     iOS: "18.0"
     macOS: "15.0"
   createIntermediateGroups: true
+# #200: AppStore is Release plus the store build: the paywall, the 1.0.0 marketing
+# version and manual App Store signing. Only scripts/archive-appstore.sh archives it.
+configs:
+  Debug: debug
+  Release: release
+  AppStore: release
 configFiles:
   Debug: Brand.xcconfig
   Release: Brand.xcconfig
+  AppStore: Brand.xcconfig
 settings:
   base:
     # One version for the app, its widget and the Mac companion (#32). Release and
@@ -24,6 +31,16 @@ settings:
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
     SWIFT_STRICT_CONCURRENCY: complete
     SWIFT_VERSION: "6.0"
+  configs:
+    AppStore:
+      MARKETING_VERSION: 1.0.0
+      # Manual App Store signing: the team registers no devices, so automatic signing
+      # cannot make the development profile an archive starts from. Each target uses
+      # the profile named "<its bundle id> AppStore"; the team comes from the release
+      # machine (scripts/archive-appstore.sh).
+      CODE_SIGN_STYLE: Manual
+      CODE_SIGN_IDENTITY: Apple Distribution
+      PROVISIONING_PROFILE_SPECIFIER: $(PRODUCT_BUNDLE_IDENTIFIER) AppStore
 packages:
   open-health-exporter:
     path: .
@@ -35,6 +52,7 @@ targets:
     configFiles:
       Debug: Brand.xcconfig
       Release: Brand.xcconfig
+      AppStore: Brand.xcconfig
     sources:
       - path: Apps/Exporter-iOS
         excludes:
@@ -61,10 +79,14 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         # #44: accent and status colours from Apps/AppShared/Theme.xcassets.
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        # #68: only an App Store archive sets OHE_STORE_CONDITION=OHE_STORE_BUILD.
-        # Every other build, including from source, is unlocked (D-08a).
+        # #68: only the AppStore configuration sets OHE_STORE_BUILD. Every other
+        # build, including from source, is unlocked (D-08a). Info.plist records the
+        # value as OHEStoreCondition so scripts/check-appstore-build.sh can read it.
         OHE_STORE_CONDITION: ""
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(OHE_STORE_CONDITION)"
+      configs:
+        AppStore:
+          OHE_STORE_CONDITION: OHE_STORE_BUILD
     dependencies:
       - package: open-health-exporter
         product: ExportCore
@@ -103,6 +125,7 @@ targets:
     configFiles:
       Debug: Brand.xcconfig
       Release: Brand.xcconfig
+      AppStore: Brand.xcconfig
     sources:
       - path: Apps/StatusWidget
         excludes:
@@ -130,6 +153,7 @@ targets:
     configFiles:
       Debug: Brand.xcconfig
       Release: Brand.xcconfig
+      AppStore: Brand.xcconfig
     sources:
       - path: Apps/Companion-macOS
         excludes:

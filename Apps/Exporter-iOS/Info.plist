@@ -37,6 +37,8 @@
 	</array>
 	<key>OHESourceCommit</key>
 	<string>$(OHE_SOURCE_COMMIT)</string>
+	<key>OHEStoreCondition</key>
+	<string>$(OHE_STORE_CONDITION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
