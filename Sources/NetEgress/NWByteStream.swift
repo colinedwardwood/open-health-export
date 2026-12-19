@@ -82,6 +82,14 @@ public actor NWByteStream: ByteStream {
     private var receiveContinuation: CheckedContinuation<Data, Error>?
     private var receiveToken = 0
     private var sendContinuation: CheckedContinuation<Void, Error>?
+    /// Bumped by each `open()`, so a callback from a connection replaced since then can be
+    /// told apart from the current one's. A counter, not the connection's identity: a freed
+    /// connection's address can be reused by the next one.
+    private var generation = 0
+    /// Callers waiting on the open in flight; empty when none is.
+    private var openWaiters: [CheckedContinuation<Void, Error>] = []
+    /// Counts `close()` calls, so an open that a close overtook doesn't dial.
+    private var closes = 0
     private var sendToken = 0
     private var isReady = false
     private var resolvedAddress: String?
@@ -126,6 +134,34 @@ public actor NWByteStream: ByteStream {
 
     public func open() async throws {
         if isReady { return }
+        // Callers that arrive while an open is in flight share it: a second dial would
+        // replace the first connection and leave its caller waiting on nothing.
+        if openWaiters.isEmpty {
+            // Read here, not in the task: a `close()` before the task starts still counts.
+            let closedBefore = closes
+            Task {
+                let result: Result<Void, Error>
+                do {
+                    try await connect(closedBefore: closedBefore)
+                    result = .success(())
+                } catch {
+                    result = .failure(error)
+                }
+                // A close since then has already failed these callers.
+                if closes == closedBefore { resumeOpenWaiters(with: result) }
+            }
+        }
+        try await withCheckedThrowingContinuation { openWaiters.append($0) }
+    }
+
+    /// Ends every caller waiting on the open in flight, so the next `open()` starts afresh.
+    private func resumeOpenWaiters(with result: Result<Void, Error>) {
+        let waiters = openWaiters
+        openWaiters = []
+        for waiter in waiters { waiter.resume(with: result) }
+    }
+
+    private func connect(closedBefore: Int) async throws {
         switch target {
         case .hostPort(let endpoint):
             EgressAttemptLog.record(kind: .byteStream, host: endpoint.host)
@@ -157,15 +193,23 @@ public actor NWByteStream: ByteStream {
                 using: parameters()
             )
         }
+        // Closed while resolving: the caller gave this open up, so nothing is dialled.
+        guard closes == closedBefore else { throw StreamError.closedByPeer }
+        lastWaitingError = nil
         self.connection = connection
+        generation += 1
+        let opened = generation
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             openContinuation = continuation
+            let id = opened
             connection.stateUpdateHandler = { [weak self] state in
-                Task { await self?.handle(state: state) }
+                Task { await self?.handle(state: state, of: id) }
             }
             connection.start(queue: queue)
-            armConnectTimeout()
+            armConnectTimeout(of: id)
         }
+        // The connection can fail or be closed between becoming ready and this resuming.
+        guard isCurrent(opened) else { throw StreamError.closedByPeer }
         isReady = true
         resolvedAddress = remoteAddress(of: connection)
     }
@@ -181,12 +225,13 @@ public actor NWByteStream: ByteStream {
         guard let connection else { throw StreamError.notOpen }
         sendToken += 1
         let token = sendToken
+        let id = generation
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             sendContinuation = continuation
             connection.send(content: data, completion: .contentProcessed { [weak self] error in
-                Task { await self?.finishSend(token: token, error: error) }
+                Task { await self?.finishSend(token: token, of: id, error: error) }
             })
-            armSendTimeout(token: token)
+            armSendTimeout(token: token, of: id)
         }
     }
 
@@ -195,47 +240,86 @@ public actor NWByteStream: ByteStream {
         guard let connection else { throw StreamError.notOpen }
         receiveToken += 1
         let token = receiveToken
+        let id = generation
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
             receiveContinuation = continuation
             connection.receive(minimumIncompleteLength: 1, maximumLength: max) { [weak self] data, _, isComplete, error in
                 Task {
                     await self?.finishReceive(
                         token: token,
+                        of: id,
                         data: data,
                         isComplete: isComplete,
                         error: error
                     )
                 }
             }
-            armReadTimeout(token: token)
+            armReadTimeout(token: token, of: id)
         }
     }
 
     public func close() async {
+        closes += 1
+        // Callers waiting on an open end now, not when its address lookup returns.
+        resumeOpenWaiters(with: .failure(StreamError.closedByPeer))
+        drop()
+    }
+
+    /// Forgets the connection, so the next call opens a fresh one. A connection that
+    /// failed, timed out or was closed by the peer can't carry anything again; keeping it
+    /// made every later delivery on this stream fail until the app relaunched (#257).
+    private func drop() {
+        // An open still in flight ends here: the cancelled connection's own state change
+        // is ignored once it is no longer current, so nothing else would resume it.
+        finishOpen(StreamError.closedByPeer)
+        // So do a send and a receive still waiting: the cancelled connection's callbacks
+        // can arrive after a new call has taken their slot, and would then be ignored.
+        if let send = sendContinuation {
+            sendContinuation = nil
+            send.resume(throwing: StreamError.closedByPeer)
+        }
+        if let receive = receiveContinuation {
+            receiveContinuation = nil
+            receive.resume(throwing: StreamError.closedByPeer)
+        }
         connection?.cancel()
         connection = nil
         isReady = false
     }
 
-    private func handle(state: NWConnection.State) {
+    /// Only the current connection's states count: a replaced connection's late
+    /// `.cancelled` would otherwise fail the open of the one that replaced it.
+    private func handle(state: NWConnection.State, of id: Int) {
+        guard isCurrent(id) else { return }
         switch state {
         case .ready:
             finishOpen(nil)
         case .failed(let error):
             finishOpen(classify(error))
+            drop()
         case .cancelled:
             finishOpen(StreamError.closedByPeer)
+            drop()
         case .waiting(let error):
             lastWaitingError = classify(error)
             if options.failFastOnWaiting {
                 finishOpen(lastWaitingError)
-                connection?.cancel()
+                drop()
             }
         case .setup, .preparing:
             break
         @unknown default:
             break
         }
+    }
+
+    /// A send or receive failed on `id`. One replaced since then is left alone.
+    private func dropIfCurrent(_ id: Int) {
+        if isCurrent(id) { drop() }
+    }
+
+    private func isCurrent(_ id: Int) -> Bool {
+        connection != nil && id == generation
     }
 
     /// A TLS failure after we saw an identity that does not satisfy the pin is a pin change,
@@ -280,11 +364,12 @@ public actor NWByteStream: ByteStream {
         }
     }
 
-    private func finishSend(token: Int, error: NWError?) {
+    private func finishSend(token: Int, of id: Int, error: NWError?) {
         guard token == sendToken, let continuation = sendContinuation else { return }
         sendContinuation = nil
         if let error {
             continuation.resume(throwing: classify(error))
+            dropIfCurrent(id)
         } else {
             continuation.resume()
         }
@@ -292,24 +377,24 @@ public actor NWByteStream: ByteStream {
 
     /// A broker that completes the handshake and then refuses us — an mTLS listener we
     /// have no client certificate for — never acknowledges the write at all.
-    private func armSendTimeout(token: Int) {
+    private func armSendTimeout(token: Int, of id: Int) {
         let timeout = options.readTimeout
         Task { [weak self] in
             try? await Task.sleep(for: timeout)
-            await self?.timeoutSend(token: token)
+            await self?.timeoutSend(token: token, of: id)
         }
     }
 
-    private func timeoutSend(token: Int) {
-        guard token == sendToken, let continuation = sendContinuation else { return }
+    private func timeoutSend(token: Int, of id: Int) {
+        guard isCurrent(id), token == sendToken, let continuation = sendContinuation else { return }
         sendContinuation = nil
         continuation.resume(throwing: StreamError.readTimeout)
-        connection?.cancel()
-        isReady = false
+        drop()
     }
 
     private func finishReceive(
         token: Int,
+        of id: Int,
         data: Data?,
         isComplete: Bool,
         error: NWError?
@@ -318,51 +403,56 @@ public actor NWByteStream: ByteStream {
         receiveContinuation = nil
         if let error {
             continuation.resume(throwing: classify(error))
+            dropIfCurrent(id)
             return
         }
         if let data, !data.isEmpty {
             continuation.resume(returning: data)
+            // The peer's last bytes can arrive with its close: they still count, but the
+            // connection is spent, so the next call opens a fresh one.
+            if isComplete { dropIfCurrent(id) }
             return
         }
         if isComplete {
             continuation.resume(throwing: StreamError.closedByPeer)
+            dropIfCurrent(id)
             return
         }
         continuation.resume(returning: Data())
     }
 
-    private func armReadTimeout(token: Int) {
+    private func armReadTimeout(token: Int, of id: Int) {
         let timeout = options.readTimeout
         Task { [weak self] in
             try? await Task.sleep(for: timeout)
-            await self?.timeoutReceive(token: token)
+            await self?.timeoutReceive(token: token, of: id)
         }
     }
 
     /// A silent peer is a delivery failure, not a hang. Cancelling the connection also
     /// releases the pending `receive` callback so the next attempt starts clean.
-    private func timeoutReceive(token: Int) {
-        guard token == receiveToken, let continuation = receiveContinuation else { return }
+    private func timeoutReceive(token: Int, of id: Int) {
+        guard isCurrent(id), token == receiveToken, let continuation = receiveContinuation else { return }
         receiveContinuation = nil
         continuation.resume(throwing: StreamError.readTimeout)
-        connection?.cancel()
-        isReady = false
+        drop()
     }
 
-    private func armConnectTimeout() {
+    private func armConnectTimeout(of id: Int) {
         let timeout = options.connectTimeout
         Task { [weak self] in
             try? await Task.sleep(for: timeout)
-            await self?.timeoutIfStillOpening()
+            await self?.timeoutIfStillOpening(id)
         }
     }
 
     /// Prefer the reason the connection was stuck waiting over a bare timeout: "connection
     /// refused" is actionable, "timed out" is not.
-    private func timeoutIfStillOpening() {
-        guard openContinuation != nil else { return }
+    /// Only `id`'s own open: an earlier open's timer must not cut a later one short.
+    private func timeoutIfStillOpening(_ id: Int) {
+        guard isCurrent(id), openContinuation != nil else { return }
         finishOpen(lastWaitingError ?? StreamError.connectTimeout)
-        connection?.cancel()
+        drop()
     }
 
     private func remoteAddress(of connection: NWConnection) -> String? {

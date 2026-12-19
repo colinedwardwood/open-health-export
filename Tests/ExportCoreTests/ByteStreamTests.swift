@@ -291,12 +291,7 @@ private func writeStreamPayload(uuid: String) throws -> (URL, BatchID) {
 @Test func aWriteToAPeerThatClosedFailsInsteadOfRaisingSIGPIPE() async throws {
     let (listener, port) = try #require(LoopbackListener.open())
     defer { close(listener) }
-    let endpoint = try StreamEndpoint.parse(
-        "mqtt://127.0.0.1:\(port)",
-        allowedHosts: ["127.0.0.1"],
-        allowInsecure: true
-    )
-    let stream = POSIXByteStream(endpoint: endpoint)
+    let stream = POSIXByteStream(endpoint: try loopbackEndpoint(port))
     try await stream.open()
     // Accept and close with a zero linger, so the peer resets the connection at once.
     let peer = accept(listener, nil, nil)
@@ -309,5 +304,268 @@ private func writeStreamPayload(uuid: String) throws -> (URL, BatchID) {
             try await stream.send(Data(repeating: 0x30, count: 1024))
         }
     }
+    await stream.close()
+}
+
+/// #257: once the peer hangs up, the next call on the stream opens a fresh connection
+/// instead of failing on the dead one. The Mac companion drops the phone's connection
+/// whenever its window closes or it sleeps; before this, every later delivery on that
+/// stream failed until the app relaunched.
+private func expectReconnectAfterThePeerHangsUp(_ makeStream: (UInt16) throws -> any ByteStream) async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    let stream = try makeStream(port)
+    try await stream.open()
+    let first = try #require(await acceptWithin(listener, seconds: 20))
+    close(first)
+    await #expect(throws: StreamError.self) { _ = try await stream.receive(max: 16) }
+    try await stream.send(Data("again".utf8))
+    let second = try #require(await acceptWithin(listener, seconds: 20), "no new connection after the peer hung up")
+    defer { close(second) }
+    var buffer = [UInt8](repeating: 0, count: 16)
+    let n = recv(second, &buffer, buffer.count, 0)
+    #expect(String(decoding: buffer.prefix(max(n, 0)), as: UTF8.self) == "again")
+    await stream.close()
+}
+
+/// `accept` that gives up after `seconds` instead of blocking the test run. It waits on
+/// a Dispatch thread: blocking a Swift concurrency thread in `poll` starves the pool on a
+/// small CI runner, and the stream under test then can't dial at all.
+private func acceptWithin(_ listener: Int32, seconds: Int32) async -> Int32? {
+    await withCheckedContinuation { continuation in
+        DispatchQueue.global().async {
+            var fds = [pollfd(fd: listener, events: Int16(POLLIN), revents: 0)]
+            guard poll(&fds, 1, seconds * 1000) > 0 else { return continuation.resume(returning: nil) }
+            let peer = accept(listener, nil, nil)
+            continuation.resume(returning: peer >= 0 ? peer : nil)
+        }
+    }
+}
+
+private func loopbackEndpoint(_ port: UInt16) throws -> StreamEndpoint {
+    try StreamEndpoint.parse("mqtt://127.0.0.1:\(port)", allowedHosts: ["127.0.0.1"], allowInsecure: true)
+}
+
+@Test func aPOSIXStreamReconnectsAfterThePeerHangsUp() async throws {
+    try await expectReconnectAfterThePeerHangsUp { POSIXByteStream(endpoint: try loopbackEndpoint($0)) }
+}
+
+#if canImport(Network)
+@Test func aNetworkStreamReconnectsAfterThePeerHangsUp() async throws {
+    try await expectReconnectAfterThePeerHangsUp {
+        NWByteStream(
+            endpoint: try loopbackEndpoint($0),
+            options: NWByteStream.Options(connectTimeout: .seconds(5), failFastOnWaiting: true)
+        )
+    }
+}
+#endif
+
+#if canImport(Network)
+/// Closing a stream while it is still opening ends that open at once, instead of leaving
+/// it to the connect timeout. The listener accepts TCP but never answers the TLS
+/// handshake, so the open stays in flight until `close()`.
+@Test(.timeLimit(.minutes(1))) func closingANetworkStreamMidOpenEndsTheOpen() async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    let endpoint = try StreamEndpoint.parse("mqtts://127.0.0.1:\(port)", allowedHosts: ["127.0.0.1"])
+    let stream = NWByteStream(endpoint: endpoint, options: NWByteStream.Options(connectTimeout: .seconds(50)))
+    let opening = Task { try await stream.open() }
+    let peer = try #require(await acceptWithin(listener, seconds: 20))
+    defer { close(peer) }
+    let started = ContinuousClock.now
+    await stream.close()
+    await #expect(throws: StreamError.self) { try await opening.value }
+    #expect(ContinuousClock.now - started < .seconds(10))
+}
+#endif
+
+/// Two calls that open a stream at the same time share one connection, and both return.
+/// A second dial used to replace the first: its caller then waited forever (Network) or
+/// its descriptor leaked (POSIX).
+private func expectConcurrentOpensShareOneConnection(_ makeStream: (UInt16) throws -> any ByteStream) async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    let stream = try makeStream(port)
+    async let first: Void = stream.open()
+    async let second: Void = stream.open()
+    try await first
+    try await second
+    let peer = try #require(await acceptWithin(listener, seconds: 20))
+    defer { close(peer) }
+    #expect(await acceptWithin(listener, seconds: 1) == nil, "the stream dialled twice")
+    await stream.close()
+}
+
+@Test(.timeLimit(.minutes(1))) func concurrentOpensOfAPOSIXStreamShareOneConnection() async throws {
+    try await expectConcurrentOpensShareOneConnection { POSIXByteStream(endpoint: try loopbackEndpoint($0)) }
+}
+
+#if canImport(Network)
+@Test(.timeLimit(.minutes(1))) func concurrentOpensOfANetworkStreamShareOneConnection() async throws {
+    try await expectConcurrentOpensShareOneConnection {
+        NWByteStream(
+            endpoint: try loopbackEndpoint($0),
+            options: NWByteStream.Options(connectTimeout: .seconds(5), failFastOnWaiting: true)
+        )
+    }
+}
+
+/// The peer's last bytes can arrive together with its close. They are returned, and the
+/// next call opens a fresh connection instead of writing into the closed one.
+@Test(.timeLimit(.minutes(1))) func aNetworkStreamReconnectsAfterTheLastBytesArriveWithTheClose() async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    let stream = NWByteStream(
+        endpoint: try loopbackEndpoint(port),
+        options: NWByteStream.Options(connectTimeout: .seconds(5), failFastOnWaiting: true)
+    )
+    try await stream.open()
+    let first = try #require(await acceptWithin(listener, seconds: 20))
+    _ = "bye".withCString { send(first, $0, 3, 0) }
+    close(first)
+    try await Task.sleep(for: .milliseconds(300))
+    let last = try await stream.receive(max: 16)
+    #expect(String(decoding: last, as: UTF8.self) == "bye")
+    try await stream.send(Data("again".utf8))
+    let second = try #require(await acceptWithin(listener, seconds: 20), "no new connection after the peer's last bytes")
+    defer { close(second) }
+    var buffer = [UInt8](repeating: 0, count: 16)
+    let n = recv(second, &buffer, buffer.count, 0)
+    #expect(String(decoding: buffer.prefix(max(n, 0)), as: UTF8.self) == "again")
+    await stream.close()
+}
+#endif
+
+/// Holds an open in address resolution until the test lets it go, so the test can
+/// close the stream while that open is resolving. `started` says it has got there.
+private final class HeldLoopbackResolver: AddressResolver, @unchecked Sendable {
+    private let lock = NSLock()
+    private var began = false
+    private let gate = DispatchSemaphore(value: 0)
+    var started: Bool { lock.withLock { began } }
+
+    func release() { gate.signal() }
+
+    func resolve(host: String) throws -> [String] {
+        lock.withLock { began = true }
+        _ = gate.wait(timeout: .now() + 20)
+        return ["127.0.0.1"]
+    }
+}
+
+/// A stream closed while its open is still resolving the address ends that open at
+/// once and keeps no connection: the caller gave it up.
+private func expectCloseDuringResolutionKeepsNoConnection(
+    _ makeStream: (StreamEndpoint, HeldLoopbackResolver) -> any ByteStream
+) async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    var endpoint = try loopbackEndpoint(port)
+    endpoint.addressPolicy = .requireLocal
+    let resolver = HeldLoopbackResolver()
+    let stream = makeStream(endpoint, resolver)
+    let opening = Task { try await stream.open() }
+    while !resolver.started { try await Task.sleep(for: .milliseconds(10)) }
+    // The lookup is still held: the open must end on the close, not on the lookup.
+    let closedAt = ContinuousClock.now
+    await stream.close()
+    await #expect(throws: StreamError.self) { try await opening.value }
+    #expect(ContinuousClock.now - closedAt < .seconds(5), "the open waited for its lookup")
+    resolver.release()
+    if let peer = await acceptWithin(listener, seconds: 1) {
+        defer { close(peer) }
+        var fds = [pollfd(fd: peer, events: Int16(POLLIN), revents: 0)]
+        var byte: UInt8 = 0
+        let closed = poll(&fds, 1, 2000) > 0 && recv(peer, &byte, 1, 0) == 0
+        #expect(closed, "the stream kept a connection it was closed before making")
+    }
+}
+
+@Test(.timeLimit(.minutes(1))) func closingAPOSIXStreamWhileItResolvesKeepsNoConnection() async throws {
+    try await expectCloseDuringResolutionKeepsNoConnection {
+        POSIXByteStream(endpoint: $0, resolver: $1)
+    }
+}
+
+#if canImport(Network)
+@Test(.timeLimit(.minutes(1))) func closingANetworkStreamWhileItResolvesKeepsNoConnection() async throws {
+    try await expectCloseDuringResolutionKeepsNoConnection {
+        NWByteStream(endpoint: $0, options: NWByteStream.Options(connectTimeout: .seconds(5)), resolver: $1)
+    }
+}
+
+/// An open's connect timer belongs to that open. The first open here is closed early;
+/// its timer, still running, must not cut the second open short.
+@Test(.timeLimit(.minutes(1))) func anEarlierOpensTimerLeavesALaterOpenItsFullTime() async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    let endpoint = try StreamEndpoint.parse("mqtts://127.0.0.1:\(port)", allowedHosts: ["127.0.0.1"])
+    let stream = NWByteStream(endpoint: endpoint, options: NWByteStream.Options(connectTimeout: .seconds(8)))
+    let first = Task { try await stream.open() }
+    let firstPeer = try #require(await acceptWithin(listener, seconds: 20))
+    defer { close(firstPeer) }
+    try await Task.sleep(for: .seconds(4))
+    await stream.close()
+    await #expect(throws: StreamError.self) { try await first.value }
+    let started = ContinuousClock.now
+    await #expect(throws: StreamError.self) { try await stream.open() }
+    // Its own timer runs 8 s; the first open's had at most 4 s left.
+    #expect(ContinuousClock.now - started >= .seconds(6), "the earlier open's timer ended this one")
+}
+#endif
+
+#if canImport(Network)
+/// A receive still waiting when the stream is closed ends then, even if the stream is
+/// reopened and receiving again before the old connection's cancellation arrives.
+@Test(.timeLimit(.minutes(1))) func aNetworkReceiveWaitingAcrossACloseAndReopenEnds() async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    let stream = NWByteStream(
+        endpoint: try loopbackEndpoint(port),
+        options: NWByteStream.Options(connectTimeout: .seconds(10), readTimeout: .seconds(40))
+    )
+    try await stream.open()
+    let first = try #require(await acceptWithin(listener, seconds: 20))
+    defer { close(first) }
+    let stale = Task { try await stream.receive(max: 16) }
+    try await Task.sleep(for: .milliseconds(200))
+    let closedAt = ContinuousClock.now
+    await stream.close()
+    let fresh = Task { try await stream.receive(max: 16) }
+    await #expect(throws: StreamError.self) { _ = try await stale.value }
+    #expect(ContinuousClock.now - closedAt < .seconds(10), "the closed stream's receive waited on")
+    let second = try #require(await acceptWithin(listener, seconds: 20))
+    defer { close(second) }
+    _ = "fresh".withCString { send(second, $0, 5, 0) }
+    let received = try await fresh.value
+    #expect(String(decoding: received, as: UTF8.self) == "fresh")
+    await stream.close()
+}
+#endif
+
+/// A receive still waiting when its connection is closed ends at once and touches
+/// nothing of the replacement: the descriptor isn't freed while the receive uses it, so
+/// the new connection can't get its number, and the stale failure leaves it open.
+@Test(.timeLimit(.minutes(1))) func aStaleReceiveLeavesThePOSIXStreamsNewConnectionAlone() async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    let stream = POSIXByteStream(endpoint: try loopbackEndpoint(port))
+    try await stream.open()
+    let first = try #require(await acceptWithin(listener, seconds: 20))
+    defer { close(first) }
+    let stale = Task { try await stream.receive(max: 16) }
+    try await Task.sleep(for: .milliseconds(200))
+    let closedAt = ContinuousClock.now
+    await stream.close()
+    try await stream.open()
+    let second = try #require(await acceptWithin(listener, seconds: 20))
+    defer { close(second) }
+    _ = "fresh".withCString { send(second, $0, 5, 0) }
+    await #expect(throws: StreamError.self) { _ = try await stale.value }
+    #expect(ContinuousClock.now - closedAt < .seconds(5))
+    #expect(await acceptWithin(listener, seconds: 1) == nil, "the stale failure closed the new connection")
+    let received = try await stream.receive(max: 16)
+    #expect(String(decoding: received, as: UTF8.self) == "fresh")
     await stream.close()
 }
