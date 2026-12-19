@@ -27,6 +27,9 @@ launch-blocking.
   reference: an issue or PR link, an artifact digest, or a private-record id.
   `not-applicable` needs a scope reason. `blocked` and `fail` are not passes.
 - A `fail` gets an issue, linked in the result row, before the RC is promoted.
+- Delivery is at-least-once everywhere. A check that says data arrives passes when nothing
+  is lost and the receiver converges on one copy of each record by batch id and record key.
+  A repeated batch is never by itself a `fail`.
 - Use a test Health store or synthetic data on test devices. Never export the owner's
   real health data to a shared or recorded destination.
 
@@ -53,7 +56,7 @@ For each destination: set it up, use test-before-enable, run a manual export, ch
 receiver got the records, then check Status, History and the widget agree.
 
 - [ ] 2.1 Files: a folder On My iPhone gets NDJSON files. An iCloud Drive folder is refused with an explanation and doesn't appear in the listing (D-39).
-- [ ] 2.2 HTTPS to a public endpoint with a valid certificate: delivery succeeds and the receiver sees each batch once.
+- [ ] 2.2 HTTPS to a public endpoint with a valid certificate: delivery succeeds and the receiver holds one copy of each record (a repeated batch is allowed; see the delivery rule above).
 - [ ] 2.3 HTTPS certificate change: change the server's certificate (new key). The app stops, says the identity changed, and only resumes after you accept it. No silent retry to the new identity.
 - [ ] 2.4 Home Assistant webhook on the LAN: the automation receives the feed. The setup copy says it creates no sensors by itself.
 - [ ] 2.5 MQTT with username/password over TLS (`mqtts://`): batches arrive on the topic. A wrong password fails test-before-enable with a clear reason and no secret in the message.
