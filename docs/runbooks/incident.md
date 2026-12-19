@@ -61,8 +61,10 @@ designated CSIRT, to be supplied by counsel. Do not file or claim a role without
 
 ## Telling users
 
-Channels that exist: GitHub security advisories and releases; App Store release notes; the
-in-app signed feed (opt-in; not hosted yet, see `PRIVACY.md`). TODO-owner:
+Channels for 1.0: a fixed build submitted with an expedited App Review request
+(<https://developer.apple.com/contact/app-store/?topic=expedite>); App Store release notes; GitHub
+security advisories and releases; a notice at the top of `README.md`. The 1.0 app has no in-app
+feed: it returns in 1.0.1 (#67), and until then nothing reaches users who don't update. TODO-owner:
 status page or social channel, if any. Message content: affected versions, what to do, what
 we do not know. No medical advice.
 

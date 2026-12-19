@@ -45,7 +45,7 @@ struct UnlockSection: View {
             }
         } footer: {
             if store.state != .sourceBuild {
-                SectionFooter("One payment, no subscription. Family Sharing is included. Security notices and updates are never part of the unlock.")
+                SectionFooter("One payment, no subscription. Family Sharing is included. Updates are never part of the unlock.")
             }
         }
         .task { await store.loadProduct() }

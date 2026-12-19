@@ -21,7 +21,7 @@
       "network": true,
       "destination": "https://advisories.cewdesign.com/advisories/v1.json",
       "destinationControl": "project",
-      "trigger": "Off by default. When the user turns it on: at most once per 24 hours on a user-visible foreground launch after the first-run disclosure",
+      "trigger": "Never in the 1.0 iPhone app, which has no setting for it and never calls it (#207). Planned for 1.0.1, off by default: at most once per 24 hours on a user-visible foreground launch after the first-run disclosure",
       "data": [
         "HTTP GET with empty body",
         "coarse app major.minor in User-Agent",
@@ -118,8 +118,8 @@
     "collectedDataTypes": [],
     "appPrivacyLabelAssessment": {
       "dataCollected": [],
-      "basis": "Source-level candidate: Data Not Collected only if the advisory host does not retain or expose transport metadata to the project. User-directed destinations are controlled by the user, and the advisory GET contains no Health data, stable app identifier, or request body.",
-      "submissionReadiness": "blocked pending verification of the built privacy report, live advisory-host logging, and current App Store questions",
+      "basis": "Source-level candidate: the 1.0 iPhone app makes no request to a project-operated host, and user-directed destinations are controlled by the user. Before the advisory feed ships (1.0.1), Data Not Collected holds only if the advisory host does not retain or expose transport metadata to the project.",
+      "submissionReadiness": "blocked pending verification of the built privacy report and current App Store questions",
       "status": "repository assessment only; not an App Store Connect declaration"
     }
   }

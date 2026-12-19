@@ -3483,13 +3483,13 @@
         }
       }
     },
-    "One payment, no subscription. Family Sharing is included. Security notices and updates are never part of the unlock.": {
+    "One payment, no subscription. Family Sharing is included. Updates are never part of the unlock.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "One payment, no subscription. Family Sharing is included. Security notices and updates are never part of the unlock."
+            "value": "One payment, no subscription. Family Sharing is included. Updates are never part of the unlock."
           }
         }
       }
@@ -3688,17 +3688,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lock with Face ID or passcode"
-          }
-        }
-      }
-    },
-    "Check for security notices": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check for security notices"
           }
         }
       }

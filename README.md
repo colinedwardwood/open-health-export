@@ -136,11 +136,8 @@ developer-operated Health-data service. Authoritative egress:
 [`PRIVACY.md`](PRIVACY.md) and
 [`compliance/egress-inventory.json`](compliance/egress-inventory.json).
 
-The sole built-in network host is the security advisory feed
-`https://advisories.cewdesign.com/advisories/v1.json`. Fetching is off by
-default. If you turn on "Check for security notices" in Settings, it runs only on a
-user-visible foreground launch, never during export. The GET carries marketing major.minor in `User-Agent` and nothing else
-identifying. Block it at your resolver if you do not want the fetch. Plain HTTP
+The 1.0 iPhone app has no built-in network host: it connects only to destinations
+you set up (see [`PRIVACY.md`](PRIVACY.md) for the advisory feed planned for 1.0.1). Plain HTTP
 on the LAN is allowed only through `NSAllowsLocalNetworking`. Any
 `NSAllowsArbitraryLoads` key in an app Info.plist fails `policycheck`.
 

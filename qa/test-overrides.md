@@ -20,7 +20,7 @@ absent. `No` rows point at a numbered manual step below.
 
 | Override | Masks | Un-masked coverage |
 | --- | --- | --- |
-| `OHE_RESET_SEEDED_SURFACES` | State carried over between cases on one simulator: advisory defaults, network ledger, destination records, snapshots | Yes: `scripts/smoke-launch.sh` launches a clean install with nothing set (#37) |
+| `OHE_RESET_SEEDED_SURFACES` | State carried over between cases on one simulator: network ledger, destination records, snapshots | Yes: `scripts/smoke-launch.sh` launches a clean install with nothing set (#37) |
 | `OHE_RESET_FIRST_RUN` | The disclosure acknowledgement is stored, so first run happens once per install | Yes: `testFirstRunReachesAFirstExport` and the smoke launch |
 | `OHE_SEED_DESTINATION_STATUS` | Real exports, network and days passing: success, stale and failed destination snapshots | No: manual step M1 |
 | `OHE_SEED_LOCAL_EXPORT_FOLDER` | The Files picker, which XCUITest cannot drive | No: manual step M2 |
@@ -46,7 +46,6 @@ user can set in Settings.
 | Argument | Masks | Un-masked coverage |
 | --- | --- | --- |
 | `-ohe.disclosureAcknowledged true` | First-run disclosure | Yes: `testFirstRunReachesAFirstExport` and the smoke launch |
-| `-ohe.advisoryEnabled false` | The advisory fetch, which would reach the network | No: manual step M10 |
 | `-ohe.appPrivacyGateEnabled false` | The optional privacy gate's lock screen | Yes: `testOptionalPrivacyGateFailsClosedAndUsesInjectedAuthenticator` (gate on, hook for the authenticator only) |
 | `-UIPreferredContentSizeCategoryName`, `-NSDoubleLocalizedStrings`, `-AppleLanguages`, `-NSForceRightToLeftWritingDirection` | System text size, language and layout direction | Yes: they are the system's own switches; the default case is every other case |
 
@@ -64,6 +63,6 @@ Run on a physical iPhone with a Release build before each release, recording
 - M7. Turn on dark appearance and bold text in iOS Settings; page through every tab.
 - M8. Export on cellular with Low Data Mode on; confirm the metered-network rules apply.
 - M9. On an iPad, confirm the "only exporter" notice. A device with no Health store is not available for manual testing; the check is covered by unit tests only.
-- M10. With a network available, launch a Release build with advisories at their defaults and confirm the advisory request is the only one sent.
+- M10. With a network available and a proxy in front of the device, launch a Release build with no destination configured and confirm it sends no request at all (#207).
 - M11. Turn Background App Refresh off for the app in iOS Settings and confirm Status says so; turn it back on and confirm the row goes away.
 - M12. With a device whose export state lost its cursor (restore a backup to a new phone, then export), confirm Status shows "Export paused for ..." with the cause, that Send it all again asks before sending, and that Stop exporting this data clears the notice.

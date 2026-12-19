@@ -147,7 +147,6 @@ final class AppModel {
         // Once per launch: runs re-arm their own destination afterwards.
         await services.status.rescheduleAllOverdueNotifications()
         refreshStatus()
-        await refreshAdvisory()
         if disclosureAcknowledged, services.destinations.hasAutomaticExport(trigger: .appForeground) {
             await exportNow(trigger: .appForeground)
         }
@@ -162,7 +161,6 @@ final class AppModel {
         await services.export.expireQueuesRecordingFailure(trigger: .appForeground)
         refreshStatus()
         BackgroundTaskCoordinator.submit()
-        await refreshAdvisory()
     }
 
     /// #62: the watchdog notices that notifications went off; failing to record that
@@ -245,14 +243,5 @@ final class AppModel {
             // The re-read below shows whatever the store still holds.
         }
         refreshStatus()
-    }
-
-    private func refreshAdvisory() async {
-        // No network egress of any kind before the person has read what the app does.
-        guard disclosureAcknowledged else { return }
-        _ = await services.advisory.refresh(
-            enabled: defaults.bool(forKey: SettingKey.advisoryEnabled.rawValue),
-            now: Date()
-        )
     }
 }

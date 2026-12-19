@@ -13,7 +13,6 @@ struct SettingsScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.services) private var services
     @AppStorage(SettingKey.appPrivacyGateEnabled.rawValue) private var appLock = false
-    @AppStorage(SettingKey.advisoryEnabled.rawValue) private var securityNotices = false
     @State private var canOfferAlerts = false
     @State private var confirmingWipe = false
     @State private var wipeInventory: WipeInventory?
@@ -63,8 +62,6 @@ struct SettingsScreen: View {
                     }
                 ))
                 .accessibilityIdentifier("settings-app-lock")
-                Toggle("Check for security notices", isOn: $securityNotices)
-                    .accessibilityIdentifier("settings-security-notices")
                 if let message {
                     Text(message).foregroundStyle(.secondaryText)
                 }
@@ -76,7 +73,7 @@ struct SettingsScreen: View {
             } header: {
                 SectionTitle("Privacy and security")
             } footer: {
-                SectionFooter("The lock protects this screen only; exports keep running. Security notices are signed and come only from advisories.cewdesign.com. Checking sends no Health data or identifiers; the server sees your IP address and app version.")
+                SectionFooter("The lock protects this screen only; exports keep running.")
             }
 
             Section {
