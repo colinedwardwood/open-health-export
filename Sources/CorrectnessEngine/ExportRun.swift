@@ -319,22 +319,7 @@ public struct ExportRun: Sendable {
         do {
             page = try await source.page(metric: metric, afterAnchor: prior?.anchorBlob)
         } catch {
-            let errorClass = (error as? DestinationSendError)?.errorClass ?? .internalFault
-            let tally = RunTally(
-                failed: 1,
-                terminalError: errorClass,
-                partialCause: errorClass.rawValue
-            )
-            let outcome = RunOutcome.derive(from: tally)
-            try await record(outcome: outcome, tally: tally, receipt: nil, startedAt: startedAt)
-            if errorClass == .deviceLocked
-                || errorClass == .healthDataRestricted
-                || errorClass == .lowPowerMode
-                || errorClass == .awaitingUnmetered
-            {
-                return outcome
-            }
-            throw error
+            return try await recordReadFailure(error, startedAt: startedAt)
         }
         mark("read")
         try await persistOpenRun(
@@ -859,6 +844,33 @@ public struct ExportRun: Sendable {
         }
     }
 
+    /// Journals a failed read. A deferral (locked device, restricted store, Low Power,
+    /// waiting for Wi-Fi) ends the run quietly; anything else is rethrown. A failure the
+    /// source didn't classify is journalled with the error it was, so a fault can be
+    /// traced to its framework error instead of only "internalFault".
+    private func recordReadFailure(_ error: Error, startedAt: Date) async throws -> RunOutcome {
+        let errorClass: ErrorClass
+        let cause: String
+        if let classified = error as? DestinationSendError {
+            errorClass = classified.errorClass
+            cause = errorClass.rawValue
+        } else {
+            errorClass = .internalFault
+            cause = "\(errorClass.rawValue):\(ErrorCode.describe(error))"
+        }
+        let tally = RunTally(failed: 1, terminalError: errorClass, partialCause: cause)
+        let outcome = RunOutcome.derive(from: tally)
+        try await record(outcome: outcome, tally: tally, receipt: nil, startedAt: startedAt)
+        if errorClass == .deviceLocked
+            || errorClass == .healthDataRestricted
+            || errorClass == .lowPowerMode
+            || errorClass == .awaitingUnmetered
+        {
+            return outcome
+        }
+        throw error
+    }
+
     private func refuse(
         cause: String,
         startedAt: Date,
@@ -1089,22 +1101,7 @@ public struct ExportRun: Sendable {
                 observedAt: envelope.observedAt
             )
         } catch {
-            let errorClass = (error as? DestinationSendError)?.errorClass ?? .internalFault
-            let tally = RunTally(
-                failed: 1,
-                terminalError: errorClass,
-                partialCause: errorClass.rawValue
-            )
-            let outcome = RunOutcome.derive(from: tally)
-            try await record(outcome: outcome, tally: tally, receipt: nil, startedAt: startedAt)
-            if errorClass == .deviceLocked
-                || errorClass == .healthDataRestricted
-                || errorClass == .lowPowerMode
-                || errorClass == .awaitingUnmetered
-            {
-                return outcome
-            }
-            throw error
+            return try await recordReadFailure(error, startedAt: startedAt)
         }
         mark("read")
         guard let snapshot else {
