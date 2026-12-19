@@ -168,18 +168,16 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
             receipt.finish()
             return
         }
-        Task {
-            await receipt.finish(
-                after: { await onWake(metric) },
-                within: wakeBudget,
-                onOverrun: {
-                    // Diagnostics only: losing this record must not touch the wake.
-                    try? overrunLedger?.append(
-                        WakeRecord(trigger: .observerQuery, atEpoch: clock.now().timeIntervalSince1970)
-                    )
-                }
-            )
-        }
+        receipt.finish(
+            startingWork: { await onWake(metric) },
+            within: wakeBudget,
+            onOverrun: {
+                // Diagnostics only: losing this record must not touch the wake.
+                try? overrunLedger?.append(
+                    WakeRecord(trigger: .observerQuery, atEpoch: clock.now().timeIntervalSince1970)
+                )
+            }
+        )
     }
 
     private func enableBackgroundDelivery(

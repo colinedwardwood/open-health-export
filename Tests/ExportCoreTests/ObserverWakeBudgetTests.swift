@@ -18,21 +18,20 @@ private final class Counter: @unchecked Sendable {
     let acknowledged = Counter()
     let overruns = Counter()
     let receipt = ObserverCompletionReceipt { acknowledged.increment() }
-    let wake = Task {
-        await receipt.finish(
-            after: { try? await Task.sleep(for: .seconds(30)) },
-            within: .milliseconds(50),
-            onOverrun: { overruns.increment() }
-        )
-    }
+    let release = AsyncStream<Void>.makeStream()
+    receipt.finish(
+        startingWork: { for await _ in release.stream {} },
+        within: .milliseconds(50),
+        onOverrun: { overruns.increment() }
+    )
     let deadline = ContinuousClock.now + .seconds(5)
     while acknowledged.count == 0, ContinuousClock.now < deadline {
         try await Task.sleep(for: .milliseconds(10))
     }
     #expect(acknowledged.count == 1)
     #expect(overruns.count == 1)
-    wake.cancel()
-    await wake.value
+    release.continuation.finish()
+    try await Task.sleep(for: .milliseconds(100))
     // The export ending later doesn't acknowledge twice.
     #expect(acknowledged.count == 1)
     #expect(overruns.count == 1)
@@ -62,4 +61,33 @@ private final class Counter: @unchecked Sendable {
         }
     }
     #expect(Set(try ledger.records().map(\.atEpoch)) == Set((0 ..< 64).map(TimeInterval.init)))
+}
+
+/// #208: the budget is armed on the callback thread, so a wake is acknowledged on time
+/// even while every cooperative-pool thread is blocked and the export can't start.
+@Test func aWakeIsAcknowledgedWhileTheTaskPoolIsSaturated() {
+    let acknowledged = Counter()
+    let gate = DispatchSemaphore(value: 0)
+    let blockers = ProcessInfo.processInfo.activeProcessorCount * 2
+    let blocking = (0 ..< blockers).map { _ in Task.detached { blockThread(on: gate) } }
+    defer {
+        for _ in 0 ..< blockers { gate.signal() }
+        blocking.forEach { $0.cancel() }
+    }
+    let callback = Thread {
+        let receipt = ObserverCompletionReceipt { acknowledged.increment() }
+        receipt.finish(startingWork: {}, within: .milliseconds(50), onOverrun: {})
+    }
+    callback.start()
+    // Polled on this thread: the test can't count on the pool either.
+    let deadline = Date().addingTimeInterval(3)
+    while acknowledged.count == 0, Date() < deadline {
+        usleep(10_000)
+    }
+    #expect(acknowledged.count == 1)
+}
+
+/// Holds a cooperative-pool thread until `gate` is signalled.
+private func blockThread(on gate: DispatchSemaphore) {
+    gate.wait()
 }
