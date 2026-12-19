@@ -65,3 +65,12 @@ import Watchdog
         disclosureAcknowledged: true
     ) == nil)
 }
+
+/// SEC-11: a link can ask for an export at most once a minute.
+@Test func linkExportsAreThrottled() {
+    var throttle = LinkExportThrottle()
+    let start = Date(timeIntervalSince1970: 1_000)
+    let admitted = [0, 1, LinkExportThrottle.minimumInterval - 1, LinkExportThrottle.minimumInterval]
+        .map { throttle.admit(at: start.addingTimeInterval($0)) }
+    #expect(admitted == [true, false, false, true])
+}

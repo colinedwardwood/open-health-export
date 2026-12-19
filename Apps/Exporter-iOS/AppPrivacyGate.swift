@@ -56,6 +56,10 @@ final class AppPrivacyGate {
 
     @ObservationIgnored
     private let authenticator: any UserPresenceAuthenticating
+    /// The prompt on screen, so a second caller waits for its answer instead of
+    /// being refused while it is up.
+    @ObservationIgnored
+    private var prompt: Task<Bool, Never>?
 
     init(authenticator: any UserPresenceAuthenticating) {
         self.authenticator = authenticator
@@ -80,12 +84,13 @@ final class AppPrivacyGate {
             return true
         }
         guard state != .unlocked else { return true }
-        guard state != .authenticating else { return false }
+        if let prompt { return await prompt.value }
 
         state = .authenticating
-        let authenticated = await authenticator.authenticate(
-            reason: "Unlock \(ProductName.display)"
-        )
+        let prompt = Task { [authenticator] in await authenticator.authenticate(reason: "Unlock \(ProductName.display)") }
+        self.prompt = prompt
+        let authenticated = await prompt.value
+        self.prompt = nil
         state = authenticated ? .unlocked : .locked
         authenticationFailed = !authenticated
         return authenticated

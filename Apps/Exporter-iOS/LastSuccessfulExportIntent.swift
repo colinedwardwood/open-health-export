@@ -124,6 +124,8 @@ struct LastSuccessfulExportIntent: AppIntent {
         "Returns value-free freshness and delivery status for every export destination."
     )
     static let openAppWhenRun = false
+    /// SEC-11: names destinations and failure reasons, so not from a locked device.
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ReturnsValue<[DestinationStatusEntity]> {
         .result(value: try await DestinationStatusEntityQuery().suggestedEntities())
@@ -156,6 +158,8 @@ struct ExportOnePageIntent: AppIntent {
         "Runs one anchored page per selected type to every enabled destination. Outcomes are kinds, not health values."
     )
     static let openAppWhenRun = false
+    /// SEC-11: sends health data, so not from a locked device.
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     func perform() async throws -> some IntentResult & ReturnsValue<ShortcutExportKind> {
         if let reason = ShortcutExportAuthorization.denyReason(
@@ -180,6 +184,8 @@ struct ExportTypeWindowIntent: AppIntent {
         "Runs one anchored page of one type using the owned export window. Outcomes are kinds, not health values."
     )
     static let openAppWhenRun = false
+    /// SEC-11: sends health data, so not from a locked device.
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
 
     @Parameter(title: "Type identifier")
     var metricIdentifier: String
