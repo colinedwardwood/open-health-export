@@ -94,7 +94,7 @@ receiver got the records, then check Status, History and the widget agree.
 
 - [ ] 5.1 **(non-blocking)** App lock on: the app locks when backgrounded, and a late Face ID answer after backgrounding doesn't unlock it.
 - [ ] 5.2 Delete everything: destinations, credentials, history and queued batches are gone; the app returns to first run.
-- [ ] 5.3 Network capture of a full session (Files only, then with one network destination): no request goes to any host the user didn't add. No request to a host of ours.
+- [ ] 5.3 Network capture of a full session (Files only, then with one network destination): no connection the app makes goes to a host the user didn't add, and none goes to a host of ours. System traffic the OS makes for the app (DNS, OCSP/CRL, certificate transparency, App Store) is out of scope; list it in the result rather than failing the item.
 
 ## 6. Purchase (sandbox)
 
@@ -107,7 +107,8 @@ receiver got the records, then check Status, History and the widget agree.
 
 - [ ] 7.1 Dark mode: every tab and every setup sheet. No unreadable text.
 - [ ] 7.2 AX5 Dynamic Type: no truncated actions or overlapping text on Status, Destinations, setup sheets and the paywall.
-- [ ] 7.3 VoiceOver smoke: complete first run, add a Files destination, run an export and read Status with VoiceOver only. Full pass is #55.
+- [ ] 7.3 VoiceOver smoke: complete first run, add a Files destination, run an export and read Status with VoiceOver only.
+- [ ] 7.4 Full manual VoiceOver pass per #55 (launch-blocking under D-21): `pass` only with that pass's result for this build linked here.
 
 ## 8. Widget and History
 
@@ -190,6 +191,7 @@ results to the repository.
 | 7.1 | | | |
 | 7.2 | | | |
 | 7.3 | | | |
+| 7.4 | | | |
 | 8.1 | | | |
 | 8.2 | | | |
 | 9.1 | | | |
