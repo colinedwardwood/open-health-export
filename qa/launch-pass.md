@@ -130,7 +130,7 @@ receiver got the records, then check Status, History and the widget agree.
 
 - [ ] 11.1 R-87 device pass: result validated with `qa/device-pass/validate.py`.
 - [ ] 11.2 Energy: one 24-hour run per `qa/energy-protocol.md`. The protocol sets no threshold, so `pass` means the full 24 hours ran on this build and the result is linked; a run cut short is `fail` and is repeated.
-- [ ] 11.3 R-88 soak per `qa/soak/PROTOCOL.md`: `pass` only with a completed, validated 21-day result for this build. A soak still running is `blocked`; one restarted under D-35 is `blocked` with the reason. The RC can't go to release until this is `pass`.
+- [ ] 11.3 R-88 soak per `qa/soak/PROTOCOL.md`: `pass` only with a completed, validated 21-day result for the shipped binary. Under D-35, a change to the shipped binary's behaviour restarts the 21 days; a copy- or asset-only change since the soaked build needs a 72-hour mini-soak and a green UI suite instead, linked here. A soak or mini-soak still running is `blocked`, with the reason. The RC can't go to release until this is `pass`.
 
 ## Results template
 
