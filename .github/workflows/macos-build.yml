@@ -173,6 +173,15 @@ jobs:
             -retry-tests-on-failure \
             -resultBundlePath "$RUNNER_TEMP/ohe-ui.xcresult" \
             $(bash scripts/ui-test-shard.sh ${{ matrix.shard }} 3)
+      # A run that ends as "internal fault" names its cause only in the app's journal,
+      # which the result bundle doesn't carry. The simulator's data is synthetic, and
+      # these columns hold outcome codes and error classes, not health values.
+      - name: Print the app's recorded failures when a case fails
+        if: failure()
+        run: |
+          container="$(xcrun simctl get_app_container booted com.cewdesign.exporter.ios data)" || exit 0
+          sqlite3 "$container/Library/Application Support/OpenHealthExporter/state.sqlite" \
+            "select outcome, error_class, detail from journal where error_class is not null order by id desc limit 30;" || true
       # xcodebuild's summary names the failing case but not the assertion, which
       # leaves a red UI run with nothing to diagnose it from.
       - name: Keep the UI result bundle when a case fails
