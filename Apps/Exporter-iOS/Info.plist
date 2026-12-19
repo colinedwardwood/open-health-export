@@ -65,9 +65,7 @@
 		<string>_ohx-recv._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>The exporter finds your Mac companion on this network so it can push batches you approved. The iPhone does not accept incoming connections.</string>
-	<key>NSCameraUsageDescription</key>
-	<string>The camera is used only to read a pairing QR from your Mac. The image is not stored or sent anywhere.</string>
+	<string>KeepMyMetrics connects to servers on your local network that you set up as destinations, such as an MQTT broker, Home Assistant or an HTTPS server. It does not accept incoming connections.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
