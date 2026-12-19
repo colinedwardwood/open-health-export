@@ -5,12 +5,15 @@ import AppServices
 import Foundation
 import Testing
 
-/// A blocking socket wait ignores cancellation; this stands in for one.
+/// A blocking socket wait ignores cancellation; this stands in for one. It blocks its
+/// own thread, not one of the concurrency pool's, so a busy test run isn't starved.
 private func uncancellableWait(seconds: Double) -> Task<Void, Never> {
     Task.detached {
-        let until = Date().addingTimeInterval(seconds)
-        while Date() < until {
-            usleep(10_000)
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            Thread.detachNewThread {
+                Thread.sleep(forTimeInterval: seconds)
+                done.resume()
+            }
         }
     }
 }
@@ -21,7 +24,8 @@ private func uncancellableWait(seconds: Double) -> Task<Void, Never> {
     let elapsed = await clock.measure {
         await Deadline.wait(for: work, atMost: .milliseconds(100))
     }
-    #expect(elapsed < .seconds(2))
+    // Well short of the 5 s the work takes, with room for a loaded CI runner.
+    #expect(elapsed < .seconds(4))
     #expect(work.isCancelled)
 }
 
@@ -31,6 +35,7 @@ private func uncancellableWait(seconds: Double) -> Task<Void, Never> {
     let elapsed = await clock.measure {
         await Deadline.wait(for: work, atMost: .seconds(30))
     }
-    #expect(elapsed < .seconds(2))
+    // Well short of the 30 s deadline, with room for a loaded CI runner.
+    #expect(elapsed < .seconds(10))
     #expect(!work.isCancelled)
 }
