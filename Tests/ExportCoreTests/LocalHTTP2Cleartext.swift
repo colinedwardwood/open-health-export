@@ -7,6 +7,7 @@ import Darwin
 import Glibc
 #endif
 import Foundation
+import TestSupport
 import NetEgress
 import Testing
 
@@ -33,44 +34,8 @@ final class LocalHTTP2CleartextServer: @unchecked Sendable {
     }
 
     func start() throws {
-        #if os(Linux)
-        let fd = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
-        #else
-        let fd = socket(AF_INET, SOCK_STREAM, 0)
-        #endif
-        guard fd >= 0 else { throw StreamError.badPort }
-        var reuse: Int32 = 1
-        _ = setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size))
-        var addr = sockaddr_in()
-        #if os(Linux)
-        addr.sin_family = sa_family_t(AF_INET)
-        #else
-        addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        addr.sin_family = sa_family_t(AF_INET)
-        #endif
-        addr.sin_port = 0
-        addr.sin_addr = in_addr(s_addr: in_addr_t(UInt32(0x7F00_0001).bigEndian))
-        let bindStatus = withUnsafePointer(to: &addr) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
-            }
-        }
-        guard bindStatus == 0, listen(fd, 8) == 0 else {
-            _ = close(fd)
-            throw StreamError.badPort
-        }
-        var bound = sockaddr_in()
-        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let nameStatus = withUnsafeMutablePointer(to: &bound) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                getsockname(fd, $0, &len)
-            }
-        }
-        guard nameStatus == 0 else {
-            _ = close(fd)
-            throw StreamError.badPort
-        }
-        port = UInt16(bigEndian: UInt16(bound.sin_port))
+        guard let (fd, bound) = LoopbackListener.open(backlog: 8) else { throw StreamError.badPort }
+        port = bound
         listenFD = fd
         let thread = Thread { [weak self] in
             self?.acceptLoop()

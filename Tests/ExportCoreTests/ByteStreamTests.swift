@@ -289,26 +289,8 @@ private func writeStreamPayload(uuid: String) throws -> (URL, BatchID) {
 /// #211: a broker that closes the connection must fail the write, not kill the process
 /// with SIGPIPE. Without SO_NOSIGPIPE this test takes the whole test run down.
 @Test func aWriteToAPeerThatClosedFailsInsteadOfRaisingSIGPIPE() async throws {
-    let listener = socket(AF_INET, SOCK_STREAM, 0)
-    #expect(listener >= 0)
+    let (listener, port) = try #require(LoopbackListener.open())
     defer { close(listener) }
-    var address = sockaddr_in()
-    address.sin_family = sa_family_t(AF_INET)
-    address.sin_addr.s_addr = inet_addr("127.0.0.1")
-    address.sin_port = 0
-    #if canImport(Darwin)
-    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-    #endif
-    var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-    let bound = withUnsafeMutablePointer(to: &address) {
-        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listener, $0, length) }
-    }
-    #expect(bound == 0)
-    #expect(listen(listener, 1) == 0)
-    _ = withUnsafeMutablePointer(to: &address) {
-        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(listener, $0, &length) }
-    }
-    let port = UInt16(bigEndian: address.sin_port)
     let endpoint = try StreamEndpoint.parse(
         "mqtt://127.0.0.1:\(port)",
         allowedHosts: ["127.0.0.1"],
@@ -316,15 +298,15 @@ private func writeStreamPayload(uuid: String) throws -> (URL, BatchID) {
     )
     let stream = POSIXByteStream(endpoint: endpoint)
     try await stream.open()
-    // Accept and close at once, so the peer answers the next writes with RST.
+    // Accept and close with a zero linger, so the peer resets the connection at once.
     let peer = accept(listener, nil, nil)
-    #expect(peer >= 0)
+    try #require(peer >= 0)
+    var reset = linger(l_onoff: 1, l_linger: 0)
+    _ = setsockopt(peer, SOL_SOCKET, SO_LINGER, &reset, socklen_t(MemoryLayout<linger>.size))
     close(peer)
-    let chunk = Data(repeating: 0x30, count: 64 * 1024)
     await #expect(throws: StreamError.self) {
-        for _ in 0 ..< 50 {
-            try await stream.send(chunk)
-            try await Task.sleep(for: .milliseconds(10))
+        for _ in 0 ..< 20 {
+            try await stream.send(Data(repeating: 0x30, count: 1024))
         }
     }
     await stream.close()

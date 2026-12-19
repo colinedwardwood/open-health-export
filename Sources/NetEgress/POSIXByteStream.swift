@@ -153,6 +153,8 @@ public actor POSIXByteStream: ByteStream {
         #if canImport(Darwin)
         var on: Int32 = 1
         _ = setsockopt(socketFD, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        #else
+        // Linux has no socket option for this: `DarwinOrGlibc.send` passes MSG_NOSIGNAL.
         #endif
     }
 
