@@ -730,6 +730,8 @@ public struct ExportRun: Sendable {
             return found
         }
         days.formUnion(persistedDays)
+        let openingToday = try await todayIsUnopened()
+        if let openingToday { days.insert(openingToday) }
         var aggregateSamples = page.samples
             + CategoryDayFold.durationSamples(page.categories, metric: metric)
         if let observations,
@@ -762,8 +764,33 @@ public struct ExportRun: Sendable {
             context: temporal,
             computedAt: envelope.emittedAt,
             observedAt: envelope.observedAt,
-            now: clock.now()
+            now: clock.now(),
+            emptyDays: openingToday.map { [$0] } ?? []
         )
+    }
+
+    /// Today's local day when its daily bucket has never been emitted and a destination
+    /// shows today's total live. The first run of a day then opens it even with no
+    /// samples yet (an empty bucket, `value: null`), so that destination moves off
+    /// yesterday's total at midnight (#204). Other destinations keep "nothing due".
+    private func todayIsUnopened() async throws -> String? {
+        guard let declaration = MetricCatalog.declaration(for: metric), declaration.hasDailyTotal,
+              destination.sink.showsCurrentDay || destinations.contains(where: \.destination.sink.showsCurrentDay)
+        else { return nil }
+        let now = clock.now()
+        let today = temporal.day(of: now)
+        guard let probe = AggregateDrain.planDay(
+            metric: metric,
+            day: today,
+            samples: [],
+            context: temporal,
+            emitSeq: 1,
+            computedAt: envelope.emittedAt,
+            observedAt: envelope.observedAt,
+            now: now
+        ) else { return nil }
+        let emitted = try await store.transact { try $0.loadAggregateEmitSeq(bucketKey: probe.record.bucketKey) }
+        return emitted == nil ? today : nil
     }
 
     private func hold(

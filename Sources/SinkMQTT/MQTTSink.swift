@@ -213,6 +213,9 @@ public struct MQTTSink: DestinationSink, Sendable {
         self.pathConditions = pathConditions
     }
 
+    /// Home Assistant shows each sensor's state topic as today's value.
+    public var showsCurrentDay: Bool { destination.homeAssistant != nil }
+
     public func send(fileHandle: String, idempotencyKey: BatchID) async throws -> DeliveryReceipt {
         try MeteredNetworkGate.require(path: pathConditions, policy: meteredPolicy)
         let file = URL(fileURLWithPath: fileHandle)

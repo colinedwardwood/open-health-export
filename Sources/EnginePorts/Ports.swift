@@ -940,6 +940,13 @@ public enum DestinationSendError: Error, Sendable, Equatable, LocalizedError {
 
 public protocol DestinationSink: Sendable {
     func send(fileHandle: String, idempotencyKey: BatchID) async throws -> DeliveryReceipt
+    /// The destination shows "today's" daily total as a live value (Home Assistant's
+    /// state topics), so a new day must reach it even before it has samples (#204).
+    var showsCurrentDay: Bool { get }
+}
+
+extension DestinationSink {
+    public var showsCurrentDay: Bool { false }
 }
 
 /// R-40 / DP-6: a classified notice, never prose. `kind` is the registry key the
