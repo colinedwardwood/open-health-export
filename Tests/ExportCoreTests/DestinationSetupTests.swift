@@ -95,7 +95,7 @@ import Testing
 @Test func discoveryPreviewListsQuantityTypesByName() {
     let names = HomeAssistantDiscoveryPreview.entityNames(for: MetricCatalog.coreDaily)
     #expect(names.contains("Step count"))
-    #expect(names.contains("Heart rate"))
+    #expect(names.contains("Heart rate (daily mean)"))
     #expect(!names.contains("Sleep"))
     #expect(!names.contains("Workouts"))
 }

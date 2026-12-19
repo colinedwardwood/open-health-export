@@ -431,18 +431,23 @@ public struct DeliveryReceipt: Sendable {
     public var statusOnly: Bool
     public var unconfirmed: Int
     public var traceparentAutoDisabled: Bool
+    /// False when a destination that shows today live (`DestinationSink.showsCurrentDay`)
+    /// took the batch but couldn't update what it shows, so today is sent again (#204).
+    public var currentDayShown: Bool
     public init(
         batchID: BatchID,
         accepted: Int,
         statusOnly: Bool,
         unconfirmed: Int = 0,
-        traceparentAutoDisabled: Bool = false
+        traceparentAutoDisabled: Bool = false,
+        currentDayShown: Bool = true
     ) {
         self.batchID = batchID
         self.accepted = accepted
         self.statusOnly = statusOnly
         self.unconfirmed = unconfirmed
         self.traceparentAutoDisabled = traceparentAutoDisabled
+        self.currentDayShown = currentDayShown
     }
 }
 
@@ -844,6 +849,11 @@ public protocol StateTransaction: AnyObject {
     /// that already holds day labels without a pin wrote them as UTC days, so it pins
     /// "UTC" instead.
     func pinDayZone(_ candidate: String) throws -> String
+    /// #204: the last local day whose daily total for `metric` was sent to a destination
+    /// that shows today's value live, so a new day, or a destination added later, is sent
+    /// today's total even when no new sample arrives.
+    func loadCurrentDaySent(destinationID: String, metric: MetricID) throws -> String?
+    func saveCurrentDaySent(destinationID: String, metric: MetricID, day: String) throws
     func loadAggregateEmitSeq(bucketKey: String) throws -> Int?
     func upsertAggregateEmitSeq(bucketKey: String, emitSeq: Int) throws
     func loadJournal() throws -> [RunEvent]
@@ -940,6 +950,13 @@ public enum DestinationSendError: Error, Sendable, Equatable, LocalizedError {
 
 public protocol DestinationSink: Sendable {
     func send(fileHandle: String, idempotencyKey: BatchID) async throws -> DeliveryReceipt
+    /// The destination shows "today's" daily total as a live value (Home Assistant's
+    /// state topics), so a new day must reach it even before it has samples (#204).
+    var showsCurrentDay: Bool { get }
+}
+
+extension DestinationSink {
+    public var showsCurrentDay: Bool { false }
 }
 
 /// R-40 / DP-6: a classified notice, never prose. `kind` is the registry key the

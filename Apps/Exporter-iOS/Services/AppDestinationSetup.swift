@@ -20,6 +20,7 @@ import SinkMQTT
 import StorageSQLite
 import Watchdog
 import WidgetKit
+import WireFormat
 
 // MARK: Setup flows
 
@@ -273,6 +274,29 @@ enum AppDestinationSetup {
     }
 
     static func verifiedMQTT(root: URL) async throws -> VerifiedDestination {
+        let (sink, saved) = try await savedMQTTSink(root: root)
+        var setup = DestinationSetup()
+        try setup.resumeEnabled(testReport: saved.report)
+        return try setup.enable(sink: sink)
+    }
+
+    /// R-43: clears this device from Home Assistant before the credentials it needs are
+    /// wiped. Best effort within `deadline`: a broker that accepts the connection and
+    /// then stalls must not hold up deleting everything.
+    /// `Deadline` returns on time even while the removal is blocked in a connect or read,
+    /// and the wipe then deletes the credentials. `Deadline` cancels a removal still running
+    /// past the deadline: one whose load ends late never connects, and one whose connect
+    /// ends late publishes nothing, so it can't clear a device set up again since.
+    static func removeMQTTHomeAssistantDevice(root: URL, deadline: Duration = .seconds(5)) async {
+        let removal = Task {
+            guard let saved = try? await savedMQTTSink(root: root), !Task.isCancelled else { return }
+            try? await saved.sink.removeHomeAssistantDevice()
+        }
+        await Deadline.wait(for: removal, atMost: deadline)
+    }
+
+    /// The saved MQTT destination, with Home Assistant discovery for the types it exports.
+    private static func savedMQTTSink(root: URL) async throws -> (sink: MQTTSink, saved: MQTTVerificationRecord) {
         let data = try Data(contentsOf: DestinationSidecar.mqttRecord.url(in: root))
         let saved = try JSONDecoder().decode(MQTTVerificationRecord.self, from: data)
         let pkcs12 = (saved.hasClientPKCS12 == true)
@@ -286,6 +310,19 @@ enum AppDestinationSetup {
                 as: UTF8.self
             )
             : nil
+        let exporterID = try AppFiles.installationID()
+        // Discovery is a projection of the batch: if it can't be configured, the batch
+        // still goes out without it.
+        let scopeMetrics = try? await AppDestinations.repository.scope("mqtt").metrics
+        let homeAssistant = scopeMetrics.flatMap { metrics in
+            try? HADiscoveryConfiguration(
+                exporterId: exporterID,
+                productName: ProductName.display,
+                softwareVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
+                    as? String ?? "0.1.0",
+                metrics: metrics.sorted { $0.rawValue < $1.rawValue }
+            )
+        }.map { HomeAssistantPublishing(configuration: $0, now: { Date() }) }
         let destination = try MQTTDestination(
             urlString: saved.urlString,
             allowedHosts: Set(saved.allowedHosts),
@@ -297,14 +334,13 @@ enum AppDestinationSetup {
             password: password,
             clientPKCS12: pkcs12,
             clientPKCS12Password: try await AppDestinations.records.mqttPKCS12Password(from: saved, root: root),
-            exporterID: try AppFiles.installationID()
+            exporterID: exporterID,
+            homeAssistant: homeAssistant
         )
         var sink = try MQTTSink.overNetwork(destination: destination, pin: saved.pin)
         sink.meteredPolicy = .fromAllowsMetered(AppDestinations.repository.allowsMeteredNetwork("mqtt"))
         sink.pathConditions = AppExport.service.networkPathConditions()
-        var setup = DestinationSetup()
-        try setup.resumeEnabled(testReport: saved.report)
-        return try setup.enable(sink: sink)
+        return (sink, saved)
     }
 
     // MARK: Local folder

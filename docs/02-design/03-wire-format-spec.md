@@ -1157,11 +1157,11 @@ and they group under a single device. One `components` entry per enabled
       "suggested_display_precision": 0,
       "availability_topic": "ohe/6b1c2d3e/v1/status"
     },
-    "heart_rate_mean_pt1h": {
+    "heart_rate_mean_p1d": {
       "p": "sensor",
-      "name": "Heart rate (hourly mean)",
-      "unique_id": "ohe_6b1c2d3e_heart_rate_mean_PT1H",
-      "state_topic": "ohe/6b1c2d3e/v1/state/heart_rate/mean/PT1H",
+      "name": "Heart rate (daily mean)",
+      "unique_id": "ohe_6b1c2d3e_heart_rate_mean_P1D",
+      "state_topic": "ohe/6b1c2d3e/v1/state/heart_rate/mean/P1D",
       "value_template": "{{ value_json.value }}",
       "unit_of_measurement": "bpm",
       "state_class": "measurement",
@@ -1170,6 +1170,11 @@ and they group under a single device. One `components` entry per enabled
   }
 }
 ```
+
+Every component is a daily total, `granularity: P1D`, because that is the only aggregate the
+engine emits. The statistic follows the day fold's rule (`MetricDeclaration.dailyStatistic`):
+`sum` for cumulative types, `mean` for the rest. Declaring any other series would create an entity
+that never receives a state.
 
 Generation rules, all mechanical from the catalogue:
 
@@ -1192,9 +1197,17 @@ destination. Retention is a per-destination opt-in that names that consequence. 
 default is that entities show `unknown` until the next export after an HA restart, which is a visible,
 explicable state rather than a silent leak.
 
+**State.** After each batch, in the same MQTT session, the exporter publishes the retained device
+config, the retained `online` status, and then one non-retained state message per discovered sensor
+whose bucket contains the current time (`bucketStart <= now < bucketEnd`), taking the highest
+`emitSeq` when a batch carries several revisions of that bucket. A batch of older days (a backfill or
+a reconcile) publishes no state, so it can never overwrite today's value with an old day's. Discovery
+and state are a projection of the batch: if they fail after the batch was sent, the batch still
+counts as delivered.
+
 **Availability.** We cannot hold an MQTT connection (PC-2, iOS background model), so there is no
 meaningful Last Will and Testament and no `birth`/`will` availability semantics. The `status` topic
-is published `online` at the start of each export run and is *retained*, carrying no health data. The
+is published `online` after each batch and is *retained*, carrying no health data. The
 real freshness signal is the `time_since_last_success` sensor (R-27), which is what a user should
 alert on, and the documentation must say so rather than letting people build alerts on entity
 availability.

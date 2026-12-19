@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
 // SPDX-License-Identifier: FSL-1.1-ALv2
 
+import CoreDomain
+
 extension MetricDeclaration {
     /// Whether HealthKit can be read for this type one day at a time: quantity types
     /// (as samples) and category types (as category records). Day-by-day reconcile
@@ -17,6 +19,30 @@ extension MetricDeclaration {
     /// minutes totals the sample durations; Sleep and the symptom events have no total.
     public var hasDailyTotal: Bool {
         kind == "sample.quantity" || (isCategory && haRequiresAggregate)
+    }
+
+    /// Every daily total is one local day long. The day fold and Home Assistant
+    /// discovery both read this, so a discovery entity names a series the batch carries.
+    public static let dailyGranularity = "P1D"
+
+    /// What a daily total holds: cumulative types sum the day, the rest average it.
+    /// The single rule the day fold and Home Assistant discovery share.
+    public var dailyStatistic: AggregateStatistic { cumulative ? .sum : .mean }
+
+    /// The Home Assistant sensor name. A day's mean says so, because "Heart rate"
+    /// alone reads as the latest reading.
+    /// The `(metricId, statistic, granularity)` key of this type's Home Assistant sensor.
+    /// Discovery declares it and the publish plan matches batch aggregates against it.
+    public var homeAssistantSeries: String {
+        Self.homeAssistantSeries(wireId: wireId, statistic: dailyStatistic.rawValue, granularity: Self.dailyGranularity)
+    }
+
+    public static func homeAssistantSeries(wireId: String, statistic: String, granularity: String) -> String {
+        "\(wireId)/\(statistic)/\(granularity)"
+    }
+
+    public var homeAssistantName: String {
+        dailyStatistic == .mean ? "\(displayName) (daily mean)" : displayName
     }
 }
 
