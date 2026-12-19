@@ -149,6 +149,9 @@ code and the user's choice in Apple's own UI is the user's. See the non-goals ta
 precise wording, which matters because a Stage 2 engineer reading it loosely would add a
 folder filter nobody asked for.
 
+*Superseded for 1.0 by D-39 (2026-12-17): the Files destination refuses iCloud Drive folders
+and they are removed from the listing (#205). The paragraph above is kept for the record.*
+
 ### PC-4 — No listening server on iOS
 
 The reference product ships a TCP server. The security engineer's disqualifying argument is
@@ -223,7 +226,7 @@ Stated so Stage 2 does not quietly reintroduce them.
 | Standalone watchOS export app | Watch data already routes to the paired iPhone; incumbent ships none; no evidenced demand; largest untestable surface | MA-13, AR-01, QA |
 | Listening TCP server | Bypasses Apple's HealthKit consent gate (PC-4). **Permanent** | SEC-01 |
 | Any hidden, stealth or disguised operating mode *in our binary* | Anti-stalkerware. **Permanent**. iOS 18 can hide the app; we cannot. See R-41 | SEC-54 |
-| A bespoke iCloud Drive destination, or CloudKit sync of health data or of journals containing sample values | 5.1.3(ii) forbids the app storing PHI in iCloud. **The local-file destination writes wherever the user points the system document picker, including an iCloud-backed folder; that choice is the user's, made in Apple's UI, and we ship no iCloud code** | HK-22, SEC, MKT, AR |
+| A bespoke iCloud Drive destination, or CloudKit sync of health data or of journals containing sample values | 5.1.3(ii) forbids the app storing PHI in iCloud. **The local-file destination writes wherever the user points the system document picker, including an iCloud-backed folder; that choice is the user's, made in Apple's UI, and we ship no iCloud code** | HK-22, SEC, MKT, AR  *1.0: superseded by D-39; iCloud Drive folders are refused (#205)* |
 | Google Drive, Dropbox, Calendar, email | Each is a perpetual OAuth obligation with a client ID in a public repo, against a user base in the low thousands | AR, MA-12 |
 | Metric-count parity ("150+") | A losing race; we publish a generated coverage matrix instead | MKT-21, AR |
 | Analytics, insights, trends, or health dashboards | Invisible to the wedge; Grafana exists and is where this audience lives. **Narrowed from v0.1 — an in-app data browser is now required by R-69** | MKT-21, UX |
@@ -650,7 +653,7 @@ earlier row is marked superseded.
 | D-32 | Price and pitch | US$14.99 one-time with Family Sharing, no launch discount. Pitch: never reports success when nothing arrived; overdue alarm; late data re-sent. |
 | D-33 | Free tier | Backfill counts as a manual export, so it's free. Reflected in the #104 unlock-rate target. |
 | D-34 | Rollout | No phased release exists for a first version. 1.0 controls: internal then external TestFlight, Manual release, quiet week 1, Remove from sale (stops new installs only). |
-| D-35 | Soak | Runs on the internal TestFlight AppStore build. Any change to shipped-binary behaviour restarts it. Copy/asset-only changes get a 72-hour mini-soak plus the UI suite. Checked by `scripts/soak-diff.sh`. |
+| D-35 | Soak | Runs on the internal TestFlight AppStore build. Any change to shipped-binary behaviour restarts it. Copy/asset-only changes get a 72-hour mini-soak plus the UI suite. Checked by `scripts/soak-diff.sh`, which #210 adds before the soak starts. |
 | D-36 | #60 Time Sensitive notices | Deferred to 1.1. Unacknowledged trust events show as a Status row. Entitlement, copy and tests stay consistent with that. |
 | D-37 | Removing network destinations | 1.0.1. Delete everything covers credential removal in 1.0. |
 | D-38 | Branch protection (D-19 sunset) | Ruleset now, with a written emergency bypass. `ios-ui` required as soon as it's green. |
