@@ -65,12 +65,14 @@ private func emptyRun(
     sink: any DestinationSink,
     store: any StateStore,
     root: URL,
-    statistics: any StatisticsSource = NoStatistics()
+    statistics: any StatisticsSource = NoStatistics(),
+    metric: MetricID = MetricCatalog.stepCount.id,
+    samples: [SampleRecord] = [],
+    observations: (any DayObservationSource)? = nil
 ) async throws -> RunOutcome {
-    let metric = MetricCatalog.stepCount.id
-    return try await ExportRun(
+    try await ExportRun(
         source: FixtureSource(pages: [SamplePage(
-            samples: [], tombstones: [], metric: metric,
+            samples: samples, tombstones: [], metric: metric,
             anchorBlob: Data([0x01]), observedThrough: pinnedNow
         )]),
         destination: .testing(sink),
@@ -80,7 +82,8 @@ private func emptyRun(
         envelope: testEnvelope(),
         clock: PinnedClock(date: pinnedNow),
         temporal: .utc,
-        statistics: statistics
+        statistics: statistics,
+        observations: observations
     ).run()
 }
 
@@ -249,4 +252,50 @@ func todayStaysOwedUntilALiveDestinationShowsIt(deliveryFails: Bool) async throw
     #expect(batches.count == (deliveryFails ? 1 : 2))
     let sent = try batches.map { String(decoding: try Data(contentsOf: $0), as: UTF8.self) }
     #expect(sent.allSatisfy { $0.contains("\"value\":4321") })
+}
+
+/// #204: a local-fold total (heart rate) whose Home Assistant publish failed is sent
+/// again on the next run even with no new sample, recomputed from the full-day read
+/// every production run passes.
+@Test func aLocalFoldTotalIsResentAfterAnUnshownPublish() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-today-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let out = root.appendingPathComponent("out")
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    let metric = MetricCatalog.heartRate.id
+    let sample = SampleRecord(
+        key: RecordKey(uuid: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+        metric: metric,
+        start: "\(today)T10:00:00Z",
+        end: "\(today)T10:00:00Z",
+        timeZoneOffsetMinutes: 0,
+        timeZoneSource: .unknown,
+        value: 72,
+        unit: MetricCatalog.heartRate.canonicalUnit,
+        observedAt: "\(today)T10:00:00Z"
+    )
+    let observations = FixtureDays(byDay: [today: [sample]])
+    let store = MemoryStateStore()
+
+    _ = try await emptyRun(
+        sink: UnshownLiveSink(files: LocalFileSink(directory: out), fails: false),
+        store: store, root: root, metric: metric, samples: [sample], observations: observations
+    )
+    #expect(try batchFiles(out).count == 1)
+
+    let retry = try await emptyRun(
+        sink: LiveDaySink(files: LocalFileSink(directory: out)),
+        store: store, root: root, metric: metric, observations: observations
+    )
+    #expect(retry.kind == .success, "\(retry)")
+    let batches = try batchFiles(out)
+    #expect(batches.count == 2)
+    let sent = try batches.map { String(decoding: try Data(contentsOf: $0), as: UTF8.self) }
+    #expect(sent.allSatisfy { $0.contains("\"value\":72") })
+
+    let settled = try await emptyRun(
+        sink: LiveDaySink(files: LocalFileSink(directory: out)),
+        store: store, root: root, metric: metric, observations: observations
+    )
+    #expect(settled.kind == .successNothingDue, "\(settled)")
 }

@@ -107,6 +107,9 @@ public struct ExportRun: Sendable {
     public var clock: any Clock
     public var temporal: TemporalContext
     public var statistics: (any StatisticsSource)?
+    /// The full-day reader. Every app run passes one; only the demo export and tests omit
+    /// it. Without it, a local-fold daily total that a live destination failed to show
+    /// is sent again only with the next sample (#204).
     public var observations: (any DayObservationSource)?
     public var characteristics: (any CharacteristicSource)?
     public var trigger: RunTrigger
@@ -828,7 +831,9 @@ public struct ExportRun: Sendable {
         }
         guard owed else { return nil }
         // Re-sending a total already emitted means recomputing the whole day, which a
-        // local fold can only do from a full-day read.
+        // local fold can only do from a full-day read. A statistics total is re-read; when
+        // Health has none, the day is sent empty only if nothing was emitted for it before,
+        // so a read that comes back empty while the device is locked can't zero a real total.
         guard !emitted || declaration.usesHealthKitStatistics || observations != nil else { return nil }
         return (today, !emitted)
     }
