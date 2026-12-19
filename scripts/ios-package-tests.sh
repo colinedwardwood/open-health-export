@@ -11,10 +11,10 @@
 # iOS. So this runs from a symlinked mirror with no project and a scheme holding
 # only the test bundles.
 #
-#   scripts/ios-package-tests.sh [device type, default "iPhone 17 Pro"]
+#   scripts/ios-package-tests.sh [device type, default "iPhone 17"]
 set -euo pipefail
 root_dir="$(cd "$(dirname "$0")/.." && pwd)"
-device_type="${1:-iPhone 17 Pro}"
+device_type="${1:-iPhone 17}"
 work="$(mktemp -d)"
 udid=""
 cleanup() {

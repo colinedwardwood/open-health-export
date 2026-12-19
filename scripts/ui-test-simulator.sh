@@ -16,10 +16,9 @@ if [[ "$#" -ne 1 ]]; then
 fi
 
 family="$1"
-# The UI suite and its audits are written against iOS 26. iOS 27 changes Apple's
-# Health permission sheet and adds audit checks; moving the suite is tracked
-# separately, so until then the newest iOS 26 runtime is used even when Xcode is 27.
-runtime="${OHE_UI_TEST_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-26}"
+# The newest runtime of the pinned Xcode's iOS major (27): the xcode-27 image ships no
+# iOS 26 runtime (#249). OHE_UI_TEST_RUNTIME picks another for a local run.
+runtime="${OHE_UI_TEST_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-27}"
 
 case "$family" in
   iPhone) models=("iPhone 17 Pro" "iPhone 17" "iPhone 16 Pro") ;;
