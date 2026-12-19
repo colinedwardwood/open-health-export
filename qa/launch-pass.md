@@ -57,8 +57,8 @@ receiver got the records, then check Status, History and the widget agree.
 - [ ] 2.4 Home Assistant webhook on the LAN: the automation receives the feed. The setup copy says it creates no sensors by itself.
 - [ ] 2.5 MQTT with username/password over TLS (`mqtts://`): batches arrive on the topic. A wrong password fails test-before-enable with a clear reason and no secret in the message.
 - [ ] 2.6 MQTT with Home Assistant discovery, against the two pinned HA versions in `.github/workflows/container-contracts.yml` (oldest and current): the device and sensors appear; read back `unit_of_measurement`, `device_class`, `state_class` and state precision for each enabled metric (R-89, QA-12). After midnight, today's sensor moves off yesterday's total.
-- [ ] 2.7 MQTT broker restart during delivery: the batch is retried and arrives once by idempotency key (R-90).
-- [ ] 2.8 Delete everything with MQTT discovery configured: the HA device disappears from Home Assistant (R-43; the removal lands with #224).
+- [ ] 2.7 MQTT broker restart during delivery: nothing is lost. The batch is retried; QoS 1 is at-least-once, so a repeat is allowed as long as the receiver converges on one copy by batch id and record key (R-90).
+- [ ] 2.8 Delete everything with MQTT discovery configured: the HA device disappears from Home Assistant (R-43). Requires #224 in the RC; mark `blocked` if the RC predates it.
 - [ ] 2.9 A new destination added after earlier exports offers to send earlier history, and backfill works without a purchase (D-33).
 
 ## 3. Background and system triggers
@@ -76,7 +76,8 @@ receiver got the records, then check Status, History and the widget agree.
 ## 4. Upgrade and reinstall
 
 - [ ] 4.1 Upgrade from the previous RC (or the previous TestFlight build) with destinations configured: they keep working with no re-setup, and export state carries over (no full re-send, no gap).
-- [ ] 4.2 Delete the app and reinstall: credentials are gone (device-only keychain), the app starts clean, and re-adding a destination resumes without duplicating already-sent days at the receiver beyond what is documented.
+- [ ] 4.2 Delete everything, then delete the app and reinstall, as `docs/03-implementation/uninstall-and-data-removal.md` says: the app starts clean with no destinations or credentials. Re-adding a destination sends history again, and the receiver converges on one copy of each record.
+- [ ] 4.2a Delete the app *without* Delete everything, then reinstall: record whether any destination credential is still usable. App deletion alone isn't relied on to remove Keychain items, so this is a record, not a pass/fail; a credential that comes back must not be used without the person setting the destination up again.
 - [ ] 4.3 Encrypted backup scan and restore per `qa/encrypted-backup/PROTOCOL.md` (R-33). Link the result.
 
 ## 5. Privacy and deletion
