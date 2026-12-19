@@ -549,13 +549,17 @@ public final class MemoryTransaction: StateTransaction {
 
 public final class MemoryStateStore: StateStore, @unchecked Sendable {
     public let transaction = MemoryTransaction()
+    /// One transaction at a time, as `SQLiteStateStore.transactionLock` does. Without it
+    /// concurrent tests (`concurrentFailuresAcrossStagesAreAllRemembered`) raced on the
+    /// arrays and corrupted the heap, crashing whichever test ran next.
+    private let lock = NSLock()
 
     public init() {}
 
     public func transact<T: Sendable>(
         _ body: (any StateTransaction) throws -> T
     ) async throws -> T {
-        try body(transaction)
+        try lock.withLock { try body(transaction) }
     }
 
     public func wipe(atEpoch: TimeInterval) async throws {
