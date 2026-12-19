@@ -153,11 +153,15 @@ final class ExporterUITests: XCTestCase {
     /// simulator that already answered goes straight on.
     /// iOS 26 shows "Turn On All" and an Allow button in the navigation bar. iOS 27 shows
     /// a "Select All N Topics" cell and an Allow row at the end of the list.
-    private func allowHealthSheetIfShown() {
+    /// Waits up to `seconds` for Health's permission sheet and allows it. `ready` ends the
+    /// wait early: the screen got where it was going without asking. On CI the sheet can
+    /// take well over 10 seconds to appear, so a caller that knows its next state passes it
+    /// with a longer wait.
+    private func allowHealthSheetIfShown(waitingUpTo seconds: TimeInterval = 10, unless ready: () -> Bool = { false }) {
         let selectAll = app.cells["UIA.Health.AuthSheet.AllCategoryButton"]
         let turnOnAll = app.descendants(matching: .any)["Turn On All"]
-        let deadline = Date().addingTimeInterval(10)
-        while !selectAll.exists, !turnOnAll.exists, Date() < deadline {
+        let deadline = Date().addingTimeInterval(seconds)
+        while !selectAll.exists, !turnOnAll.exists, !ready(), Date() < deadline {
             _ = selectAll.waitForExistence(timeout: 1)
         }
         if selectAll.exists {
@@ -231,7 +235,8 @@ final class ExporterUITests: XCTestCase {
         tap(app.buttons["files-choose-folder"])
         // Enabling asks Apple Health for the new destination's types; on a fresh
         // simulator (CI) the sheet appears and must be answered.
-        allowHealthSheetIfShown()
+        let filesSave = app.buttons["files-save"]
+        allowHealthSheetIfShown(waitingUpTo: 40, unless: { filesSave.exists && filesSave.isEnabled })
         let lastStep = identified("test-step-confirmBytes")
         XCTAssertTrue(lastStep.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
         XCTAssertTrue(
@@ -585,7 +590,7 @@ final class ExporterUITests: XCTestCase {
         launchDataWithArchive()
         let dataSave = try changeDataSelection()
         dataSave.tap()
-        allowHealthSheetIfShown()
+        allowHealthSheetIfShown(waitingUpTo: 40, unless: { !dataSave.exists })
         XCTAssertTrue(dataSave.waitForNonExistence(timeout: uiWait), "Save stayed after saving")
         XCTAssertFalse(identified("data-save-error").exists)
     }
@@ -1173,8 +1178,8 @@ final class ExporterUITests: XCTestCase {
         XCTAssertTrue(files.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
         files.tap()
         app.buttons["files-choose-folder"].tap()
-        allowHealthSheetIfShown()
         let save = app.buttons["files-save"]
+        allowHealthSheetIfShown(waitingUpTo: 40, unless: { save.exists && save.isEnabled })
         XCTAssertTrue(save.waitForEnabled(timeout: 30), visibleIdentifiers().joined(separator: ","))
         save.tap()
         XCTAssertTrue(app.buttons["destinations-row-local-file"].waitForExistence(timeout: uiWait))
