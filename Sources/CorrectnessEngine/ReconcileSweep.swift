@@ -333,6 +333,7 @@ public struct ReconcileSweep: Sendable {
             createdAtEpoch: clock.now().timeIntervalSince1970,
             rangeStartDay: days.first,
             rangeEndDay: days.last,
+            rangeTimeZone: temporal.timeZoneIdentifier,
             evictionClass: QueueAdmission.evictionClass(
                 reason: reason,
                 pinnedBytes: pinnedBytes,
@@ -616,7 +617,6 @@ public struct ReconcileSweep: Sendable {
             store: store,
             clock: clock,
             scope: dest.scope,
-            dayContext: temporal,
             skipRangeGate: url.path != pending.payloadURL
         )
     }

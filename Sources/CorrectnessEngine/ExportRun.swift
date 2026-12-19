@@ -457,7 +457,8 @@ public struct ExportRun: Sendable {
             metric: metric,
             createdAtEpoch: applyEpoch,
             rangeStartDay: rangeDays.min() ?? fallbackDay,
-            rangeEndDay: rangeDays.max() ?? fallbackDay
+            rangeEndDay: rangeDays.max() ?? fallbackDay,
+            rangeTimeZone: temporal.timeZoneIdentifier
         )
         let extraStarts = aggregates.map(\.record.bucketStart)
         let expectedByDestination = Dictionary(
@@ -1067,7 +1068,8 @@ public struct ExportRun: Sendable {
             metric: metric,
             createdAtEpoch: applyEpoch,
             rangeStartDay: day,
-            rangeEndDay: day
+            rangeEndDay: day,
+            rangeTimeZone: temporal.timeZoneIdentifier
         )
         let dummyPage = SamplePage(
             samples: [],
@@ -1106,8 +1108,7 @@ public struct ExportRun: Sendable {
                 store: store,
                 faults: faults,
                 clock: clock,
-                scope: scope,
-                dayContext: temporal
+                scope: scope
             )
             #else
             receipt = try await DeliveryExecutor.send(
@@ -1116,8 +1117,7 @@ public struct ExportRun: Sendable {
                 destinationName: destinationName,
                 store: store,
                 clock: clock,
-                scope: scope,
-                dayContext: temporal
+                scope: scope
             )
             #endif
         } catch let error as DestinationSendError {
@@ -1224,7 +1224,6 @@ public struct ExportRun: Sendable {
             faults: faults,
             clock: clock,
             scope: dest.scope,
-            dayContext: temporal,
             skipRangeGate: url.path != pending.payloadURL
         )
         #else
@@ -1235,7 +1234,6 @@ public struct ExportRun: Sendable {
             store: store,
             clock: clock,
             scope: dest.scope,
-            dayContext: temporal,
             skipRangeGate: url.path != pending.payloadURL
         )
         #endif

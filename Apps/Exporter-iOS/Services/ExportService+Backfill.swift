@@ -302,7 +302,7 @@ extension ExportService {
                 available[metric] = range
             }
         }
-        guard var window = ExportPlan.backfillWindow(scopes: scopes, available: available) else {
+        guard var window = ExportPlan.backfillWindow(scopes: scopes, available: available, context: context) else {
             return [ExportPlan.noBackfillHistoryLine]
         }
         if let range {

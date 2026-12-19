@@ -150,6 +150,9 @@ public struct PendingBatch: Sendable, Equatable {
     public var createdAtEpoch: TimeInterval?
     public var rangeStartDay: String?
     public var rangeEndDay: String?
+    /// The IANA zone `rangeStartDay` and `rangeEndDay` are local days in (#223). Nil for
+    /// batches queued before it was recorded, whose days are UTC.
+    public var rangeTimeZone: String?
     public var evictionClass: QueueEvictionClass
 
     public init(
@@ -161,6 +164,7 @@ public struct PendingBatch: Sendable, Equatable {
         createdAtEpoch: TimeInterval? = nil,
         rangeStartDay: String? = nil,
         rangeEndDay: String? = nil,
+        rangeTimeZone: String? = nil,
         evictionClass: QueueEvictionClass = .normal
     ) {
         self.id = id
@@ -171,6 +175,7 @@ public struct PendingBatch: Sendable, Equatable {
         self.createdAtEpoch = createdAtEpoch
         self.rangeStartDay = rangeStartDay
         self.rangeEndDay = rangeEndDay
+        self.rangeTimeZone = rangeTimeZone
         self.evictionClass = evictionClass
     }
 }

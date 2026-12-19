@@ -33,8 +33,7 @@ private let gateSteps = MetricID(rawValue: "step_count")
         destination: .testing(LocalFileSink(directory: root)),
         store: store,
         destinationName: gateDestination,
-        scope: narrowed,
-        dayContext: .utc
+        scope: narrowed
     )
 
     await #expect(

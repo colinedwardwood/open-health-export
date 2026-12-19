@@ -17,7 +17,6 @@ enum DeliveryExecutor {
         store: any StateStore,
         clock: any Clock = SystemClock(),
         scope: DestinationExportScope? = nil,
-        dayContext: TemporalContext,
         skipRangeGate: Bool = false
     ) async throws -> DeliveryReceipt {
         try await sendImpl(
@@ -27,7 +26,6 @@ enum DeliveryExecutor {
             store: store,
             clock: clock,
             scope: scope,
-            dayContext: dayContext,
             skipRangeGate: skipRangeGate,
             beforeAckObservation: {}
         )
@@ -42,7 +40,6 @@ enum DeliveryExecutor {
         faults: any ExportFaultInjector,
         clock: any Clock = SystemClock(),
         scope: DestinationExportScope? = nil,
-        dayContext: TemporalContext,
         skipRangeGate: Bool = false
     ) async throws -> DeliveryReceipt {
         try await sendImpl(
@@ -52,12 +49,34 @@ enum DeliveryExecutor {
             store: store,
             clock: clock,
             scope: scope,
-            dayContext: dayContext,
             skipRangeGate: skipRangeGate,
             beforeAckObservation: { try faults.hit(.afterDestinationWriteBeforeAck) }
         )
     }
     #endif
+
+    /// The zone a queued batch's day labels were written in: its recorded zone, or UTC
+    /// for a batch queued before zones were recorded. A zone this host cannot resolve
+    /// is a refusal, never a guess (#223).
+    private static func rangeContext(
+        of batch: PendingBatch,
+        scope: DestinationExportScope
+    ) throws -> TemporalContext {
+        guard let identifier = batch.rangeTimeZone else { return .utc }
+        guard TimeZone(identifier: identifier) != nil else {
+            throw ExportScopeViolation.rangeDayMalformed(
+                destinationID: scope.destinationID,
+                metric: batch.metric,
+                boundary: .rangeStart,
+                value: identifier
+            )
+        }
+        return TemporalContext(
+            timeZoneIdentifier: identifier,
+            localeIdentifier: "en_US_POSIX",
+            tzDatabaseVersion: TemporalContext.hostTzDatabaseVersion
+        )
+    }
 
     private static func sendImpl(
         batch: PendingBatch,
@@ -66,7 +85,6 @@ enum DeliveryExecutor {
         store: any StateStore,
         clock: any Clock,
         scope: DestinationExportScope?,
-        dayContext: TemporalContext,
         skipRangeGate: Bool,
         beforeAckObservation: () throws -> Void
     ) async throws -> DeliveryReceipt {
@@ -78,7 +96,7 @@ enum DeliveryExecutor {
                     rangeStartDay: batch.rangeStartDay,
                     rangeEndDay: batch.rangeEndDay,
                     scope: scope,
-                    context: dayContext
+                    context: try rangeContext(of: batch, scope: scope)
                 )
             }
         }

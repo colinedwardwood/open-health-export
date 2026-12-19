@@ -139,6 +139,7 @@ public final class SQLiteStateStore: StateStore, @unchecked Sendable {
         ("pending_batches", "range_start_day", "TEXT"),
         ("pending_batches", "range_end_day", "TEXT"),
         ("pending_batches", "eviction_class", "TEXT NOT NULL DEFAULT 'normal'"),
+        ("pending_batches", "range_time_zone", "TEXT"),
         ("gaps", "metric", "TEXT NOT NULL DEFAULT ''"),
         ("gaps", "range_start_day", "TEXT"),
         ("gaps", "range_end_day", "TEXT"),
@@ -271,7 +272,8 @@ public final class SQLiteStateStore: StateStore, @unchecked Sendable {
                 created_at_epoch REAL,
                 range_start_day TEXT,
                 range_end_day TEXT,
-                eviction_class TEXT NOT NULL DEFAULT 'normal'
+                eviction_class TEXT NOT NULL DEFAULT 'normal',
+                range_time_zone TEXT
             );
             CREATE INDEX IF NOT EXISTS idx_pending_metric ON pending_batches (metric);
             CREATE TABLE IF NOT EXISTS deliveries (
@@ -572,7 +574,7 @@ private final class SQLiteTransaction: StateTransaction {
 
     func enqueuePending(_ batch: PendingBatch) throws {
         let pending = try store.prepare(
-            "INSERT INTO pending_batches (batch_id, payload_url, expected_records, byte_count, metric, created_at_epoch, range_start_day, range_end_day, eviction_class) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);"
+            "INSERT INTO pending_batches (batch_id, payload_url, expected_records, byte_count, metric, created_at_epoch, range_start_day, range_end_day, eviction_class, range_time_zone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);"
         )
         defer { sqlite3_finalize(pending) }
         bindText(pending, 1, batch.id.rawValue)
@@ -588,6 +590,7 @@ private final class SQLiteTransaction: StateTransaction {
         bindOptionalText(pending, 7, batch.rangeStartDay)
         bindOptionalText(pending, 8, batch.rangeEndDay)
         bindText(pending, 9, batch.evictionClass.rawValue)
+        bindOptionalText(pending, 10, batch.rangeTimeZone)
         try stepDone(pending)
     }
 
@@ -667,7 +670,8 @@ private final class SQLiteTransaction: StateTransaction {
             SELECT p.batch_id, p.payload_url, p.expected_records, p.byte_count,
                    p.metric, p.created_at_epoch, p.range_start_day, p.range_end_day,
                    p.eviction_class, d.expected_records, d.scope_snapshot,
-                   d.scope_digest, d.attempt, d.state, d.next_earliest_at
+                   d.scope_digest, d.attempt, d.state, d.next_earliest_at,
+                   p.range_time_zone
             FROM delivery_obligations d
             JOIN pending_batches p ON p.batch_id = d.batch_id
             WHERE d.destination_id = ?
@@ -692,6 +696,7 @@ private final class SQLiteTransaction: StateTransaction {
                     : sqlite3_column_double(stmt, 5),
                 rangeStartDay: optionalText(stmt, 6),
                 rangeEndDay: optionalText(stmt, 7),
+                rangeTimeZone: optionalText(stmt, 15),
                 evictionClass: QueueEvictionClass(rawValue: text(stmt, 8)) ?? .normal
             )
             deliveries.append(
@@ -790,7 +795,7 @@ private final class SQLiteTransaction: StateTransaction {
 
     func pendingBatches() throws -> [PendingBatch] {
         let stmt = try store.prepare(
-            "SELECT batch_id, payload_url, expected_records, byte_count, metric, created_at_epoch, range_start_day, range_end_day, eviction_class FROM pending_batches ORDER BY rowid;"
+            "SELECT batch_id, payload_url, expected_records, byte_count, metric, created_at_epoch, range_start_day, range_end_day, eviction_class, range_time_zone FROM pending_batches ORDER BY rowid;"
         )
         defer { sqlite3_finalize(stmt) }
         var batches: [PendingBatch] = []
@@ -807,6 +812,7 @@ private final class SQLiteTransaction: StateTransaction {
                         : sqlite3_column_double(stmt, 5),
                     rangeStartDay: optionalText(stmt, 6),
                     rangeEndDay: optionalText(stmt, 7),
+                    rangeTimeZone: optionalText(stmt, 9),
                     evictionClass: QueueEvictionClass(rawValue: text(stmt, 8)) ?? .normal
                 )
             )

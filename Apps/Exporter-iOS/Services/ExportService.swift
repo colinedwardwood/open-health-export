@@ -302,8 +302,7 @@ struct ExportService: Sendable {
                 destination: destination,
                 store: store,
                 destinationName: destinationName,
-                scope: scope,
-                dayContext: .deviceHost
+                scope: scope
             ).runOnce()
             if receipts.isEmpty { return }
         }

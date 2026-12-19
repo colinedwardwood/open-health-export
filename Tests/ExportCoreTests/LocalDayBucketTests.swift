@@ -8,6 +8,7 @@ import EnginePorts
 import Foundation
 import MetricCatalog
 import SinkLocalFile
+import StorageSQLite
 import TestSupport
 import Testing
 
@@ -152,4 +153,93 @@ private actor RecordingStatistics: StatisticsSource {
     #expect(gate("2026-01-15"))
     #expect(!gate("2026-01-14"))
     #expect(!gate("2026-01-16"))
+}
+
+private func queuedBatch(day: String, zone: String?, in root: URL) throws -> PendingBatch {
+    let file = root.appendingPathComponent("queued-\(UUID().uuidString).ndjson")
+    try Data("{}\n".utf8).write(to: file)
+    return PendingBatch(
+        id: BatchID(rawValue: "queued-\(UUID().uuidString)"),
+        payloadURL: file.path,
+        expectedRecords: 1,
+        metric: MetricCatalog.stepCount.id,
+        rangeStartDay: day,
+        rangeEndDay: day,
+        rangeTimeZone: zone
+    )
+}
+
+/// Runs a queued batch against a grant that starts at Honolulu midnight on 15 January
+/// and returns the scope refusal, if any.
+private func gateRefusal(of batch: PendingBatch, in root: URL) async throws -> ExportScopeViolation? {
+    let store = MemoryStateStore()
+    try await store.transact { try $0.enqueuePending(batch) }
+    let scope = try DestinationExportScope(
+        destinationID: "local-file",
+        metrics: [MetricCatalog.stepCount.id],
+        startInclusive: try #require(ISO8601DateFormatter().date(from: "2026-01-15T10:00:00Z"))
+    )
+    let out = root.appendingPathComponent("out-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    do {
+        _ = try await PendingDeliveryRunner(
+            destination: .testing(LocalFileSink(directory: out)),
+            store: store,
+            scope: scope
+        ).runOnce()
+        return nil
+    } catch let violation as ExportScopeViolation {
+        return violation
+    } catch {
+        return nil
+    }
+}
+
+/// Queued in Los Angeles, drained in Honolulu after the start moved to Honolulu midnight:
+/// the batch's own zone puts its first two hours before the grant, so it stays queued.
+@Test func aBatchKeepsItsZoneWhenThePhoneTravelsWest() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-travel-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let batch = try queuedBatch(day: "2026-01-15", zone: "America/Los_Angeles", in: root)
+    let refusal = try await gateRefusal(of: batch, in: root)
+    #expect(refusal == .rangeBeforeStart(destinationID: "local-file", metric: MetricCatalog.stepCount.id))
+}
+
+/// Queued in Honolulu under a grant from Honolulu midnight, drained anywhere: in scope.
+@Test func aBatchKeepsItsZoneWhenThePhoneTravelsEast() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-travel-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let batch = try queuedBatch(day: "2026-01-15", zone: "Pacific/Honolulu", in: root)
+    #expect(try await gateRefusal(of: batch, in: root) == nil)
+}
+
+/// A zone this host cannot resolve is a refusal, never a UTC guess.
+@Test func aBatchWithAnUnknownZoneIsRefused() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-travel-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let batch = try queuedBatch(day: "2026-01-16", zone: "Mars/Olympus_Mons", in: root)
+    let refusal = try await gateRefusal(of: batch, in: root)
+    #expect(refusal == .rangeDayMalformed(
+        destinationID: "local-file", metric: MetricCatalog.stepCount.id,
+        boundary: .rangeStart, value: "Mars/Olympus_Mons"
+    ))
+}
+
+/// The SQLite queue keeps a batch's zone; rows from before the column read as nil (UTC).
+@Test func theQueueStoresABatchsZone() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-travel-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = try SQLiteStateStore(path: root.appendingPathComponent("state.sqlite").path)
+    let zoned = try queuedBatch(day: "2026-01-15", zone: "America/Los_Angeles", in: root)
+    let legacy = try queuedBatch(day: "2026-01-15", zone: nil, in: root)
+    try await store.transact { tx in
+        try tx.enqueuePending(zoned)
+        try tx.enqueuePending(legacy)
+    }
+    let stored = try await store.transact { try $0.pendingBatches() }
+    #expect(stored.map(\.rangeTimeZone) == ["America/Los_Angeles", nil])
 }
