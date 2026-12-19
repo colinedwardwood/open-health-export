@@ -285,3 +285,29 @@ private func writeStreamPayload(uuid: String) throws -> (URL, BatchID) {
     #expect(after.isExcludedFromBackup == true)
     #endif
 }
+
+/// #211: a broker that closes the connection must fail the write, not kill the process
+/// with SIGPIPE. Without SO_NOSIGPIPE this test takes the whole test run down.
+@Test func aWriteToAPeerThatClosedFailsInsteadOfRaisingSIGPIPE() async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    let endpoint = try StreamEndpoint.parse(
+        "mqtt://127.0.0.1:\(port)",
+        allowedHosts: ["127.0.0.1"],
+        allowInsecure: true
+    )
+    let stream = POSIXByteStream(endpoint: endpoint)
+    try await stream.open()
+    // Accept and close with a zero linger, so the peer resets the connection at once.
+    let peer = accept(listener, nil, nil)
+    try #require(peer >= 0)
+    var reset = linger(l_onoff: 1, l_linger: 0)
+    _ = setsockopt(peer, SOL_SOCKET, SO_LINGER, &reset, socklen_t(MemoryLayout<linger>.size))
+    close(peer)
+    await #expect(throws: StreamError.self) {
+        for _ in 0 ..< 20 {
+            try await stream.send(Data(repeating: 0x30, count: 1024))
+        }
+    }
+    await stream.close()
+}

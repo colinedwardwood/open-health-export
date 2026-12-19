@@ -135,6 +135,7 @@ public actor POSIXByteStream: ByteStream {
                 let connected = DarwinOrGlibc.connect(socketFD, current.pointee.ai_addr, current.pointee.ai_addrlen)
                 if connected == 0 {
                     Self.applyIOTimeout(socketFD)
+                    Self.suppressSIGPIPE(socketFD)
                     return socketFD
                 }
                 DarwinOrGlibc.closeSocket(socketFD)
@@ -143,6 +144,18 @@ public actor POSIXByteStream: ByteStream {
             cursor = current.pointee.ai_next
         }
         throw lastError
+    }
+
+    /// A write to a socket the peer has closed raises SIGPIPE, which kills the app (#211:
+    /// a broker that dropped the connection mid-export). With this the write fails with
+    /// EPIPE and the delivery is retried. Linux gets the same from MSG_NOSIGNAL on send.
+    private static func suppressSIGPIPE(_ socketFD: Int32) {
+        #if canImport(Darwin)
+        var on: Int32 = 1
+        _ = setsockopt(socketFD, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        #else
+        // Linux has no socket option for this: `DarwinOrGlibc.send` passes MSG_NOSIGNAL.
+        #endif
     }
 
     private static func applyIOTimeout(_ socketFD: Int32) {
@@ -169,7 +182,7 @@ private enum DarwinOrGlibc {
         #if canImport(Darwin)
         return Darwin.send(fd, buf, len, flags)
         #else
-        return Glibc.send(fd, buf, len, flags)
+        return Glibc.send(fd, buf, len, flags | Int32(MSG_NOSIGNAL))
         #endif
     }
 
