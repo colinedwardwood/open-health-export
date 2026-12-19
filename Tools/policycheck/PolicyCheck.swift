@@ -1681,7 +1681,10 @@ struct PolicyCheck {
             )
             exit(1)
         }
-        if !workflow.contains("macos-") || !workflow.contains("--hosted-only") {
+        // macOS runners are named by image (`macos-26`) or, since the Xcode pin (#206),
+        // by the Xcode they carry (`xcode-27`).
+        let runsOnMacOS = workflow.contains("runs-on: macos-") || workflow.contains("runs-on: xcode-")
+        if !runsOnMacOS || !workflow.contains("--hosted-only") {
             FileHandle.standardError.write(
                 Data("QA-33: mutation workflow must kill Darwin-hosted mutants on macOS\n".utf8)
             )
