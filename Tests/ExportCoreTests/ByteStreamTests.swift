@@ -575,7 +575,8 @@ private func expectCloseDuringResolutionKeepsNoConnection(
 /// A TCP-like stream whose peer hangs up after DISCONNECT, as a broker does: until the
 /// stream is closed and opened again, every write fails. Packets go to a loopback broker.
 private actor PeerClosingStream: ByteStream {
-    let broker = LoopbackMQTTBroker()
+    private let inner = LoopbackByteStream(mqtt: LoopbackMQTTBroker())
+    private let disconnectPacket = try! MQTTCodec.disconnect()
     private var isOpen = false
     private var peerClosed = false
     private(set) var opens = 0
@@ -589,13 +590,13 @@ private actor PeerClosingStream: ByteStream {
 
     func send(_ data: Data) async throws {
         guard isOpen, !peerClosed else { throw StreamError.transport("send") }
-        try await broker.send(data)
-        if data.first == 0xE0 { peerClosed = true }
+        try await inner.send(data)
+        if data == disconnectPacket { peerClosed = true }
     }
 
     func receive(max: Int) async throws -> Data {
         guard isOpen, !peerClosed else { throw StreamError.transport("recv") }
-        return try await broker.receive(max: max)
+        return try await inner.receive(max: max)
     }
 
     func close() async { isOpen = false }

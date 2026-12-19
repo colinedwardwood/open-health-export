@@ -149,13 +149,15 @@ public actor MQTTSession {
     /// open, the next delivery on the same sink wrote to a dead socket, which failed as
     /// unreachable, and before #250 killed the app with SIGPIPE (#211).
     public func disconnect() async throws {
+        let failure: Error?
         do {
             try await pipe.send(try MQTTCodec.disconnect())
+            failure = nil
         } catch {
-            await pipe.close()
-            throw error
+            failure = error
         }
         await pipe.close()
+        if let failure { throw failure }
     }
 
     private func nextPacketID() -> UInt16 {
