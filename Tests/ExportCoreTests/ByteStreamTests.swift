@@ -431,16 +431,19 @@ private func expectConcurrentOpensShareOneConnection(_ makeStream: (UInt16) thro
 }
 #endif
 
-/// Answers after a pause, so a test can close a stream while its open is resolving.
-/// `started` says the open has reached the resolver.
-private final class SlowLoopbackResolver: AddressResolver, @unchecked Sendable {
+/// Holds an open in address resolution until the test lets it go, so the test can
+/// close the stream while that open is resolving. `started` says it has got there.
+private final class HeldLoopbackResolver: AddressResolver, @unchecked Sendable {
     private let lock = NSLock()
     private var began = false
+    private let gate = DispatchSemaphore(value: 0)
     var started: Bool { lock.withLock { began } }
+
+    func release() { gate.signal() }
 
     func resolve(host: String) throws -> [String] {
         lock.withLock { began = true }
-        usleep(500_000)
+        _ = gate.wait(timeout: .now() + 20)
         return ["127.0.0.1"]
     }
 }
@@ -448,17 +451,18 @@ private final class SlowLoopbackResolver: AddressResolver, @unchecked Sendable {
 /// A stream closed while its open is still resolving the address ends that open and
 /// keeps no connection: the caller gave it up.
 private func expectCloseDuringResolutionKeepsNoConnection(
-    _ makeStream: (StreamEndpoint, SlowLoopbackResolver) -> any ByteStream
+    _ makeStream: (StreamEndpoint, HeldLoopbackResolver) -> any ByteStream
 ) async throws {
     let (listener, port) = try #require(LoopbackListener.open())
     defer { close(listener) }
     var endpoint = try loopbackEndpoint(port)
     endpoint.addressPolicy = .requireLocal
-    let resolver = SlowLoopbackResolver()
+    let resolver = HeldLoopbackResolver()
     let stream = makeStream(endpoint, resolver)
     let opening = Task { try await stream.open() }
     while !resolver.started { try await Task.sleep(for: .milliseconds(10)) }
     await stream.close()
+    resolver.release()
     await #expect(throws: StreamError.self) { try await opening.value }
     if let peer = acceptWithin(listener, seconds: 1) {
         defer { close(peer) }
