@@ -62,8 +62,7 @@ public struct HADiscoveryConfiguration: Sendable, Equatable {
 
 /// Turns a delivered batch into the messages Home Assistant needs, without any I/O.
 public enum HAPublishPlan {
-    /// In publish order: the retained device config, the retained `online` status (the
-    /// sink skips either one it already published unchanged in this run, #258), then one non-retained state message per
+    /// In publish order: the retained device config, the retained `online` status, then one non-retained state message per
     /// declared sensor that has a current value in this batch.
     ///
     /// State selection: a state topic means "the value of the bucket that contains now".
