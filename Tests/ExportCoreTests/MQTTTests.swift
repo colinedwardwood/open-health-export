@@ -305,6 +305,21 @@ import WireFormat
     #expect(await broker.published.isEmpty)
 }
 
+/// A removal cancelled while its first clear is in flight sends no second clear.
+@Test func aRemovalCancelledMidPublishStopsThere() async throws {
+    let destination = try MQTTDestination(
+        urlString: "mqtts://broker.example:8883",
+        allowedHosts: ["broker.example"],
+        clientID: "c1",
+        topic: "ohe/health",
+        homeAssistant: HomeAssistantPublishing(configuration: try haConfiguration(), now: { haInstant() })
+    )
+    let pipe = CancellingOnFirstPublish(broker: LoopbackMQTTBroker())
+    let sink = MQTTSink(destination: destination, pipe: pipe)
+    await #expect(throws: CancellationError.self) { try await sink.removeHomeAssistantDevice() }
+    #expect(await pipe.publishes == 1)
+}
+
 @Test func mqttSinkRemovesTheHomeAssistantDevice() async throws {
     let broker = LoopbackMQTTBroker()
     let destination = try MQTTDestination(
@@ -568,4 +583,27 @@ func writeMQTTPayload() throws -> (URL, BatchID) {
         envelope: testEnvelope()
     )
     return (try writeMQTTBatch(data), batchID)
+}
+
+/// Cancels the calling task during its first PUBLISH, as the Delete everything deadline
+/// would while a clear waits for its PUBACK.
+private actor CancellingOnFirstPublish: MQTTBytePipe {
+    let broker: LoopbackMQTTBroker
+    private(set) var publishes = 0
+
+    init(broker: LoopbackMQTTBroker) {
+        self.broker = broker
+    }
+
+    func send(_ data: Data) async throws {
+        if data.first.map({ $0 >> 4 }) == 3 {
+            publishes += 1
+            if publishes == 1 { withUnsafeCurrentTask { $0?.cancel() } }
+        }
+        try await broker.send(data)
+    }
+
+    func receive(max: Int) async throws -> Data {
+        try await broker.receive(max: max)
+    }
 }

@@ -273,6 +273,8 @@ public struct MQTTSink: DestinationSink, Sendable {
 
     private func publish(_ messages: [HAMessage], on session: MQTTSession) async throws {
         for message in messages {
+            // A removal cancelled at its deadline stops here, even mid-way through.
+            try Task.checkCancellation()
             try await session.publish(
                 topic: message.topic,
                 payload: message.payload,
