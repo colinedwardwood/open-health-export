@@ -585,7 +585,7 @@ import WireFormat
     )
     let error = HealthKitSourceError.classifiedQueryError(denied)
     let code = ErrorCode.describe(error)
-    #expect(code.hasSuffix("<\(HKErrorDomain).\(denied.code)"), "\(code)")
+    #expect(code == "HealthKitSource.HealthKitQueryFailure.1<\(HKErrorDomain).\(denied.code)", "\(code)")
     #expect(!code.contains("somewhere"))
     #expect(error.localizedDescription == "Apple Health couldn't answer: Not determined")
 }

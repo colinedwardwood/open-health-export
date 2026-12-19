@@ -700,6 +700,9 @@ public struct HealthKitQueryFailure: Error, Sendable, LocalizedError, CustomNSEr
     }
 
     public var errorDescription: String? { HealthKitSourceError.queryFailed(reason).errorDescription }
+    /// Spelled out so the journal code stays `HealthKitSource.HealthKitQueryFailure.1`.
+    public static var errorDomain: String { "HealthKitSource.HealthKitQueryFailure" }
+    public var errorCode: Int { 1 }
     public var errorUserInfo: [String: Any] { [NSUnderlyingErrorKey: NSError(domain: domain, code: code)] }
 }
 
