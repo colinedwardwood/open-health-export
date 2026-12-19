@@ -151,16 +151,32 @@ final class ExporterUITests: XCTestCase {
 
     /// Apple's sheet appears only for types whose permission is still undecided, so a
     /// simulator that already answered goes straight on.
+    /// iOS 26 shows "Turn On All" and an Allow button in the navigation bar. iOS 27 shows
+    /// a "Select All N Topics" cell and an Allow row at the end of the list.
     private func allowHealthSheetIfShown() {
+        let selectAll = app.cells["UIA.Health.AuthSheet.AllCategoryButton"]
         let turnOnAll = app.descendants(matching: .any)["Turn On All"]
-        guard turnOnAll.waitForExistence(timeout: 10) else { return }
-        turnOnAll.tap()
-        let allow = app.navigationBars.buttons["Allow"].exists
-            ? app.navigationBars.buttons["Allow"]
-            : app.buttons["Allow"]
-        if allow.waitForExistence(timeout: uiWait) {
-            allow.tap()
+        let deadline = Date().addingTimeInterval(10)
+        while !selectAll.exists, !turnOnAll.exists, Date() < deadline {
+            _ = selectAll.waitForExistence(timeout: 1)
         }
+        if selectAll.exists {
+            selectAll.tap()
+        } else if turnOnAll.exists {
+            turnOnAll.tap()
+        } else {
+            return
+        }
+        let allow = [
+            app.navigationBars.buttons["Allow"],
+            app.buttons["Allow"],
+            app.staticTexts["Allow"],
+        ].first { $0.waitForExistence(timeout: 2) }
+        guard let allow else { return }
+        for _ in 0 ..< 8 where !allow.isHittable {
+            app.swipeUp()
+        }
+        allow.tap()
     }
 
     /// #47: a Files destination is added from a clean state in six taps or fewer, each
