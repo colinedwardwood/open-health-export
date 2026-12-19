@@ -71,7 +71,7 @@ receiver got the records, then check Status, History and the widget agree.
 - [ ] 3.3a **(non-blocking)** With the app lock (privacy gate) on, the export link requires authentication first.
 - [ ] 3.4 Low Power Mode and a metered network with "unmetered only" set: the app waits and says why, then sends once conditions allow.
 - [ ] 3.5 Airplane mode mid-export: the run ends as failed or partial, never "success". Turning the network back on delivers the rest.
-- [ ] 3.6 Kill during export (swipe up from the app switcher while a manual export runs): on relaunch nothing is lost or duplicated, and Status shows the interrupted run correctly.
+- [ ] 3.6 Kill during export (swipe up from the app switcher while a manual export runs): on relaunch nothing is lost, the receiver converges on one copy of each record (delivery is at-least-once, so a repeat batch is allowed), and Status shows the interrupted run correctly.
 - [ ] 3.7 Overdue alarm: stop a destination receiving for longer than its threshold. Status turns overdue, and the overdue notification fires if notifications are allowed.
 
 ## 4. Upgrade and reinstall
@@ -114,7 +114,7 @@ receiver got the records, then check Status, History and the widget agree.
 
 - [ ] 10.1 Diagnostic bundle: create and share it. It holds no health values, credentials, hostnames or device names (spot-check the files).
 - [ ] 10.2 Demo mode: the demo export writes only synthetic data, each batch is marked as demo (`"demo": true`), and the app labels it as demo wherever it shows it.
-- [ ] 10.3 Reconcile: edit or delete a sample in Health for a day already sent, then export. The receiver gets the corrected daily total, and a deleted sample is sent as a tombstone.
+- [ ] 10.3 Reconcile: edit or delete a sample in Health for a day already sent, then export. The receiver gets the corrected daily total. Deletion is best-effort (R-05): record whether the deleted sample arrived as a tombstone, and if Health gave no deletion callback, that the day's total still converged after reconcile.
 
 ## 11. Linked protocols
 
@@ -144,7 +144,50 @@ results to the repository.
 |---|---|---|---|
 | 1.1 | | | |
 | 1.2 | | | |
-| ... | | | |
+| 1.3 | | | |
+| 1.4 | | | |
+| 1.5 | | | |
+| 2.1 | | | |
+| 2.2 | | | |
+| 2.3 | | | |
+| 2.4 | | | |
+| 2.5 | | | |
+| 2.6 | | | |
+| 2.7 | | | |
+| 2.8 | | | |
+| 2.9 | | | |
+| 3.1 | | | |
+| 3.2 | | | |
+| 3.2a | | | |
+| 3.3 | | | |
+| 3.3a | | | |
+| 3.4 | | | |
+| 3.5 | | | |
+| 3.6 | | | |
+| 3.7 | | | |
+| 4.1 | | | |
+| 4.2 | | | |
+| 4.2a | | | |
+| 4.3 | | | |
+| 5.1 | | | |
+| 5.2 | | | |
+| 5.3 | | | |
+| 6.1 | | | |
+| 6.2 | | | |
+| 6.3 | | | |
+| 6.4 | | | |
+| 7.1 | | | |
+| 7.2 | | | |
+| 7.3 | | | |
+| 8.1 | | | |
+| 8.2 | | | |
+| 9.1 | | | |
+| 9.2 | | | |
+| 10.1 | | | |
+| 10.2 | | | |
+| 10.3 | | | |
+| 11.1 | | | |
+| 11.2 | | | |
 | 11.3 | | | |
 
 Summary: <n> pass, <n> fail, <n> blocked, <n> not-applicable. Non-blocking failures: <issues>. Promote: yes / no.
