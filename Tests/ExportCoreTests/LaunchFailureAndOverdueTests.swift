@@ -52,7 +52,7 @@ private func recorder(
     #expect(memory.issues() == [
         LaunchIssue(
             stage: .observerStart, errorClass: "internalFault", atEpoch: 5_000,
-            errorCode: LaunchFailureRecorder.errorCode(for: Boom())
+            errorCode: ErrorCode.describe(Boom())
         ),
     ])
 }
@@ -230,9 +230,12 @@ private func snapshot(
     #expect(try DestinationSnapshotFile.read(from: url).enabledAtEpoch == 400)
 }
 
-private struct AlwaysLocked: SampleSource {
+/// A source whose every read fails with `error`.
+private struct FailingSource: SampleSource {
+    var error: any Error = DestinationSendError.destinationUnreachable
+
     func page(metric: MetricID, afterAnchor: Data?) async throws -> SamplePage {
-        throw DestinationSendError.destinationUnreachable
+        throw error
     }
 }
 
@@ -240,7 +243,8 @@ private func runOnce(
     source: any SampleSource,
     role: DestinationExportRole = .designated,
     snapshotURL: URL,
-    root: URL
+    root: URL,
+    store: MemoryStateStore = MemoryStateStore()
 ) async throws -> RunOutcome {
     let destination = RunDestination(
         id: "https",
@@ -251,7 +255,7 @@ private func runOnce(
     let run = ExportRun(
         source: source,
         destination: .testing(LocalFileSink(directory: root)),
-        store: MemoryStateStore(),
+        store: store,
         metric: MetricID(rawValue: "heartRate"),
         scratchDirectory: root,
         destinationName: "https",
@@ -263,6 +267,23 @@ private func runOnce(
     return try await run.run()
 }
 
+/// A read the source didn't classify is an internal fault, and the journal says which
+/// error it was: "internalFault" alone left CI and phone faults undiagnosable.
+@Test func anUnclassifiedReadFailureJournalsTheErrorItCameFrom() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-fault-code-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = MemoryStateStore()
+    _ = try? await runOnce(
+        source: FailingSource(error: CocoaError(.fileReadNoPermission)),
+        snapshotURL: root.appendingPathComponent("status.json"),
+        root: root,
+        store: store
+    )
+    let event = try await store.transact { try $0.loadJournal() }.last
+    #expect(event?.detail == "internalFault:NSCocoaErrorDomain.257")
+}
+
 @Test func anAlwaysFailingDestinationKeepsItsEnabledAtAndAlarmsSixHoursLater() async throws {
     let root = FileManager.default.temporaryDirectory
         .appendingPathComponent("ohe-overdue-\(UUID().uuidString)")
@@ -272,7 +293,7 @@ private func runOnce(
         snapshot(enabledAt: 1_000, overdue: nil), to: url
     )
     for _ in 0..<2 {
-        _ = try? await runOnce(source: AlwaysLocked(), snapshotURL: url, root: root)
+        _ = try? await runOnce(source: FailingSource(), snapshotURL: url, root: root)
     }
     let written = try DestinationSnapshotFile.read(from: url)
     #expect(written.lastSuccessEpoch == nil)
@@ -285,12 +306,12 @@ private func runOnce(
         .appendingPathComponent("ohe-overdue-legacy-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }
     let url = root.appendingPathComponent("status.json")
-    _ = try? await runOnce(source: AlwaysLocked(), snapshotURL: url, root: root)
+    _ = try? await runOnce(source: FailingSource(), snapshotURL: url, root: root)
     #expect(try DestinationSnapshotFile.read(from: url).enabledAtEpoch != nil)
     var legacy = snapshot(enabledAt: nil)
     legacy.writtenAtEpoch = 777
     try DestinationSnapshotFile.write(legacy, to: url)
-    _ = try? await runOnce(source: AlwaysLocked(), snapshotURL: url, root: root)
+    _ = try? await runOnce(source: FailingSource(), snapshotURL: url, root: root)
     #expect(try DestinationSnapshotFile.read(from: url).enabledAtEpoch == 777)
 }
 
@@ -366,20 +387,20 @@ private enum ProbeError: Error {
     case second(path: String)
 }
 
-@Test func launchFailureErrorCodeNamesTheTypeAndCaseWithoutItsPayload() {
-    let code = LaunchFailureRecorder.errorCode(for: ProbeError.second(path: "/private/Archive Folder"))
+@Test func errorCodeNamesTheTypeAndCaseWithoutItsPayload() {
+    let code = ErrorCode.describe(ProbeError.second(path: "/private/Archive Folder"))
     #expect(code.contains("ProbeError."))
     #expect(!code.contains("Archive"))
     #expect(!code.contains("/"))
-    #expect(code != LaunchFailureRecorder.errorCode(for: ProbeError.first))
+    #expect(code != ErrorCode.describe(ProbeError.first))
 }
 
-@Test func launchFailureErrorCodeFollowsTheUnderlyingErrorAndDropsUserInfo() {
+@Test func errorCodeFollowsTheUnderlyingErrorAndDropsUserInfo() {
     let underlying = NSError(domain: NSPOSIXErrorDomain, code: 1, userInfo: [NSFilePathErrorKey: "/var/mobile/Secret Folder"])
     let error = NSError(
         domain: NSCocoaErrorDomain,
         code: 257,
         userInfo: [NSUnderlyingErrorKey: underlying, NSLocalizedDescriptionKey: "Secret Folder could not be opened"]
     )
-    #expect(LaunchFailureRecorder.errorCode(for: error) == "NSCocoaErrorDomain.257<NSPOSIXErrorDomain.1")
+    #expect(ErrorCode.describe(error) == "NSCocoaErrorDomain.257<NSPOSIXErrorDomain.1")
 }

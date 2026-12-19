@@ -67,7 +67,7 @@ public struct DiagnosticsReport: Sendable, Equatable {
             // Only a known class is echoed; anything else could be free text.
             let errorClass = ErrorClass(rawValue: issue.errorClass)?.rawValue ?? "unknown"
             let when = Date(timeIntervalSince1970: issue.atEpoch).ISO8601Format()
-            let code = issue.errorCode.map { " code=" + LaunchFailureRecorder.sanitizedCode($0) } ?? ""
+            let code = issue.errorCode.map { " code=" + ErrorCode.sanitized($0) } ?? ""
             return "\(issue.stage.rawValue) errorClass=\(errorClass)\(code) at \(when)"
         }
         let wakeLines: [String] = wakeBudgetOverruns.map(\.atEpoch).max().map { last in
