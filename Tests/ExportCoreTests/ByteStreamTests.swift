@@ -374,6 +374,52 @@ private func loopbackEndpoint(_ port: UInt16) throws -> StreamEndpoint {
 }
 #endif
 
+#if canImport(Network)
+/// Two calls that open the stream at the same time share one connection, and both return.
+/// A second dial used to replace the first, whose caller then waited forever.
+@Test(.timeLimit(.minutes(1))) func concurrentOpensOfANetworkStreamShareOneConnection() async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    let stream = NWByteStream(
+        endpoint: try loopbackEndpoint(port),
+        options: NWByteStream.Options(connectTimeout: .seconds(5), failFastOnWaiting: true)
+    )
+    async let first: Void = stream.open()
+    async let second: Void = stream.open()
+    try await first
+    try await second
+    let peer = try #require(acceptWithin(listener, seconds: 5))
+    defer { close(peer) }
+    #expect(acceptWithin(listener, seconds: 1) == nil, "the stream dialled twice")
+    await stream.close()
+}
+
+/// The peer's last bytes can arrive together with its close. They are returned, and the
+/// next call opens a fresh connection instead of writing into the closed one.
+@Test(.timeLimit(.minutes(1))) func aNetworkStreamReconnectsAfterTheLastBytesArriveWithTheClose() async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    let stream = NWByteStream(
+        endpoint: try loopbackEndpoint(port),
+        options: NWByteStream.Options(connectTimeout: .seconds(5), failFastOnWaiting: true)
+    )
+    try await stream.open()
+    let first = try #require(acceptWithin(listener, seconds: 5))
+    _ = "bye".withCString { send(first, $0, 3, 0) }
+    close(first)
+    try await Task.sleep(for: .milliseconds(300))
+    let last = try await stream.receive(max: 16)
+    #expect(String(decoding: last, as: UTF8.self) == "bye")
+    try await stream.send(Data("again".utf8))
+    let second = try #require(acceptWithin(listener, seconds: 5), "no new connection after the peer's last bytes")
+    defer { close(second) }
+    var buffer = [UInt8](repeating: 0, count: 16)
+    let n = recv(second, &buffer, buffer.count, 0)
+    #expect(String(decoding: buffer.prefix(max(n, 0)), as: UTF8.self) == "again")
+    await stream.close()
+}
+#endif
+
 /// A receive still waiting when its connection is closed ends at once and touches
 /// nothing of the replacement: the descriptor isn't freed while the receive uses it, so
 /// the new connection can't get its number, and the stale failure leaves it open.

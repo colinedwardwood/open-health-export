@@ -86,6 +86,7 @@ public actor NWByteStream: ByteStream {
     /// told apart from the current one's. A counter, not the connection's identity: a freed
     /// connection's address can be reused by the next one.
     private var generation = 0
+    private var opening: Task<Void, Error>?
     private var sendToken = 0
     private var isReady = false
     private var resolvedAddress: String?
@@ -130,6 +131,16 @@ public actor NWByteStream: ByteStream {
 
     public func open() async throws {
         if isReady { return }
+        // Callers that arrive while an open is in flight share it: a second dial would
+        // replace the first connection and leave its caller waiting on nothing.
+        if let opening { return try await opening.value }
+        let task = Task { try await connect() }
+        opening = task
+        defer { opening = nil }
+        try await task.value
+    }
+
+    private func connect() async throws {
         switch target {
         case .hostPort(let endpoint):
             EgressAttemptLog.record(kind: .byteStream, host: endpoint.host)
@@ -360,6 +371,9 @@ public actor NWByteStream: ByteStream {
         }
         if let data, !data.isEmpty {
             continuation.resume(returning: data)
+            // The peer's last bytes can arrive with its close: they still count, but the
+            // connection is spent, so the next call opens a fresh one.
+            if isComplete { dropIfCurrent(id) }
             return
         }
         if isComplete {
