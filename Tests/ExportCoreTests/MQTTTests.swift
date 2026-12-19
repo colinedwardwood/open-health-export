@@ -213,6 +213,25 @@ import WireFormat
     }
 }
 
+/// At QoS 0 nothing is confirmed, so a Home Assistant destination never records today
+/// as shown and the next run sends it again.
+@Test func aQoS0HomeAssistantDeliveryNeverCountsAsShown() async throws {
+    let now = haInstant()
+    let file = try writeMQTTBatch(try haAggregateBatch(days: [("2024-01-01", 64, 1)], now: now))
+    let destination = try MQTTDestination(
+        urlString: "mqtts://broker.example:8883",
+        allowedHosts: ["broker.example"],
+        clientID: "c1",
+        topic: "ohe/health",
+        qos: .atMostOnce,
+        homeAssistant: HomeAssistantPublishing(configuration: try haConfiguration(), now: { now })
+    )
+    let receipt = try await MQTTSink(destination: destination, pipe: LoopbackMQTTBroker())
+        .send(fileHandle: file.path, idempotencyKey: BatchID(rawValue: "b1"))
+    #expect(receipt.unconfirmed == 1)
+    #expect(!receipt.currentDayShown)
+}
+
 @Test func mqttQoS1PublishesAndAwaitsPuback() async throws {
     let (file, batchID) = try writeMQTTPayload()
     let broker = LoopbackMQTTBroker()

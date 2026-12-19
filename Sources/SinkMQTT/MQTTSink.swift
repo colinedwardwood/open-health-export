@@ -294,9 +294,11 @@ public struct MQTTSink: DestinationSink, Sendable {
 
     private func receipt(batchID idempotencyKey: BatchID, count: Int, currentDayShown: Bool) -> DeliveryReceipt {
         if destination.qos == .atMostOnce {
+            // Nothing at QoS 0 is confirmed, so today is never recorded as shown and each
+            // run sends it again: a lost packet can't leave Home Assistant stale.
             return DeliveryReceipt(
                 batchID: idempotencyKey, accepted: 0, statusOnly: false, unconfirmed: count,
-                currentDayShown: currentDayShown
+                currentDayShown: false
             )
         }
         return DeliveryReceipt(
