@@ -170,7 +170,10 @@ if [[ "${#binaries[@]}" -eq 0 ]]; then
   exit 1
 fi
 
-cat "$scratch/fault-seams" "$scratch/canaries" "$scratch/test-hooks" > "$scratch/forbidden"
+# D-20 (#202): the OTLP destination sends nothing in 1.0, so its Add entry is Debug only.
+printf '%s\n' add-otlp > "$scratch/release-hidden"
+
+cat "$scratch/fault-seams" "$scratch/canaries" "$scratch/test-hooks" "$scratch/release-hidden" > "$scratch/forbidden"
 found=0
 for binary in "${binaries[@]}"; do
   echo "Scanning release binary: $binary"

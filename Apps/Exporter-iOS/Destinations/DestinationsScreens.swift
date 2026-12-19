@@ -102,7 +102,9 @@ struct AddDestinationFlow: View {
                         }
                         .accessibilityIdentifier("add-\(kind.rawValue)")
                     }
-                    #if !OHE_OBS25_SIZE_BASELINE
+                    // D-20 (#202): OTLP sends nothing yet, so Release and AppStore builds
+                    // don't offer it. The release artifact scan fails on "add-otlp".
+                    #if DEBUG && !OHE_OBS25_SIZE_BASELINE
                     NavigationLink {
                         OTLPSetupScreen { dismiss() }
                     } label: {
