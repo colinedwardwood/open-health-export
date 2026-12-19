@@ -569,8 +569,6 @@ private func expectCloseDuringResolutionKeepsNoConnection(
     #expect(String(decoding: received, as: UTF8.self) == "fresh")
     await stream.close()
 }
-     await stream.close()
- }
 
 /// A TCP-like stream whose peer hangs up after DISCONNECT, as a broker does: until the
 /// stream is closed and opened again, every write fails. Packets go to a loopback broker.
