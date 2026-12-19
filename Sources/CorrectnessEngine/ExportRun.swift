@@ -776,7 +776,9 @@ public struct ExportRun: Sendable {
 
     /// Records today as sent to each live destination that took this batch and showed it
     /// (#204). A failed delivery, or a Home Assistant publish that didn't land, leaves today
-    /// owed, so the next run sends it again.
+    /// owed, so the next run sends it again. Only this path records it: a batch retried
+    /// later from the pending queue may not be today's latest total, and the next run
+    /// re-plans today anyway, so at most one extra copy of today's total is sent.
     private func recordCurrentDayShown(
         _ receipts: [(RunDestination, DeliveryReceipt)],
         aggregates: [AggregateDayPlan]

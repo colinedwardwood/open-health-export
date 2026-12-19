@@ -252,6 +252,15 @@ func todayStaysOwedUntilALiveDestinationShowsIt(deliveryFails: Bool) async throw
     #expect(batches.count == (deliveryFails ? 1 : 2))
     let sent = try batches.map { String(decoding: try Data(contentsOf: $0), as: UTF8.self) }
     #expect(sent.allSatisfy { $0.contains("\"value\":4321") })
+
+    // Shown once, today is settled: a retry queue that later drains the first batch
+    // doesn't need to record it, and the next run sends nothing more.
+    let settled = try await store.transact {
+        try $0.loadCurrentDaySent(destinationID: "local-file", metric: MetricCatalog.stepCount.id)
+    }
+    #expect(settled == today)
+    _ = try await emptyRun(sink: shown, store: store, root: root, statistics: statistics)
+    #expect(try batchFiles(out).count == batches.count)
 }
 
 /// #204: a local-fold total (heart rate) whose Home Assistant publish failed is sent
