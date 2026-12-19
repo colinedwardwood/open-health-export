@@ -40,6 +40,13 @@ enum UITestFixtures {
         environment["OHE_SEED_LOCAL_EXPORT_FOLDER"] == "1"
     }
 
+    /// `OHE_UI_SYNTHETIC_SAMPLES=1`: exports read the sample dataset in place of
+    /// HealthKit, which is empty on a simulator, so a UI test can deliver real records
+    /// to a real receiver (#211). The records are not marked demo.
+    static var readsSyntheticSamples: Bool {
+        environment["OHE_UI_SYNTHETIC_SAMPLES"] == "1"
+    }
+
     /// `OHE_FAIL_DATA_SAVE=1`: saving the Data screen's types fails, so UI tests reach
     /// its error without a broken database.
     static var failsDataSave: Bool {

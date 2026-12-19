@@ -127,6 +127,19 @@ struct ExportService: Sendable {
         tuning.samplePageLimit(windowHours: windowHours)
     }
 
+    /// The anchored HealthKit reader every export uses. A UI test can swap in the
+    /// sample dataset, since a simulator's HealthKit is empty (#211).
+    func anchoredSource(
+        context: TemporalContext,
+        window: HealthKitQueryWindow,
+        limit: Int? = nil
+    ) -> any SampleSource {
+        #if DEBUG
+        if UITestFixtures.readsSyntheticSamples { return DemoSampleSource(now: Date()) }
+        #endif
+        return HealthKitAnchoredSource(context: context, limit: limit ?? samplePageLimit(), window: window)
+    }
+
     func freshnessCadenceSeconds() -> TimeInterval { tuning.freshnessCadenceSeconds() }
 
     func isLowPowerDeferred() -> Bool { tuning.isLowPowerDeferred() }

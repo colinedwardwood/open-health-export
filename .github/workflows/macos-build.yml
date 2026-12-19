@@ -141,9 +141,25 @@ jobs:
         with:
           name: ios-test-products
           path: ${{ runner.temp }}/products
+      # #211: the MQTT case delivers to a real broker. The simulator shares the
+      # runner's network, so the app reaches it on loopback.
+      - name: Start Mosquitto for the MQTT success path
+        run: |
+          brew install mosquitto
+          mosquitto -c spec/v1.0.0/fixtures/mosquitto/mosquitto.conf -d
+          for i in $(seq 1 30); do
+            nc -z 127.0.0.1 1883 && break
+            test "$i" -lt 30 || { echo "::error::Mosquitto did not start on 1883"; exit 1; }
+            sleep 1
+          done
+          # One line per message, and the payloads, where the canary says destinationTest.
+          nohup mosquitto_sub -h 127.0.0.1 -t '#' -q 1 -F '%t' > "$RUNNER_TEMP/mqtt-topics.txt" 2>&1 &
+          nohup mosquitto_sub -h 127.0.0.1 -t '#' -q 1 > "$RUNNER_TEMP/mqtt-payloads.txt" 2>&1 &
       - name: Test critical iOS UI paths on ${{ matrix.family }} (shard ${{ matrix.shard }} of 3)
         env:
           DEVICE_FAMILY: ${{ matrix.family }}
+          # xcodebuild hands TEST_RUNNER_-prefixed variables to the UI test process.
+          TEST_RUNNER_OHE_UI_MQTT_BROKER: mqtt://127.0.0.1:1883
         run: |
           DESTINATION_ID="$(bash scripts/ui-test-simulator.sh "$DEVICE_FAMILY")"
           # Boot before xcodebuild, not during it. Left to boot lazily, the first
@@ -168,6 +184,18 @@ jobs:
             -retry-tests-on-failure \
             -resultBundlePath "$RUNNER_TEMP/ohe-ui.xcresult" \
             $(bash scripts/ui-test-shard.sh ${{ matrix.shard }} 3)
+      - name: Count the MQTT batches the broker received
+        run: |
+          if ! bash scripts/ui-test-shard.sh ${{ matrix.shard }} 3 | grep -q testMQTTShowsTheEntitiesItWillCreateAndNamesTheFailedStep; then
+            echo "The MQTT case is in another shard."
+            exit 0
+          fi
+          messages="$(wc -l < "$RUNNER_TEMP/mqtt-topics.txt" | tr -d ' ')"
+          canaries="$(grep -o '"reason":"destinationTest"' "$RUNNER_TEMP/mqtt-payloads.txt" | wc -l | tr -d ' ')"
+          batches=$((messages - canaries))
+          echo "Broker received ${canaries} test canaries and ${batches} export batches."
+          test "$canaries" -ge 1 || { echo "::error::MQTT step publishCanary: the broker never saw the connection test"; exit 1; }
+          test "$batches" -ge 1 || { echo "::error::MQTT step export: the broker saw no export batch"; exit 1; }
       # xcodebuild's summary names the failing case but not the assertion, which
       # leaves a red UI run with nothing to diagnose it from.
       - name: Keep the UI result bundle when a case fails

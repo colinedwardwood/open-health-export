@@ -119,10 +119,10 @@ extension ExportService {
         }
         let context = try await DayZone.context(store: store)
         let pageLimit = samplePageLimit(windowHours: windowHours)
-        let source = HealthKitAnchoredSource(
+        let source = anchoredSource(
             context: context,
-            limit: pageLimit,
-            window: HealthKitQueryWindow(union: scopes)
+            window: HealthKitQueryWindow(union: scopes),
+            limit: pageLimit
         )
         let observations = HealthKitDayObservationSource(context: context, limit: pageLimit)
         let statistics = HealthKitStatisticsSource(context: context)

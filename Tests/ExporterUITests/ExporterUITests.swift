@@ -313,12 +313,15 @@ final class ExporterUITests: XCTestCase {
     }
 
     /// #49: the MQTT path lists the Home Assistant entities discovery will create,
-    /// shows QoS once, and a broker that refuses the connection fails at Connect. A
-    /// real broker is exercised by the container contracts and by
-    /// OHE_UI_MQTT_BROKER when a local Mosquitto is available.
+    /// shows QoS once, and a broker that refuses the connection fails at Connect.
+    /// With OHE_UI_MQTT_BROKER set (CI starts Mosquitto, #211), it saves the broker
+    /// instead, exports the sample dataset once, and History shows the run delivered;
+    /// CI then counts the batches the broker received.
     func testMQTTShowsTheEntitiesItWillCreateAndNamesTheFailedStep() throws {
+        let broker = ProcessInfo.processInfo.environment["OHE_UI_MQTT_BROKER"]
         app.terminate()
         app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1"]
+        if broker != nil { app.launchEnvironment["OHE_UI_SYNTHETIC_SAMPLES"] = "1" }
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
@@ -331,7 +334,6 @@ final class ExporterUITests: XCTestCase {
         let mqtt = app.buttons["add-mqtt"]
         XCTAssertTrue(mqtt.waitForExistence(timeout: uiWait))
         mqtt.tap()
-        let broker = ProcessInfo.processInfo.environment["OHE_UI_MQTT_BROKER"]
         type(broker ?? "mqtt://127.0.0.1:1", into: app.textFields["network-address"])
         dismissKeyboard()
         let plain = app.switches["network-plain-http"]
@@ -348,7 +350,18 @@ final class ExporterUITests: XCTestCase {
             let save = app.buttons["network-save"]
             XCTAssertTrue(save.waitForEnabled(timeout: uiWait))
             save.tap()
-            XCTAssertTrue(app.buttons["destinations-row-mqtt"].waitForExistence(timeout: uiWait))
+            XCTAssertTrue(app.buttons["destinations-row-mqtt"].waitForExistence(timeout: uiWait), "save: \(visibleIdentifiers())")
+            openTab("status")
+            let export = app.buttons["status-export-now"]
+            XCTAssertTrue(export.waitForExistence(timeout: uiWait), "export: \(visibleIdentifiers())")
+            export.tap()
+            XCTAssertTrue(export.waitForEnabled(timeout: 120), "export did not finish: \(visibleIdentifiers())")
+            openTab("history")
+            let delivered = identified("history-empty")
+            XCTAssertTrue(delivered.waitForExistence(timeout: uiWait), "history: \(visibleIdentifiers())")
+            XCTAssertTrue(delivered.label.contains("delivered"), "history: \(delivered.label)")
+            app.segmentedControls.buttons["All"].tap()
+            XCTAssertTrue(app.buttons["history-row"].firstMatch.waitForExistence(timeout: uiWait), "history row")
             return
         }
         let step = identified("test-step-connect")
