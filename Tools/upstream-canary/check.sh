@@ -36,40 +36,78 @@ latest_non_prerelease() {
     --jq '[.[].name | select(test("(?i)rc|beta|alpha") | not)][0] // empty'
 }
 
-open_or_reuse_issue() {
+open_issue_number() {
   local title="$1"
-  local body="$2"
+  gh issue list \
+    --state open \
+    --limit 100 \
+    --search '"QA-22 canary:" in:title' \
+    --json number,title \
+    --template '{{range .}}{{printf "%v\t%s\n" .number .title}}{{end}}' |
+    while IFS=$'\t' read -r number candidate; do
+      if [ "${candidate}" = "${title}" ]; then
+        printf '%s' "${number}"
+        break
+      fi
+    done
+}
+
+# One open issue per canary. A red run rewrites the issue body, so it always names the
+# latest run (scripts/upstream-canary-status.py looks for it there), and comments only
+# when what the canary observes changes. Unchanged red runs add no comment.
+track_issue() {
+  local title="$1"
+  local observed="$2"
+  local body="$3
+
+- Observed version: \`${observed}\`"
   if [ "${dry_run}" = "1" ]; then
     printf 'dry-run would open or update issue: %s\n' "${title}"
     printf '%s\n' "${body}"
     return 0
   fi
-  local existing
-  existing="$(
-    gh issue list \
-      --state open \
-      --limit 100 \
-      --search '"QA-22 canary:" in:title' \
-      --json number,title \
-      --template '{{range .}}{{printf "%v\t%s\n" .number .title}}{{end}}' |
-      while IFS=$'\t' read -r number candidate; do
-        if [ "${candidate}" = "${title}" ]; then
-          printf '%s' "${number}"
-          break
-        fi
-      done
-  )"
-  if [ -n "${existing}" ]; then
-    gh issue comment "${existing}" --body "${body}"
-    printf 'updated tracking issue: #%s\n' "${existing}"
+  local existing previous
+  existing="$(open_issue_number "${title}")"
+  if [ -z "${existing}" ]; then
+    gh issue create --title "${title}" --body "${body}"
     return 0
   fi
-  gh issue create --title "${title}" --body "${body}"
+  previous="$(
+    gh issue view "${existing}" --json body --jq '.body' |
+      sed -n 's/^- Observed version: `\(.*\)`$/\1/p'
+  )"
+  # Comment before the edit: if the comment fails, the next run still sees the change.
+  if [ "${previous}" != "${observed}" ]; then
+    gh issue comment "${existing}" --body "Now observing \`${observed}\` (was \`${previous:-unknown}\`). Run: ${run_url}"
+  fi
+  gh issue edit "${existing}" --body "${body}" >/dev/null
+  printf 'updated tracking issue: #%s\n' "${existing}"
+}
+
+# A green canary closes its open issue, once.
+resolve_issue() {
+  local title="$1"
+  if [ "${dry_run}" = "1" ]; then
+    printf 'dry-run would close issue if open: %s\n' "${title}"
+    return 0
+  fi
+  local existing
+  existing="$(open_issue_number "${title}")"
+  if [ -n "${existing}" ]; then
+    gh issue close "${existing}" --comment "Green again in ${run_url}."
+    printf 'closed tracking issue: #%s\n' "${existing}"
+  fi
 }
 
 if [ -n "${REPORT_SERVICE:-}" ]; then
-  open_or_reuse_issue \
-    "QA-22 canary: ${REPORT_SERVICE} contract divergence" \
+  contract_title="QA-22 canary: ${REPORT_SERVICE} contract divergence"
+  if [ "${REPORT_STATE:-red}" = "green" ]; then
+    resolve_issue "${contract_title}"
+    exit 0
+  fi
+  track_issue \
+    "${contract_title}" \
+    "${REPORT_VERSION:-unknown}" \
     "The nightly contract against ${REPORT_SERVICE} ${REPORT_VERSION:-unknown} failed.
 
 ${REPORT_DETAILS:-See the linked workflow run for details.}
@@ -109,10 +147,14 @@ if [ -z "${mqtt_latest}" ]; then
   exit 1
 fi
 
+ha_title="QA-22 canary: Home Assistant release divergence"
+mqtt_title="QA-22 canary: Mosquitto release divergence"
+
 if [ "${ha_latest}" != "${current}" ]; then
   failed=1
-  open_or_reuse_issue \
-    "QA-22 canary: Home Assistant release divergence" \
+  track_issue \
+    "${ha_title}" \
+    "${ha_latest}" \
     "$(cat <<EOF
 The nightly upstream canary found a Home Assistant stable release that does not match the declared pin.
 
@@ -127,12 +169,15 @@ Bump \`spec/v1.0.0/fixtures/ha-ci/versions.json\` and \`.github/workflows/contai
 This job is a release gate (QA-22), not a required pull-request check.
 EOF
 )"
+else
+  resolve_issue "${ha_title}"
 fi
 
 if [ "${mqtt_latest}" != "${mosquitto_pin}" ]; then
   failed=1
-  open_or_reuse_issue \
-    "QA-22 canary: Mosquitto release divergence" \
+  track_issue \
+    "${mqtt_title}" \
+    "${mqtt_latest}" \
     "$(cat <<EOF
 The nightly upstream canary found a Mosquitto release that does not match the declared pin.
 
@@ -146,6 +191,8 @@ Bump the pin in \`spec/v1.0.0/fixtures/ha-ci/versions.json\` and \`.github/workf
 This job is a release gate (QA-22), not a required pull-request check.
 EOF
 )"
+else
+  resolve_issue "${mqtt_title}"
 fi
 
 if [ "${failed}" -ne 0 ]; then

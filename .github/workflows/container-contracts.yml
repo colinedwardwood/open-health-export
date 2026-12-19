@@ -25,14 +25,14 @@ jobs:
       - name: Start Mosquitto
         run: |
           for attempt in $(seq 1 5); do
-            docker pull eclipse-mosquitto:2.0.22 && break
+            docker pull eclipse-mosquitto:2.0.23 && break
             test "$attempt" -lt 5 || exit 1
             sleep $((attempt * 10))
           done
           docker run -d --name ohe-mosquitto \
             -p 1883:1883 \
             -v "$PWD/spec/v1.0.0/fixtures/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf" \
-            eclipse-mosquitto:2.0.22
+            eclipse-mosquitto:2.0.23
           for _ in $(seq 1 30); do
             python3 -c 'import socket;s=socket.create_connection(("127.0.0.1",1883),2);s.close()' && exit 0
             sleep 1
@@ -50,17 +50,17 @@ jobs:
       - uses: ./.github/actions/setup-swift
         with:
           swift-version: "6.3.3"
-      - name: Start Home Assistant 2026.9.2
+      - name: Start Home Assistant 2026.12.2
         run: |
           for attempt in $(seq 1 5); do
-            docker pull ghcr.io/home-assistant/home-assistant:2026.9.2 && break
+            docker pull ghcr.io/home-assistant/home-assistant:2026.12.2 && break
             test "$attempt" -lt 5 || exit 1
             sleep $((attempt * 10))
           done
           docker run -d --name ohe-ha \
             -p 8123:8123 \
             -v "$PWD/spec/v1.0.0/fixtures/ha-ci:/config" \
-            ghcr.io/home-assistant/home-assistant:2026.9.2
+            ghcr.io/home-assistant/home-assistant:2026.12.2
           for _ in $(seq 1 90); do
             curl -fsS http://127.0.0.1:8123/api/onboarding >/dev/null && exit 0
             sleep 2
@@ -80,17 +80,17 @@ jobs:
       - uses: ./.github/actions/setup-swift
         with:
           swift-version: "6.3.3"
-      - name: Start Home Assistant 2025.9.4
+      - name: Start Home Assistant 2025.12.5
         run: |
           for attempt in $(seq 1 5); do
-            docker pull ghcr.io/home-assistant/home-assistant:2025.9.4 && break
+            docker pull ghcr.io/home-assistant/home-assistant:2025.12.5 && break
             test "$attempt" -lt 5 || exit 1
             sleep $((attempt * 10))
           done
           docker run -d --name ohe-ha \
             -p 8123:8123 \
             -v "$PWD/spec/v1.0.0/fixtures/ha-ci:/config" \
-            ghcr.io/home-assistant/home-assistant:2025.9.4
+            ghcr.io/home-assistant/home-assistant:2025.12.5
           for _ in $(seq 1 90); do
             curl -fsS http://127.0.0.1:8123/api/onboarding >/dev/null && exit 0
             sleep 2

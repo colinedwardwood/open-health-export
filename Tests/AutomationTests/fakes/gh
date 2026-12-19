@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
+# SPDX-License-Identifier: FSL-1.1-ALv2
+"""A fake `gh` for the canary issue tests: keeps issues in $FAKE_GH_STATE."""
+import json
+import os
+import sys
+
+path = os.environ["FAKE_GH_STATE"]
+state = json.load(open(path)) if os.path.exists(path) else {"issues": [], "log": []}
+args = sys.argv[1:]
+state["log"].append(args[:2])
+
+
+def flag(name):
+    return args[args.index(name) + 1] if name in args else None
+
+
+def issue(number):
+    return next(i for i in state["issues"] if i["number"] == int(number))
+
+
+if args[:2] == ["issue", "list"]:
+    for item in state["issues"]:
+        if item["state"] == "open":
+            print(f"{item['number']}\t{item['title']}")
+elif args[:2] == ["issue", "view"]:
+    print(issue(args[2])["body"])
+elif args[:2] == ["issue", "create"]:
+    number = 100 + len(state["issues"])
+    state["issues"].append({
+        "number": number, "title": flag("--title"), "body": flag("--body"),
+        "state": "open", "comments": [],
+    })
+elif args[:2] == ["issue", "edit"]:
+    issue(args[2])["body"] = flag("--body")
+elif args[:2] == ["issue", "comment"]:
+    issue(args[2])["comments"].append(flag("--body"))
+elif args[:2] == ["issue", "close"]:
+    item = issue(args[2])
+    item["state"] = "closed"
+    item["comments"].append(flag("--comment"))
+else:
+    sys.exit(f"fake gh: unsupported {args}")
+json.dump(state, open(path, "w"))
