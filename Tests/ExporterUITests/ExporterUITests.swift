@@ -173,10 +173,21 @@ final class ExporterUITests: XCTestCase {
             app.staticTexts["Allow"],
         ].first { $0.waitForExistence(timeout: 2) }
         guard let allow else { return }
-        for _ in 0 ..< 8 where !allow.isHittable {
-            app.swipeUp()
+        // iOS 27's Allow is a text row at the end of the sheet's own list: scroll that
+        // list, not the app behind it, then tap the row where it is.
+        let sheetList = [app.collectionViews, app.tables]
+            .map { $0.containing(.cell, identifier: "UIA.Health.AuthSheet.AllCategoryButton").firstMatch }
+            .first { $0.exists }
+        for _ in 0 ..< 10 where !allow.isHittable {
+            (sheetList ?? app).swipeUp()
         }
-        allow.tap()
+        allow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let dismissed = NSPredicate(format: "exists == false")
+        let gone = XCTNSPredicateExpectation(predicate: dismissed, object: allow)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [gone], timeout: uiWait), .completed,
+            "Health permission sheet stayed open after tapping Allow"
+        )
     }
 
     /// #47: a Files destination is added from a clean state in six taps or fewer, each
