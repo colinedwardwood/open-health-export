@@ -408,7 +408,9 @@ extension ExportService {
         defer { withExtendedLifetime(folderAccess) {} }
         let scratch = try AppFiles.protectedPayloadDirectory(named: "scratch", under: root)
         let store = try stateStore(root)
-        let context = TemporalContext.deviceHost
+        // #223: the gap's days are local days in the zone of the export that read
+        // them, so they are re-read in that zone, not the one the phone is in now.
+        guard let context = gap.rangeContext else { return .failed }
         let now = Date().ISO8601Format()
         let exporterID = try AppFiles.installationID()
         var owed: [RunDestination] = []

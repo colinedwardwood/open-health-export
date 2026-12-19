@@ -178,6 +178,9 @@ public struct PendingBatch: Sendable, Equatable {
         self.rangeTimeZone = rangeTimeZone
         self.evictionClass = evictionClass
     }
+
+    /// The zone to read the range days in, or nil when it cannot be resolved.
+    public var rangeContext: TemporalContext? { TemporalContext(recordedZone: rangeTimeZone) }
 }
 
 public enum DeliveryState: String, Sendable, Codable, Equatable {
@@ -369,6 +372,8 @@ public struct GapRecord: Sendable {
     public var metric: MetricID
     public var rangeStartDay: String?
     public var rangeEndDay: String?
+    /// The zone the range days are local days in; see `PendingBatch.rangeTimeZone`.
+    public var rangeTimeZone: String?
     public var expectedRecords: Int
 
     public init(
@@ -377,6 +382,7 @@ public struct GapRecord: Sendable {
         metric: MetricID = MetricID(rawValue: ""),
         rangeStartDay: String? = nil,
         rangeEndDay: String? = nil,
+        rangeTimeZone: String? = nil,
         expectedRecords: Int = 0
     ) {
         self.batchID = batchID
@@ -384,8 +390,12 @@ public struct GapRecord: Sendable {
         self.metric = metric
         self.rangeStartDay = rangeStartDay
         self.rangeEndDay = rangeEndDay
+        self.rangeTimeZone = rangeTimeZone
         self.expectedRecords = expectedRecords
     }
+
+    /// The zone to read the range days in, or nil when it cannot be resolved.
+    public var rangeContext: TemporalContext? { TemporalContext(recordedZone: rangeTimeZone) }
 
     /// Queue eviction, TTL expiry, and type purge all copy the pending batch's
     /// count and day extent so `delivered ∪ gap ⊇ read` can be checked later.
@@ -396,6 +406,7 @@ public struct GapRecord: Sendable {
             metric: batch.metric,
             rangeStartDay: batch.rangeStartDay,
             rangeEndDay: batch.rangeEndDay,
+            rangeTimeZone: batch.rangeTimeZone,
             expectedRecords: batch.expectedRecords
         )
     }

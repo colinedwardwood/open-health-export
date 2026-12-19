@@ -55,27 +55,21 @@ enum DeliveryExecutor {
     }
     #endif
 
-    /// The zone a queued batch's day labels were written in: its recorded zone, or UTC
-    /// for a batch queued before zones were recorded. A zone this host cannot resolve
-    /// is a refusal, never a guess (#223).
+    /// A queued batch's labels are read in the zone that wrote them. A zone this host
+    /// cannot resolve is a refusal, never a guess (#223).
     private static func rangeContext(
         of batch: PendingBatch,
         scope: DestinationExportScope
     ) throws -> TemporalContext {
-        guard let identifier = batch.rangeTimeZone else { return .utc }
-        guard TimeZone(identifier: identifier) != nil else {
+        guard let context = batch.rangeContext else {
             throw ExportScopeViolation.rangeDayMalformed(
                 destinationID: scope.destinationID,
                 metric: batch.metric,
                 boundary: .rangeStart,
-                value: identifier
+                value: batch.rangeTimeZone ?? ""
             )
         }
-        return TemporalContext(
-            timeZoneIdentifier: identifier,
-            localeIdentifier: "en_US_POSIX",
-            tzDatabaseVersion: TemporalContext.hostTzDatabaseVersion
-        )
+        return context
     }
 
     private static func sendImpl(

@@ -64,6 +64,22 @@ public struct TemporalContext: Sendable {
         )
     }
 
+    /// The context of a zone recorded with stored day labels (#223): UTC when none was
+    /// recorded, which is what labels written before then are. Nil for a zone this host
+    /// cannot resolve, so a caller refuses rather than guesses.
+    public init?(recordedZone identifier: String?) {
+        guard let identifier else {
+            self = .utc
+            return
+        }
+        guard TimeZone(identifier: identifier) != nil else { return nil }
+        self.init(
+            timeZoneIdentifier: identifier,
+            localeIdentifier: "en_US_POSIX",
+            tzDatabaseVersion: Self.hostTzDatabaseVersion
+        )
+    }
+
     /// The `yyyy-MM-dd` day containing `date` in this context's zone. Every day key
     /// (census, emitted index, aggregate plans, "today") comes from here, so they all
     /// agree with the bucket bounds (#223). Loops over many records use `dayKeys()`.

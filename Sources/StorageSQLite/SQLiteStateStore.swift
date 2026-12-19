@@ -144,6 +144,7 @@ public final class SQLiteStateStore: StateStore, @unchecked Sendable {
         ("gaps", "range_start_day", "TEXT"),
         ("gaps", "range_end_day", "TEXT"),
         ("gaps", "expected_records", "INTEGER NOT NULL DEFAULT 0"),
+        ("gaps", "range_time_zone", "TEXT"),
         ("journal", "trigger", "TEXT NOT NULL DEFAULT 'manual'"),
         ("journal", "samples_read", "INTEGER NOT NULL DEFAULT 0"),
         ("journal", "samples_committed", "INTEGER NOT NULL DEFAULT 0"),
@@ -304,7 +305,8 @@ public final class SQLiteStateStore: StateStore, @unchecked Sendable {
                 metric TEXT NOT NULL DEFAULT '',
                 range_start_day TEXT,
                 range_end_day TEXT,
-                expected_records INTEGER NOT NULL DEFAULT 0
+                expected_records INTEGER NOT NULL DEFAULT 0,
+                range_time_zone TEXT
             );
             CREATE TABLE IF NOT EXISTS emitted_index (
                 uuid TEXT PRIMARY KEY,
@@ -829,7 +831,7 @@ private final class SQLiteTransaction: StateTransaction {
 
     func loadGaps() throws -> [GapRecord] {
         let stmt = try store.prepare(
-            "SELECT batch_id, range_description, metric, range_start_day, range_end_day, expected_records FROM gaps ORDER BY rowid;"
+            "SELECT batch_id, range_description, metric, range_start_day, range_end_day, expected_records, range_time_zone FROM gaps ORDER BY rowid;"
         )
         defer { sqlite3_finalize(stmt) }
         var gaps: [GapRecord] = []
@@ -841,6 +843,7 @@ private final class SQLiteTransaction: StateTransaction {
                     metric: MetricID(rawValue: text(stmt, 2)),
                     rangeStartDay: optionalText(stmt, 3),
                     rangeEndDay: optionalText(stmt, 4),
+                    rangeTimeZone: optionalText(stmt, 6),
                     expectedRecords: Int(sqlite3_column_int64(stmt, 5))
                 )
             )
@@ -872,7 +875,7 @@ private final class SQLiteTransaction: StateTransaction {
             throw error
         }
         let stmt = try store.prepare(
-            "INSERT INTO gaps (batch_id, range_description, metric, range_start_day, range_end_day, expected_records) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(batch_id) DO UPDATE SET range_description = excluded.range_description, metric = excluded.metric, range_start_day = excluded.range_start_day, range_end_day = excluded.range_end_day, expected_records = excluded.expected_records;"
+            "INSERT INTO gaps (batch_id, range_description, metric, range_start_day, range_end_day, expected_records, range_time_zone) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(batch_id) DO UPDATE SET range_description = excluded.range_description, metric = excluded.metric, range_start_day = excluded.range_start_day, range_end_day = excluded.range_end_day, expected_records = excluded.expected_records, range_time_zone = excluded.range_time_zone;"
         )
         defer { sqlite3_finalize(stmt) }
         bindText(stmt, 1, batchID.rawValue)
@@ -881,6 +884,7 @@ private final class SQLiteTransaction: StateTransaction {
         bindOptionalText(stmt, 4, recording.rangeStartDay)
         bindOptionalText(stmt, 5, recording.rangeEndDay)
         sqlite3_bind_int64(stmt, 6, sqlite3_int64(recording.expectedRecords))
+        bindOptionalText(stmt, 7, recording.rangeTimeZone)
         try stepDone(stmt)
     }
 

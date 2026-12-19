@@ -294,3 +294,27 @@ private func reconcileAfterFlyingToTokyo(observedDays: [String: [SampleRecord]])
     #expect(payload.contains("\"kind\":\"tombstone\""))
     #expect(payload.contains(lateEveningSteps().key.uuid))
 }
+
+/// An evicted batch's gap keeps the batch's zone, through SQLite too, so its days are
+/// re-read in the zone that first read them.
+@Test func anEvictionGapKeepsTheBatchsZone() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ohe-travel-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = try SQLiteStateStore(path: root.appendingPathComponent("state.sqlite").path)
+    let batch = try queuedBatch(day: "2026-01-15", zone: "America/Los_Angeles", in: root)
+    try await store.transact { tx in
+        try tx.enqueuePending(batch)
+        try tx.evict(batch.id, recording: GapRecord(evicting: batch, rangeDescription: "queue_eviction"))
+    }
+    let gap = try #require(try await store.transact { try $0.loadGaps() }.first)
+    #expect(gap.rangeTimeZone == "America/Los_Angeles")
+    #expect(gap.rangeContext?.timeZoneIdentifier == "America/Los_Angeles")
+}
+
+/// No recorded zone reads as UTC; an unresolvable one reads as nothing.
+@Test func aRecordedZoneResolvesOrRefuses() {
+    #expect(TemporalContext(recordedZone: nil)?.timeZoneIdentifier == "UTC")
+    #expect(TemporalContext(recordedZone: "Asia/Tokyo")?.timeZoneIdentifier == "Asia/Tokyo")
+    #expect(TemporalContext(recordedZone: "Mars/Olympus_Mons") == nil)
+}
