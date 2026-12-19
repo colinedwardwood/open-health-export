@@ -166,7 +166,7 @@ struct FilesSetupScreen: View {
                 .disabled(setup.testing)
                 .accessibilityIdentifier("files-choose-folder")
             } footer: {
-                SectionFooter("Exports are written as JSON Lines files to a folder On My iPhone. Folders in iCloud Drive can't be used.")
+                SectionFooter("Exports are written as JSON Lines files to a folder On My \(DeviceNoun.current). Folders in iCloud Drive can't be used.")
             }
             if let refusal = setup.iCloudRefusal {
                 Section {

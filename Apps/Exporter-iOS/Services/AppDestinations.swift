@@ -32,9 +32,9 @@ enum LocalExportFolderError: LocalizedError {
         case .inaccessible:
             "The archive folder is no longer accessible. Choose it again in Files."
         case .chosenInICloud:
-            "This folder is in iCloud Drive. Health data written here would leave \(DeviceNoun.thisDevice), so KeepMyMetrics can't export to it. Choose a folder On My iPhone, or a server you run."
+            "This folder is in iCloud Drive. Health data written here would leave \(DeviceNoun.thisDevice), so KeepMyMetrics can't export to it. Choose a folder On My \(DeviceNoun.current), or a server you run."
         case .inICloud:
-            "The archive folder is in iCloud Drive, and KeepMyMetrics no longer exports there. Open the destination and choose a folder On My iPhone."
+            "The archive folder is in iCloud Drive, and KeepMyMetrics no longer exports there. Open the destination and choose a folder On My \(DeviceNoun.current)."
         }
     }
 }
