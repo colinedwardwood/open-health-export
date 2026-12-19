@@ -373,3 +373,28 @@ private func loopbackEndpoint(_ port: UInt16) throws -> StreamEndpoint {
     #expect(ContinuousClock.now - started < .seconds(10))
 }
 #endif
+
+/// A receive still waiting on a connection that was closed and replaced must not close
+/// the replacement when it fails: the OS reuses the closed descriptor's number, so the
+/// stream tells connections apart by generation, not by descriptor.
+@Test(.timeLimit(.minutes(1))) func aStaleFailureLeavesThePOSIXStreamsNewConnectionOpen() async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    let stream = POSIXByteStream(endpoint: try loopbackEndpoint(port))
+    try await stream.open()
+    let first = try #require(acceptWithin(listener, seconds: 5))
+    defer { close(first) }
+    let stale = Task { try await stream.receive(max: 16) }
+    try await Task.sleep(for: .milliseconds(200))
+    await stream.close()
+    try await stream.open()
+    let second = try #require(acceptWithin(listener, seconds: 5))
+    defer { close(second) }
+    _ = try? await stale.value
+    try await stream.send(Data("still".utf8))
+    #expect(acceptWithin(listener, seconds: 1) == nil, "the stale failure closed the new connection")
+    var buffer = [UInt8](repeating: 0, count: 16)
+    let n = recv(second, &buffer, buffer.count, 0)
+    #expect(String(decoding: buffer.prefix(max(n, 0)), as: UTF8.self) == "still")
+    await stream.close()
+}

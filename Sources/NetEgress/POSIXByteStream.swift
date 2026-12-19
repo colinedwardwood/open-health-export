@@ -17,6 +17,10 @@ public actor POSIXByteStream: ByteStream {
     private let endpoint: StreamEndpoint
     private let resolver: any AddressResolver
     private var fd: Int32 = -1
+    /// Bumped by each successful `open()`. A descriptor number is reused by the OS once it
+    /// is closed, so a late failure from a replaced connection is recognised by this
+    /// instead.
+    private var generation = 0
 
     public init(endpoint: StreamEndpoint, resolver: any AddressResolver = SystemAddressResolver()) {
         self.endpoint = endpoint
@@ -41,13 +45,14 @@ public actor POSIXByteStream: ByteStream {
             )
             return try Self.connect(host: address, port: port, numericHost: policy == .requireLocal)
         }
+        generation += 1
     }
 
     public func send(_ data: Data) async throws {
         try await open()
         EgressAttemptLog.record(kind: .byteStream, host: endpoint.host, bytes: data.count)
         let socket = fd
-        try await dropOnFailure(socket) {
+        try await dropOnFailure(generation) {
             try data.withUnsafeBytes { raw in
                 var sent = 0
                 let total = raw.count
@@ -65,7 +70,7 @@ public actor POSIXByteStream: ByteStream {
     public func receive(max: Int) async throws -> Data {
         try await open()
         let socket = fd
-        return try await dropOnFailure(socket) {
+        return try await dropOnFailure(generation) {
             try Self.wait(fd: socket, events: Int16(POLLIN))
             var buffer = [UInt8](repeating: 0, count: max)
             let n = buffer.withUnsafeMutableBytes { raw in
@@ -86,18 +91,18 @@ public actor POSIXByteStream: ByteStream {
         }
     }
 
-    /// Runs `work` on `socket` and closes the socket if it fails: a failed send, a timeout
-    /// or a peer that hung up leaves a connection nothing can use again, so the next call
-    /// opens a fresh one instead of failing on the dead one (#257). A socket that a
-    /// concurrent call already replaced is left alone.
+    /// Runs `work` on the connection of `generation` and closes it if it fails: a failed
+    /// send, a timeout or a peer that hung up leaves a connection nothing can use again,
+    /// so the next call opens a fresh one instead of failing on the dead one (#257). A
+    /// connection that a concurrent call already replaced is left alone.
     private func dropOnFailure<T: Sendable>(
-        _ socket: Int32,
+        _ generation: Int,
         _ work: @escaping @Sendable () throws -> T
     ) async throws -> T {
         do {
             return try await Self.offPool(work)
         } catch {
-            if fd == socket { await close() }
+            if generation == self.generation { await close() }
             throw error
         }
     }
