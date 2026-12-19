@@ -291,12 +291,7 @@ private func writeStreamPayload(uuid: String) throws -> (URL, BatchID) {
 @Test func aWriteToAPeerThatClosedFailsInsteadOfRaisingSIGPIPE() async throws {
     let (listener, port) = try #require(LoopbackListener.open())
     defer { close(listener) }
-    let endpoint = try StreamEndpoint.parse(
-        "mqtt://127.0.0.1:\(port)",
-        allowedHosts: ["127.0.0.1"],
-        allowInsecure: true
-    )
-    let stream = POSIXByteStream(endpoint: endpoint)
+    let stream = POSIXByteStream(endpoint: try loopbackEndpoint(port))
     try await stream.open()
     // Accept and close with a zero linger, so the peer resets the connection at once.
     let peer = accept(listener, nil, nil)

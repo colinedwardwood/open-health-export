@@ -82,6 +82,10 @@ public actor NWByteStream: ByteStream {
     private var receiveContinuation: CheckedContinuation<Data, Error>?
     private var receiveToken = 0
     private var sendContinuation: CheckedContinuation<Void, Error>?
+    /// Bumped by each `open()`, so a callback from a connection replaced since then can be
+    /// told apart from the current one's. A counter, not the connection's identity: a freed
+    /// connection's address can be reused by the next one.
+    private var generation = 0
     private var sendToken = 0
     private var isReady = false
     private var resolvedAddress: String?
@@ -158,9 +162,10 @@ public actor NWByteStream: ByteStream {
             )
         }
         self.connection = connection
+        generation += 1
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             openContinuation = continuation
-            let id = ObjectIdentifier(connection)
+            let id = generation
             connection.stateUpdateHandler = { [weak self] state in
                 Task { await self?.handle(state: state, of: id) }
             }
@@ -182,7 +187,7 @@ public actor NWByteStream: ByteStream {
         guard let connection else { throw StreamError.notOpen }
         sendToken += 1
         let token = sendToken
-        let id = ObjectIdentifier(connection)
+        let id = generation
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             sendContinuation = continuation
             connection.send(content: data, completion: .contentProcessed { [weak self] error in
@@ -197,7 +202,7 @@ public actor NWByteStream: ByteStream {
         guard let connection else { throw StreamError.notOpen }
         receiveToken += 1
         let token = receiveToken
-        let id = ObjectIdentifier(connection)
+        let id = generation
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
             receiveContinuation = continuation
             connection.receive(minimumIncompleteLength: 1, maximumLength: max) { [weak self] data, _, isComplete, error in
@@ -230,8 +235,8 @@ public actor NWByteStream: ByteStream {
 
     /// Only the current connection's states count: a replaced connection's late
     /// `.cancelled` would otherwise fail the open of the one that replaced it.
-    private func handle(state: NWConnection.State, of id: ObjectIdentifier) {
-        guard let current = connection, ObjectIdentifier(current) == id else { return }
+    private func handle(state: NWConnection.State, of id: Int) {
+        guard isCurrent(id) else { return }
         switch state {
         case .ready:
             finishOpen(nil)
@@ -255,9 +260,12 @@ public actor NWByteStream: ByteStream {
     }
 
     /// A send or receive failed on `id`. One replaced since then is left alone.
-    private func dropIfCurrent(_ id: ObjectIdentifier) {
-        guard let connection, ObjectIdentifier(connection) == id else { return }
-        drop()
+    private func dropIfCurrent(_ id: Int) {
+        if isCurrent(id) { drop() }
+    }
+
+    private func isCurrent(_ id: Int) -> Bool {
+        connection != nil && id == generation
     }
 
     /// A TLS failure after we saw an identity that does not satisfy the pin is a pin change,
@@ -302,7 +310,7 @@ public actor NWByteStream: ByteStream {
         }
     }
 
-    private func finishSend(token: Int, of id: ObjectIdentifier, error: NWError?) {
+    private func finishSend(token: Int, of id: Int, error: NWError?) {
         guard token == sendToken, let continuation = sendContinuation else { return }
         sendContinuation = nil
         if let error {
@@ -332,7 +340,7 @@ public actor NWByteStream: ByteStream {
 
     private func finishReceive(
         token: Int,
-        of id: ObjectIdentifier,
+        of id: Int,
         data: Data?,
         isComplete: Bool,
         error: NWError?
