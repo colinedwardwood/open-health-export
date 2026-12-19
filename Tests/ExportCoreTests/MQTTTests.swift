@@ -323,6 +323,17 @@ import WireFormat
     ])
 }
 
+/// At QoS 0 nothing confirms the broker kept the config, so every batch sends it again
+/// rather than risk a run where Home Assistant never sees it.
+@Test func mqttSinkAtQoS0SendsTheRetainedConfigWithEveryBatch() async throws {
+    let now = haInstant()
+    let broker = LoopbackMQTTBroker()
+    let sink = MQTTSink(destination: try haMQTTDestination(now: now, qos: .atMostOnce), pipe: broker)
+    _ = try await sendTodaysBatches(["b1", "b2"], now: now, via: sink)
+    let configs = await broker.published.filter { $0.topic == "homeassistant/device/6b1c2d3e/config" }
+    #expect(configs.count == 2)
+}
+
 /// A config publish that failed is not counted as sent: the next batch sends it again.
 @Test func mqttSinkResendsTheRetainedConfigAfterItFailed() async throws {
     let now = haInstant()
@@ -341,12 +352,13 @@ import WireFormat
     ])
 }
 
-private func haMQTTDestination(now: Date) throws -> MQTTDestination {
+private func haMQTTDestination(now: Date, qos: MQTTQoS = .atLeastOnce) throws -> MQTTDestination {
     try MQTTDestination(
         urlString: "mqtts://broker.example:8883",
         allowedHosts: ["broker.example"],
         clientID: "c1",
         topic: "ohe/health",
+        qos: qos,
         homeAssistant: HomeAssistantPublishing(configuration: try haConfiguration(), now: { now })
     )
 }

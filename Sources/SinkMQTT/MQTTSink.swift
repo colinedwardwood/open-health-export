@@ -252,8 +252,8 @@ actor MQTTPipeGate {
 /// The retained messages this sink has already published, by topic. A retained message
 /// stays on the broker, so a run sends the Home Assistant device config and status once,
 /// not after each of its batches: every one makes Home Assistant rediscover the device
-/// (#258). A sink lasts one run, so a broker that lost its retained messages gets them
-/// again on the next run.
+/// (#258). Only acknowledged publishes count, so at QoS 0 they follow every batch. A sink
+/// lasts one run, so a broker that lost its retained messages gets them again next run.
 actor RetainedMessagesSent {
     private var payloads: [String: Data] = [:]
 
@@ -375,7 +375,9 @@ public struct MQTTSink: DestinationSink, Sendable {
                 qos: destination.qos,
                 retain: message.retain
             )
-            await retained.record(message)
+            // At QoS 0 a publish only says the bytes were written, so a dropped config is
+            // sent again with the next batch instead of being skipped for the whole run.
+            if destination.confirmsDelivery { await retained.record(message) }
         }
     }
 
