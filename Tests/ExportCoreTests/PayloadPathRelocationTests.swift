@@ -10,10 +10,25 @@ import Testing
 /// #211: iOS moves the app container on reinstall and on some updates. A pending batch
 /// must still find its payload in the new container, or every run fails on it.
 @Suite struct PayloadPathRelocationTests {
-    private func container() -> URL {
-        FileManager.default.temporaryDirectory
+    /// A fresh `<container>/OpenHealthExporter` folder; remove its parent when done.
+    private func folder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("ohe-container-\(UUID().uuidString)")
             .appendingPathComponent("OpenHealthExporter", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    private func remove(_ folders: URL...) {
+        for folder in folders { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+    }
+
+    private func store(in folder: URL) throws -> SQLiteStateStore {
+        try SQLiteStateStore(path: folder.appendingPathComponent("state.sqlite").path)
+    }
+
+    private func payload(in folder: URL) -> String {
+        folder.appendingPathComponent("scratch/batch.ndjson").path
     }
 
     private func batch(_ path: String) -> PendingBatch {
@@ -26,47 +41,53 @@ import Testing
     }
 
     @Test func aPendingPayloadIsFoundAfterTheContainerMoves() async throws {
-        let old = container()
-        let moved = container()
-        defer {
-            try? FileManager.default.removeItem(at: old.deletingLastPathComponent())
-            try? FileManager.default.removeItem(at: moved.deletingLastPathComponent())
-        }
-        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
-        let payload = old.appendingPathComponent("scratch/batch.ndjson").path
-        do {
-            let store = try SQLiteStateStore(path: old.appendingPathComponent("state.sqlite").path)
-            try await store.transact { try $0.enqueuePending(batch(payload)) }
-        }
-        try FileManager.default.createDirectory(
-            at: moved.deletingLastPathComponent(), withIntermediateDirectories: true
-        )
+        let old = try folder()
+        let moved = try folder()
+        defer { remove(old, moved) }
+        try await store(in: old).transact { try $0.enqueuePending(batch(payload(in: old))) }
+        try FileManager.default.removeItem(at: moved)
         try FileManager.default.moveItem(at: old, to: moved)
 
-        let store = try SQLiteStateStore(path: moved.appendingPathComponent("state.sqlite").path)
-        let found = try await store.transact { try $0.pendingBatches() }
-        #expect(found.map(\.payloadURL) == [moved.appendingPathComponent("scratch/batch.ndjson").path])
+        let found = try await store(in: moved).transact { try $0.pendingBatches() }
+        #expect(found.map(\.payloadURL) == [payload(in: moved)])
+    }
+
+    @Test func aRunsSavedPayloadIsFoundAfterTheContainerMoves() async throws {
+        let old = try folder()
+        let moved = try folder()
+        defer { remove(old, moved) }
+        let saved = old.appendingPathComponent("scratch/history-payloads/run.ndjson").path
+        try await store(in: old).transact {
+            try $0.appendJournal(RunEvent(
+                runID: RunID(rawValue: "r1"), outcomeKind: "success", detail: "",
+                facts: RunHistoryFacts(payloadPath: saved)
+            ))
+        }
+        try FileManager.default.removeItem(at: moved)
+        try FileManager.default.moveItem(at: old, to: moved)
+
+        let events = try await store(in: moved).transact { try $0.unprojectedJournal(limit: 10) }
+        #expect(events.map(\.facts.payloadPath) == [moved.appendingPathComponent("scratch/history-payloads/run.ndjson").path])
     }
 
     @Test func aPathWrittenAbsoluteBeforeTheMoveIsReRooted() async throws {
-        let current = container()
-        defer { try? FileManager.default.removeItem(at: current.deletingLastPathComponent()) }
-        try FileManager.default.createDirectory(at: current, withIntermediateDirectories: true)
-        let store = try SQLiteStateStore(path: current.appendingPathComponent("state.sqlite").path)
+        let current = try folder()
+        defer { remove(current) }
         // What an earlier build stored: the old container's absolute path.
         let earlier = "/var/mobile/Containers/Data/Application/OLD/Library/Application Support/OpenHealthExporter/scratch/batch.ndjson"
+        let store = try store(in: current)
         try await store.transact { try $0.enqueuePending(batch(earlier)) }
         let found = try await store.transact { try $0.pendingBatches() }
-        #expect(found.map(\.payloadURL) == [current.appendingPathComponent("scratch/batch.ndjson").path])
+        #expect(found.map(\.payloadURL) == [payload(in: current)])
     }
 
     @Test func aPayloadOutsideTheStoreFolderKeepsItsPath() async throws {
-        let current = container()
-        defer { try? FileManager.default.removeItem(at: current.deletingLastPathComponent()) }
-        try FileManager.default.createDirectory(at: current, withIntermediateDirectories: true)
-        let store = try SQLiteStateStore(path: current.appendingPathComponent("state.sqlite").path)
+        let current = try folder()
+        defer { remove(current) }
         let elsewhere = "/tmp/elsewhere/batch.ndjson"
+        let store = try store(in: current)
         try await store.transact { try $0.enqueuePending(batch(elsewhere)) }
-        #expect(try await store.transact { try $0.pendingBatches() }.map(\.payloadURL) == [elsewhere])
+        let found = try await store.transact { try $0.pendingBatches() }
+        #expect(found.map(\.payloadURL) == [elsewhere])
     }
 }

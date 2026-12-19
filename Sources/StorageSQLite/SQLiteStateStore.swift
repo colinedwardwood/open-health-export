@@ -57,12 +57,19 @@ public final class SQLiteStateStore: StateStore, @unchecked Sendable {
     fileprivate var db: OpaquePointer?
     private let policy: SQLiteOpenPolicy
     private let transactionLock = NSLock()
-    /// The folder the database file is in. Payload paths under it are kept relative.
-    fileprivate let directory: String
+    /// The database file's folder with a trailing slash, or nil for a bare file name.
+    /// Payload paths under it are kept relative. This relies on every scratch directory
+    /// being under the store's folder, as `AppFiles.protectedPayloadDirectory(under:)`
+    /// puts it; a payload elsewhere keeps its absolute path.
+    private let directoryPrefix: String?
+    /// `/<folder name>/`, to find where an absolute path from a moved container re-roots.
+    private let movedContainerMarker: String
 
     public init(path: String, policy: SQLiteOpenPolicy = SQLiteOpenPolicy()) throws {
         self.policy = policy
-        directory = (path as NSString).deletingLastPathComponent
+        let directory = (path as NSString).deletingLastPathComponent
+        directoryPrefix = directory.isEmpty ? nil : directory + "/"
+        movedContainerMarker = "/" + (directory as NSString).lastPathComponent + "/"
         var flags: Int32 = SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX
         if let extra = policy.protectionClassFlag {
             flags |= extra
@@ -491,8 +498,7 @@ public final class SQLiteStateStore: StateStore, @unchecked Sendable {
     /// with "no such file" while its payload sat in the new container (#211). So payload
     /// paths under the store's folder are kept relative to it.
     fileprivate func storedPayloadPath(_ path: String) -> String {
-        let prefix = directory + "/"
-        guard !directory.isEmpty, path.hasPrefix(prefix) else { return path }
+        guard let prefix = directoryPrefix, path.hasPrefix(prefix) else { return path }
         return String(path.dropFirst(prefix.count))
     }
 
@@ -500,12 +506,13 @@ public final class SQLiteStateStore: StateStore, @unchecked Sendable {
     /// were kept relative is re-rooted at the store's folder when it names a file under
     /// a folder of the same name somewhere else (the container before it moved).
     fileprivate func resolvedPayloadPath(_ stored: String) -> String {
-        guard !directory.isEmpty else { return stored }
-        guard stored.hasPrefix("/") else { return directory + "/" + stored }
-        if stored.hasPrefix(directory + "/") { return stored }
-        let marker = "/" + (directory as NSString).lastPathComponent + "/"
-        guard let range = stored.range(of: marker, options: .backwards) else { return stored }
-        return directory + "/" + stored[range.upperBound...]
+        guard let prefix = directoryPrefix else { return stored }
+        guard stored.hasPrefix("/") else { return prefix + stored }
+        // Already under the folder: the marker search below could match a subfolder
+        // of the same name and re-root it wrongly.
+        if stored.hasPrefix(prefix) { return stored }
+        guard let range = stored.range(of: movedContainerMarker, options: .backwards) else { return stored }
+        return prefix + stored[range.upperBound...]
     }
 
     fileprivate func prepare(_ sql: String) throws -> OpaquePointer {
@@ -553,6 +560,19 @@ private final class SQLiteTransaction: StateTransaction {
 
     init(store: SQLiteStateStore) {
         self.store = store
+    }
+
+    /// Every read of a stored payload path goes through here, so none misses the
+    /// container-move resolution.
+    private func payloadPath(_ stmt: OpaquePointer, _ column: Int32) -> String {
+        store.resolvedPayloadPath(text(stmt, column))
+    }
+
+    /// A run's saved payload lives in the scratch folder too (`history-payloads`).
+    private func resolvedFacts(_ facts: RunHistoryFacts) -> RunHistoryFacts {
+        var facts = facts
+        facts.payloadPath = facts.payloadPath.map(store.resolvedPayloadPath)
+        return facts
     }
 
     func loadCursor(metric: MetricID) throws -> CursorSnapshot? {
@@ -714,7 +734,7 @@ private final class SQLiteTransaction: StateTransaction {
         while sqlite3_step(stmt) == SQLITE_ROW {
             let batch = PendingBatch(
                 id: BatchID(rawValue: text(stmt, 0)),
-                payloadURL: store.resolvedPayloadPath(text(stmt, 1)),
+                payloadURL: payloadPath(stmt, 1),
                 expectedRecords: Int(sqlite3_column_int64(stmt, 2)),
                 byteCount: Int(sqlite3_column_int64(stmt, 3)),
                 metric: MetricID(rawValue: text(stmt, 4)),
@@ -812,7 +832,7 @@ private final class SQLiteTransaction: StateTransaction {
         guard sqlite3_step(payload) == SQLITE_ROW else {
             return DeliverySettlement(batchReleased: true)
         }
-        let path = store.resolvedPayloadPath(text(payload, 0))
+        let path = payloadPath(payload, 0)
         let delete = try store.prepare("DELETE FROM pending_batches WHERE batch_id = ?;")
         defer { sqlite3_finalize(delete) }
         bindText(delete, 1, receipt.deliveryID.batchID.rawValue)
@@ -830,7 +850,7 @@ private final class SQLiteTransaction: StateTransaction {
             batches.append(
                 PendingBatch(
                     id: BatchID(rawValue: text(stmt, 0)),
-                    payloadURL: store.resolvedPayloadPath(text(stmt, 1)),
+                    payloadURL: payloadPath(stmt, 1),
                     expectedRecords: Int(sqlite3_column_int64(stmt, 2)),
                     byteCount: Int(sqlite3_column_int64(stmt, 3)),
                     metric: MetricID(rawValue: text(stmt, 4)),
@@ -953,7 +973,7 @@ private final class SQLiteTransaction: StateTransaction {
         guard sqlite3_step(payload) == SQLITE_ROW else {
             return DeliverySettlement(batchReleased: false)
         }
-        let path = store.resolvedPayloadPath(text(payload, 0))
+        let path = payloadPath(payload, 0)
         let delete = try store.prepare(
             "DELETE FROM pending_batches WHERE batch_id = ? AND expected_records <= ?;"
         )
@@ -1027,7 +1047,9 @@ private final class SQLiteTransaction: StateTransaction {
         } else {
             sqlite3_bind_null(stmt, 10)
         }
-        bindOptionalText(stmt, 11, event.facts.jsonString())
+        var facts = event.facts
+        facts.payloadPath = facts.payloadPath.map(store.storedPayloadPath)
+        bindOptionalText(stmt, 11, facts.jsonString())
         try stepDone(stmt)
         // OBS-02: enforced here because this is the one place every journal row goes
         // through. Six call sites across the engine append runs, census records, queue
@@ -1607,11 +1629,11 @@ private final class SQLiteTransaction: StateTransaction {
                     projectedAtEpoch: sqlite3_column_type(stmt, 9) == SQLITE_NULL
                         ? nil
                         : sqlite3_column_double(stmt, 9),
-                    facts: RunHistoryFacts.decode(
+                    facts: resolvedFacts(RunHistoryFacts.decode(
                         sqlite3_column_type(stmt, 10) == SQLITE_NULL
                             ? nil
                             : text(stmt, 10)
-                    )
+                    ))
                 )
             )
         }
@@ -1764,7 +1786,7 @@ private final class SQLiteTransaction: StateTransaction {
         defer { sqlite3_finalize(stmt) }
         var urls: [String] = []
         while sqlite3_step(stmt) == SQLITE_ROW {
-            urls.append(store.resolvedPayloadPath(text(stmt, 0)))
+            urls.append(payloadPath(stmt, 0))
         }
         let ledger = try loadLedger()
         let destroyedCount = ledger.count
