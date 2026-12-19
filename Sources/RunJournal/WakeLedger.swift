@@ -22,7 +22,15 @@ public struct WakeLedger: Sendable {
         self.path = path
     }
 
+    /// Observer callbacks for different types arrive at once, so appends are taken one
+    /// at a time: two creating the file, or seeking to the same end, would lose a line.
+    private static let appendLock = NSLock()
+
     public func append(_ record: WakeRecord) throws {
+        try Self.appendLock.withLock { try appendUnlocked(record) }
+    }
+
+    private func appendUnlocked(_ record: WakeRecord) throws {
         let line = "\(record.trigger.rawValue) \(record.atEpoch)\n"
         let url = URL(fileURLWithPath: path)
         if !FileManager.default.fileExists(atPath: path) {

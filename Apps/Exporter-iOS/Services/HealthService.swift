@@ -42,6 +42,11 @@ struct HealthService: Sendable {
         WakeLedger(path: try root().appendingPathComponent("wake-ledger.log").path)
     }
 
+    /// #208: observer wakes whose export outlasted the acknowledgement budget.
+    func wakeBudgetOverruns() throws -> WakeLedger {
+        WakeLedger(path: try root().appendingPathComponent("wake-budget-overruns.log").path)
+    }
+
     /// R-44: checks the tracked grant for a revocation and, if one happened, drops what
     /// was owed, stops background delivery and tells the user. True when revoked.
     @discardableResult
@@ -118,7 +123,9 @@ struct HealthService: Sendable {
         onWake: @escaping @Sendable (MetricID) async -> Void
     ) async throws -> HealthKitObserverCoordinator {
         let coordinator = HealthKitObserverCoordinator(
-            wakeLedger: try wakeLedger()
+            wakeLedger: try wakeLedger(),
+            overrunLedger: try wakeBudgetOverruns(),
+            holdForWork: ObserverWakeHold.begin
         )
         let metrics = try await selectedMetrics()
         guard !metrics.isEmpty else {

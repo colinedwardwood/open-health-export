@@ -5,6 +5,7 @@ import CoreDomain
 import DiagnosticBundle
 import Foundation
 import NetEgress
+import RunJournal
 
 /// The Settings > Diagnostics content: what the screen lists and what the share sheet
 /// hands over are the same lines. Every line is built from allowlisted fields only. The
@@ -14,6 +15,8 @@ public struct DiagnosticsReport: Sendable, Equatable {
     public var buildLines: [String]
     public var exportLines: [String]
     public var launchLines: [String]
+    /// #208: observer exports that ran past HealthKit's acknowledgement budget.
+    public var wakeLines: [String]
     public var networkLines: [String]
 
     public static let title = "KeepMyMetrics diagnostics"
@@ -27,6 +30,7 @@ public struct DiagnosticsReport: Sendable, Equatable {
             ("Build", buildLines),
             ("Last exports", exportLines),
             ("Launch failures", launchLines),
+            ("Background wakes", wakeLines),
             ("Network activity (hosts withheld)", networkLines),
         ]
         return ([Self.title] + sections.map { title, lines in
@@ -38,7 +42,8 @@ public struct DiagnosticsReport: Sendable, Equatable {
     public static func make(
         bundlePayload: Data,
         launchIssues: [LaunchIssue],
-        network: [NetworkActivityRow]
+        network: [NetworkActivityRow],
+        wakeBudgetOverruns: [WakeRecord] = []
     ) -> DiagnosticsReport {
         let document = (try? JSONSerialization.jsonObject(with: bundlePayload)) as? [String: Any] ?? [:]
         let header = document["header"] as? [String: Any] ?? [:]
@@ -65,6 +70,10 @@ public struct DiagnosticsReport: Sendable, Equatable {
             let code = issue.errorCode.map { " code=" + LaunchFailureRecorder.sanitizedCode($0) } ?? ""
             return "\(issue.stage.rawValue) errorClass=\(errorClass)\(code) at \(when)"
         }
+        let wakeLines: [String] = wakeBudgetOverruns.map(\.atEpoch).max().map { last in
+            let when = Date(timeIntervalSince1970: last).ISO8601Format()
+            return ["observer_wake_budget exceeded=\(wakeBudgetOverruns.count) last at \(when)"]
+        } ?? []
         let networkLines = network.enumerated().map { index, row in
             "destination \(index + 1): \(row.kinds.sorted().joined(separator: ",")) · \(row.count) attempts · \(row.bytes) bytes"
         }
@@ -72,6 +81,7 @@ public struct DiagnosticsReport: Sendable, Equatable {
             buildLines: buildLines,
             exportLines: exportLines.isEmpty ? [noneLine] : exportLines,
             launchLines: launchLines.isEmpty ? [noneLine] : launchLines,
+            wakeLines: wakeLines.isEmpty ? [noneLine] : wakeLines,
             networkLines: networkLines.isEmpty ? [noneLine] : networkLines
         )
     }
@@ -80,13 +90,15 @@ public struct DiagnosticsReport: Sendable, Equatable {
 extension TransparencyService {
     public func diagnosticsReport(
         environment: DiagnosticEnvironment,
-        launchIssues: [LaunchIssue]
+        launchIssues: [LaunchIssue],
+        wakeBudgetOverruns: [WakeRecord]
     ) throws -> DiagnosticsReport {
         attachNetworkActivityLedger()
         return DiagnosticsReport.make(
             bundlePayload: try diagnosticBundle(environment: environment).payload,
             launchIssues: launchIssues,
-            network: EgressAttemptLog.persistentSnapshot()
+            network: EgressAttemptLog.persistentSnapshot(),
+            wakeBudgetOverruns: wakeBudgetOverruns
         )
     }
 }

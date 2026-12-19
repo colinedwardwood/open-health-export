@@ -6581,6 +6581,17 @@
         }
       }
     },
+    "Background wakes": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background wakes"
+          }
+        }
+      }
+    },
     "Network activity": {
       "extractionState": "manual",
       "localizations": {
