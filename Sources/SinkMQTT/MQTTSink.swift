@@ -249,12 +249,32 @@ actor MQTTPipeGate {
     }
 }
 
+/// The retained messages this sink has already published, by topic. A retained message
+/// stays on the broker, so a run sends the Home Assistant device config and status once,
+/// not after each of its batches: every one makes Home Assistant rediscover the device
+/// (#258). A sink lasts one run, so a broker that lost its retained messages gets them
+/// again on the next run.
+actor RetainedMessagesSent {
+    private var payloads: [String: Data] = [:]
+
+    func unsent(_ messages: [HAMessage]) -> [HAMessage] {
+        messages.filter { !$0.retain || payloads[$0.topic] != $0.payload }
+    }
+
+    func record(_ messages: [HAMessage]) {
+        for message in messages where message.retain {
+            payloads[message.topic] = message.payload
+        }
+    }
+}
+
 public struct MQTTSink: DestinationSink, Sendable {
     public var destination: MQTTDestination
     public var pipe: any MQTTBytePipe
     public var meteredPolicy: MeteredNetworkPolicy
     public var pathConditions: NetworkPathConditions
     private let gate = MQTTPipeGate()
+    private let retained = RetainedMessagesSent()
 
     public init(
         destination: MQTTDestination,
@@ -301,7 +321,9 @@ public struct MQTTSink: DestinationSink, Sendable {
         // so neither planning nor publishing them may fail a batch or turn it into a retry.
         // A failure is reported on the receipt instead, so today's state is sent again.
         do {
-            try await publish(homeAssistant ?? [], on: session)
+            let messages = await retained.unsent(homeAssistant ?? [])
+            try await publish(messages, on: session)
+            await retained.record(messages)
         } catch {
             // The session that just failed a publish is usually broken; its disconnect
             // failing is expected and says nothing new about the delivered batch. It
@@ -340,7 +362,9 @@ public struct MQTTSink: DestinationSink, Sendable {
             let session = MQTTSession(pipe: pipe)
             try await session.connect(destination: destination)
             try Task.checkCancellation()
-            try await publish(try HAPublishPlan.removal(configuration: configuration), on: session)
+            let removal = try HAPublishPlan.removal(configuration: configuration)
+            try await publish(removal, on: session)
+            await retained.record(removal)
             try await session.disconnect()
         } onCancel: { [pipe] in
             Task { await pipe.close() }
