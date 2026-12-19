@@ -321,11 +321,16 @@ final class ExporterUITests: XCTestCase {
         let broker = ProcessInfo.processInfo.environment["OHE_UI_MQTT_BROKER"]
         app.terminate()
         app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1"]
-        if broker != nil { app.launchEnvironment["OHE_UI_SYNTHETIC_SAMPLES"] = "1" }
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
+        if broker != nil {
+            app.launchEnvironment["OHE_UI_SYNTHETIC_SAMPLES"] = "1"
+            // Manual only, so observer wakes don't export to the broker alongside the
+            // test's own export.
+            app.launchArguments += ["-ohe.mqtt.exportRole", "manual_only"]
+        }
         app.launch()
         app.tabBars.buttons["Destinations"].tap()
         let add = app.buttons["destinations-add"]
@@ -350,6 +355,8 @@ final class ExporterUITests: XCTestCase {
             let save = app.buttons["network-save"]
             XCTAssertTrue(save.waitForEnabled(timeout: uiWait))
             save.tap()
+            // Saving the first destination asks for Health access on a fresh install.
+            allowHealthSheetIfShown()
             XCTAssertTrue(app.buttons["destinations-row-mqtt"].waitForExistence(timeout: uiWait), "save: \(visibleIdentifiers())")
             openTab("status")
             let export = app.buttons["status-export-now"]

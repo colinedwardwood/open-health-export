@@ -135,7 +135,7 @@ struct ExportService: Sendable {
         limit: Int? = nil
     ) -> any SampleSource {
         #if DEBUG
-        if UITestFixtures.readsSyntheticSamples { return DemoSampleSource(now: Date()) }
+        if UITestFixtures.readsSyntheticSamples { return UITestFixtures.SyntheticRecentSource() }
         #endif
         return HealthKitAnchoredSource(context: context, limit: limit ?? samplePageLimit(), window: window)
     }

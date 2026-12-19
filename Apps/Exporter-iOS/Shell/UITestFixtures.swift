@@ -3,6 +3,7 @@
 
 import AppServices
 import CoreDomain
+import CorrectnessEngine
 import EnginePorts
 import FileWriteKit
 import Foundation
@@ -45,6 +46,29 @@ enum UITestFixtures {
     /// to a real receiver (#211). The records are not marked demo.
     static var readsSyntheticSamples: Bool {
         environment["OHE_UI_SYNTHETIC_SAMPLES"] == "1"
+    }
+
+    /// The sample dataset's quantity samples, stamped now, so they fall inside the scope
+    /// of a destination added moments ago. The dataset spreads them over 30 days, which a
+    /// new destination's scope refuses. Other record kinds and deletions are left out.
+    struct SyntheticRecentSource: SampleSource {
+        private let dataset = DemoSampleSource(now: Date())
+
+        func page(metric: MetricID, afterAnchor: Data?) async throws -> SamplePage {
+            let page = try await dataset.page(metric: metric, afterAnchor: afterAnchor)
+            let now = Date()
+            let stamp = now.ISO8601Format()
+            let samples = page.samples.map { sample -> SampleRecord in
+                var sample = sample
+                sample.start = stamp
+                sample.end = stamp
+                return sample
+            }
+            return SamplePage(
+                samples: samples, tombstones: [], metric: page.metric,
+                anchorBlob: page.anchorBlob, observedThrough: now
+            )
+        }
     }
 
     /// `OHE_FAIL_DATA_SAVE=1`: saving the Data screen's types fails, so UI tests reach
