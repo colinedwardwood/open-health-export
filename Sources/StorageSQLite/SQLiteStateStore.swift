@@ -495,25 +495,32 @@ public final class SQLiteStateStore: StateStore, @unchecked Sendable {
 
     /// iOS moves the app container on reinstall and on some updates, which changes every
     /// absolute path into it. A pending batch that kept the old path failed every run
-    /// with "no such file" while its payload sat in the new container (#211). So payload
-    /// paths under the store's folder are kept relative to it.
+    /// with "no such file" while its payload sat in the new container (#211). So a payload
+    /// path under the store's folder is stored relative to it, tagged so it can't be
+    /// mistaken for a relative path a caller stored itself.
     fileprivate func storedPayloadPath(_ path: String) -> String {
         guard let prefix = directoryPrefix, path.hasPrefix(prefix) else { return path }
-        return String(path.dropFirst(prefix.count))
+        return Self.storeRelativeTag + path.dropFirst(prefix.count)
     }
 
-    /// The path a stored payload path names now. An absolute path written before paths
-    /// were kept relative is re-rooted at the store's folder when it names a file under
-    /// a folder of the same name somewhere else (the container before it moved).
+    /// The path a stored payload path names now. A tagged path is joined to the store's
+    /// folder. An absolute path from before paths were stored relative is re-rooted only
+    /// when its file is gone and the same file exists under the store's folder (the
+    /// container moved); a path that still exists, or names anything else, is kept.
     fileprivate func resolvedPayloadPath(_ stored: String) -> String {
-        guard let prefix = directoryPrefix else { return stored }
-        guard stored.hasPrefix("/") else { return prefix + stored }
-        // Already under the folder: the marker search below could match a subfolder
-        // of the same name and re-root it wrongly.
-        if stored.hasPrefix(prefix) { return stored }
-        guard let range = stored.range(of: movedContainerMarker, options: .backwards) else { return stored }
-        return prefix + stored[range.upperBound...]
+        if stored.hasPrefix(Self.storeRelativeTag) {
+            return (directoryPrefix ?? "") + stored.dropFirst(Self.storeRelativeTag.count)
+        }
+        guard let prefix = directoryPrefix, stored.hasPrefix("/"), !stored.hasPrefix(prefix),
+              let range = stored.range(of: movedContainerMarker, options: .backwards)
+        else { return stored }
+        let moved = prefix + stored[range.upperBound...]
+        let files = FileManager.default
+        guard !files.fileExists(atPath: stored), files.fileExists(atPath: moved) else { return stored }
+        return moved
     }
+
+    private static let storeRelativeTag = "store:"
 
     fileprivate func prepare(_ sql: String) throws -> OpaquePointer {
         guard let db else { throw StorageError.openFailed("closed") }

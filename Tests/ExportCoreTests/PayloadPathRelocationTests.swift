@@ -70,11 +70,18 @@ import Testing
         #expect(events.map(\.facts.payloadPath) == [moved.appendingPathComponent("scratch/history-payloads/run.ndjson").path])
     }
 
+    private func touch(_ path: String) throws {
+        let url = URL(fileURLWithPath: path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: url)
+    }
+
     @Test func aPathWrittenAbsoluteBeforeTheMoveIsReRooted() async throws {
         let current = try folder()
         defer { remove(current) }
-        // What an earlier build stored: the old container's absolute path.
+        // What an earlier build stored: the old container's absolute path, now gone.
         let earlier = "/var/mobile/Containers/Data/Application/OLD/Library/Application Support/OpenHealthExporter/scratch/batch.ndjson"
+        try touch(payload(in: current))
         let store = try store(in: current)
         try await store.transact { try $0.enqueuePending(batch(earlier)) }
         let found = try await store.transact { try $0.pendingBatches() }
@@ -89,5 +96,27 @@ import Testing
         try await store.transact { try $0.enqueuePending(batch(elsewhere)) }
         let found = try await store.transact { try $0.pendingBatches() }
         #expect(found.map(\.payloadURL) == [elsewhere])
+    }
+
+    @Test func anOutsidePayloadSharingTheFolderNameIsNotRedirected() async throws {
+        let current = try folder()
+        let other = try folder()
+        defer { remove(current, other) }
+        let outside = payload(in: other)
+        try touch(outside)
+        try touch(payload(in: current))
+        let store = try store(in: current)
+        try await store.transact { try $0.enqueuePending(batch(outside)) }
+        let found = try await store.transact { try $0.pendingBatches() }
+        #expect(found.map(\.payloadURL) == [outside])
+    }
+
+    @Test func aRelativePathACallerStoredIsKept() async throws {
+        let current = try folder()
+        defer { remove(current) }
+        let store = try store(in: current)
+        try await store.transact { try $0.enqueuePending(batch("one.ndjson")) }
+        let found = try await store.transact { try $0.pendingBatches() }
+        #expect(found.map(\.payloadURL) == ["one.ndjson"])
     }
 }
