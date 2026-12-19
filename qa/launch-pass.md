@@ -28,8 +28,10 @@ launch-blocking.
   `not-applicable` needs a scope reason. `blocked` and `fail` are not passes.
 - A `fail` gets an issue, linked in the result row, before the RC is promoted.
 - Delivery is at-least-once everywhere. A check that says data arrives passes when nothing
-  is lost and the receiver converges on one copy of each record by batch id and record key.
-  A repeated batch is never by itself a `fail`.
+  is lost and every repeat carries the batch id it was first sent with. A receiver that
+  deduplicates (the reference receiver, Home Assistant state) shows one copy; an
+  append-only one (a folder, a plain HTTPS endpoint that ignores the idempotency key) may
+  keep repeats. A repeated batch is never by itself a `fail`.
 - Use a test Health store or synthetic data on test devices. Never export the owner's
   real health data to a shared or recorded destination.
 
@@ -56,12 +58,12 @@ For each destination: set it up, use test-before-enable, run a manual export, ch
 receiver got the records, then check Status, History and the widget agree.
 
 - [ ] 2.1 Files: a folder On My iPhone gets NDJSON files. An iCloud Drive folder is refused with an explanation and doesn't appear in the listing (D-39).
-- [ ] 2.2 HTTPS to a public endpoint with a valid certificate: delivery succeeds and the receiver holds one copy of each record (a repeated batch is allowed; see the delivery rule above).
+- [ ] 2.2 HTTPS to a public endpoint with a valid certificate: delivery succeeds and nothing is lost (repeats allowed; see the delivery rule above).
 - [ ] 2.3 HTTPS certificate change: change the server's certificate (new key). The app stops, says the identity changed, and only resumes after you accept it. No silent retry to the new identity.
 - [ ] 2.4 Home Assistant webhook on the LAN: the automation receives the feed. The setup copy says it creates no sensors by itself.
 - [ ] 2.5 MQTT with username/password over TLS (`mqtts://`): batches arrive on the topic. A wrong password fails test-before-enable with a clear reason and no secret in the message.
 - [ ] 2.6 MQTT with Home Assistant discovery, against the two pinned HA versions in `.github/workflows/container-contracts.yml` (oldest and current; record each exact version): the device and sensors appear; read back `unit_of_measurement`, `device_class`, `state_class` and state precision for each enabled metric (R-89, QA-12). After midnight, today's sensor moves off yesterday's total.
-- [ ] 2.7 MQTT broker restart during delivery: nothing is lost. The batch is retried; QoS 1 is at-least-once, so a repeat is allowed as long as the receiver converges on one copy by batch id and record key (R-90). Record the broker version, when the restart happened relative to the publish, the retry count the app shows, and how many duplicate records the receiver held before converging.
+- [ ] 2.7 MQTT broker restart during delivery: nothing is lost. The batch is retried; QoS 1 is at-least-once, so a repeat is allowed under the delivery rule above (R-90). Record the broker version, when the restart happened relative to the publish, the retry count the app shows, and how many duplicate records the receiver held before converging.
 - [ ] 2.8 Delete everything with MQTT discovery configured: the HA device disappears from Home Assistant (R-43). Requires the HA discovery removal from #204 in the RC; mark `blocked` if the RC predates it.
 - [ ] 2.9 A new destination added after earlier exports offers to send earlier history, and backfill works without a purchase (D-33).
 
@@ -74,13 +76,13 @@ receiver got the records, then check Status, History and the widget agree.
 - [ ] 3.3a **(non-blocking)** With the app lock (privacy gate) on, the export link requires authentication first.
 - [ ] 3.4 Low Power Mode and a metered network with "unmetered only" set: the app waits and says why, then sends once conditions allow.
 - [ ] 3.5 Airplane mode mid-export: the run ends as failed or partial, never "success". Turning the network back on delivers the rest.
-- [ ] 3.6 Kill during export (swipe up from the app switcher while a manual export runs): on relaunch nothing is lost, the receiver converges on one copy of each record (delivery is at-least-once, so a repeat batch is allowed), and Status shows the interrupted run correctly.
+- [ ] 3.6 Kill during export (swipe up from the app switcher while a manual export runs): on relaunch nothing is lost (repeats allowed under the delivery rule above), and Status shows the interrupted run correctly.
 - [ ] 3.7 Overdue alarm: stop a destination receiving for longer than its threshold. Status turns overdue, and the overdue notification fires if notifications are allowed.
 
 ## 4. Upgrade and reinstall
 
 - [ ] 4.1 Upgrade from the previous RC (or the previous TestFlight build) with destinations configured: they keep working with no re-setup, and export state carries over (no full re-send, no gap).
-- [ ] 4.2 Delete everything, then delete the app and reinstall, as `docs/03-implementation/uninstall-and-data-removal.md` says: the app starts clean with no destinations or credentials. Re-adding a destination sends history again, and the receiver converges on one copy of each record.
+- [ ] 4.2 Delete everything, then delete the app and reinstall, as `docs/03-implementation/uninstall-and-data-removal.md` says: the app starts clean with no destinations or credentials. Re-adding a destination sends history again; repeats are allowed under the delivery rule above.
 - [ ] 4.2a Delete the app *without* Delete everything, then reinstall: record whether the app shows any destination or uses any earlier credential. App deletion alone isn't relied on to remove Keychain items, so this is a record, not a pass or fail. File an issue if an earlier credential is used without the person setting the destination up again.
 - [ ] 4.3 Encrypted backup scan and restore per `qa/encrypted-backup/PROTOCOL.md` (R-33). Link the result.
 
@@ -141,7 +143,7 @@ results to the repository.
 - iPad: <device or simulator>, iPadOS <build>
 - Home Assistant: <oldest exact version>, <current exact version>
 - MQTT broker: <name and exact version>
-- Broker restart (2.7): <restart timing>, <retry count>, <duplicates before convergence>
+- Broker restart (2.7): <restart timing>, <retry count>, <repeated batches seen>
 
 | Item | Result | Evidence | Issue if failed |
 |---|---|---|---|
