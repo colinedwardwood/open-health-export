@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 
 import AppServices
-import CompanionReceive
 import CoreDomain
 import EnginePorts
 import FileWriteKit
@@ -30,9 +29,6 @@ enum UITestFixtures {
         if let scenario = environment["OHE_SEED_DESTINATION_STATUS"] {
             try? UITestFixtures.seedDestinationStatus(scenario: scenario)
         }
-        if seedsICloudFolder {
-            ICloudFolderAcknowledgement.app.clear()
-        }
         if environment["OHE_RESET_FIRST_RUN"] == "1" {
             UserDefaults.standard.removeObject(forKey: SettingKey.disclosureAcknowledged.rawValue)
         }
@@ -53,7 +49,7 @@ enum UITestFixtures {
     struct InjectedFailure: Error {}
 
     /// `OHE_SEED_ICLOUD_FOLDER=1`: the folder button offers a folder whose path is under
-    /// `Mobile Documents`, as iCloud Drive's is, so UI tests reach the iCloud warning
+    /// `Mobile Documents`, as iCloud Drive's is, so UI tests reach the iCloud refusal
     /// without the Files picker. It lives in the app container, which needs no scope.
     static var seedsICloudFolder: Bool {
         environment["OHE_SEED_ICLOUD_FOLDER"] == "1"
@@ -64,13 +60,6 @@ enum UITestFixtures {
             .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs/ohe-icloud-fixture", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return folder
-    }
-
-    /// Saves a fixture folder the way the picker would, without a security scope.
-    static func chooseFixtureFolder(_ url: URL) throws -> String {
-        try AppDestinations.folder.saveUnscopedFolder(url)
-        AppDestinations.records.remove(.localFileTestReport)
-        return url.lastPathComponent
     }
 
     /// `OHE_UNLOCK_STATE=locked|unlocked|revoked|sourceBuild` forces the unlock state

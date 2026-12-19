@@ -211,9 +211,9 @@ final class ExporterUITests: XCTestCase {
         XCTAssertLessThanOrEqual(taps, 6)
     }
 
-    /// #59: a folder in iCloud Drive shows a warning and is not used, tested or saved
-    /// until the person acknowledges it.
-    func testICloudFolderWarnsAndNeedsAcknowledgement() throws {
+    /// #205: a folder in iCloud Drive is refused. Nothing is tested or saved, and the
+    /// only way on is to choose another folder.
+    func testICloudFolderIsRefused() throws {
         app.terminate()
         app.launchEnvironment = [
             "OHE_RESET_SEEDED_SURFACES": "1",
@@ -233,23 +233,18 @@ final class ExporterUITests: XCTestCase {
         tap(app.buttons["destinations-add"])
         tap(app.buttons["add-files"])
         tap(app.buttons["files-choose-folder"])
-        XCTAssertTrue(identified("icloud-warning").waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
-        // Nothing was tested or saved while the warning is open.
+        XCTAssertTrue(identified("icloud-refusal").waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
         XCTAssertFalse(app.buttons["files-save"].isEnabled)
         XCTAssertFalse(identified("test-step-openFolder").exists)
-        // The two choices sit under the warning, so the larger Dynamic Type sizes push
-        // them below the fold and the audit reports them as partial, as it does for
-        // the Status rows under their summary (statusRowsBelowFold).
-        auditFoldBottom = identified("icloud-warning").firstMatch.frame.maxY
-        try performAccessibilityAudit("files-icloud-warning")
+        // The choice sits under the refusal, so the larger Dynamic Type sizes push it
+        // below the fold and the audit reports it as partial, as it does for the Status
+        // rows under their summary (statusRowsBelowFold).
+        auditFoldBottom = identified("icloud-refusal").firstMatch.frame.maxY
+        try performAccessibilityAudit("files-icloud-refusal")
         auditFoldBottom = nil
         tap(app.buttons["icloud-choose-another"])
-        XCTAssertFalse(identified("icloud-warning").exists)
-        tap(app.buttons["files-choose-folder"])
-        tap(app.buttons["icloud-acknowledge"])
-        allowHealthSheetIfShown()
-        XCTAssertTrue(identified("test-step-confirmBytes").waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
-        XCTAssertFalse(identified("icloud-warning").exists)
+        XCTAssertFalse(identified("icloud-refusal").exists)
+        XCTAssertFalse(app.buttons["files-save"].isEnabled)
     }
 
     /// #68: without the unlock, Status says exports run on Export now and Settings

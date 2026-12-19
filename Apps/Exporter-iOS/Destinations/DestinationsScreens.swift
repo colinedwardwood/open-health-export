@@ -166,15 +166,11 @@ struct FilesSetupScreen: View {
                 .disabled(setup.testing)
                 .accessibilityIdentifier("files-choose-folder")
             } footer: {
-                SectionFooter("Exports are written as JSON Lines files. A folder in iCloud Drive syncs your health data to iCloud.")
+                SectionFooter("Exports are written as JSON Lines files to a folder On My \(DeviceNoun.current). Folders in iCloud Drive can't be used.")
             }
-            if let warning = setup.iCloudWarning {
+            if let refusal = setup.iCloudRefusal {
                 Section {
-                    ICloudFolderWarning(
-                        warning: warning,
-                        acknowledge: { Task { await setup.acknowledgeICloudFolder() } },
-                        decline: setup.declineICloudFolder
-                    )
+                    ICloudFolderRefusal(refusal: refusal, chooseAnother: setup.dismissICloudRefusal)
                 }
             }
             if setup.folderName != nil {
@@ -198,31 +194,25 @@ struct FilesSetupScreen: View {
     }
 }
 
-/// The iCloud Drive warning for a picked folder: the folder is used only once the
-/// person acknowledges it (#59), and the default choice keeps the data on the device.
-struct ICloudFolderWarning: View {
-    let warning: String
-    let acknowledge: () -> Void
-    let decline: () -> Void
+/// Why a picked iCloud Drive folder can't be used (#205), with the way out.
+struct ICloudFolderRefusal: View {
+    let refusal: String
+    let chooseAnother: () -> Void
 
     var body: some View {
         Group {
             HStack(alignment: .top, spacing: 12) {
                 DestinationDisplayState.stale.toneGlyph.accessibilityHidden(true)
-                Text(warning)
+                Text(refusal)
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("icloud-warning")
-            Button(action: decline) {
+            .accessibilityIdentifier("icloud-refusal")
+            Button(action: chooseAnother) {
                 Text("Choose another folder").font(.body)
             }
             .accessibilityIdentifier("icloud-choose-another")
-            Button(action: acknowledge) {
-                Text("Use iCloud folder anyway").font(.body)
-            }
-            .accessibilityIdentifier("icloud-acknowledge")
         }
     }
 }

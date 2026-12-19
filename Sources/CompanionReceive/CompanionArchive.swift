@@ -122,49 +122,6 @@ public enum FolderRisk {
     }
 }
 
-/// The folder the person has said they accept being in iCloud, so the warning is asked
-/// once per folder and a different folder asks again (App Review 5.1.3(ii)).
-public struct ICloudFolderAcknowledgement {
-    /// Where the acknowledged folder is kept. The app supplies its settings store; this
-    /// module stays free of required-reason APIs so every bundle that links it is clean.
-    public struct Storage {
-        public var read: () -> String?
-        public var write: (String?) -> Void
-
-        public init(read: @escaping () -> String?, write: @escaping (String?) -> Void) {
-            self.read = read
-            self.write = write
-        }
-    }
-
-    private let storage: Storage
-
-    public init(storage: Storage) {
-        self.storage = storage
-    }
-
-    public func isAcknowledged(_ url: URL) -> Bool {
-        storage.read() == Self.identity(url)
-    }
-
-    public func acknowledge(_ url: URL) {
-        storage.write(Self.identity(url))
-    }
-
-    public func clear() {
-        storage.write(nil)
-    }
-
-    /// True when this folder is in iCloud and has not been acknowledged.
-    public func needsAcknowledgement(_ url: URL) -> Bool {
-        FolderRisk.isInICloud(url) && !isAcknowledged(url)
-    }
-
-    private static func identity(_ url: URL) -> String {
-        url.resolvingSymlinksInPath().standardizedFileURL.path
-    }
-}
-
 enum BatchPath {
     static func validate(_ batchID: String) throws {
         guard !batchID.isEmpty,
