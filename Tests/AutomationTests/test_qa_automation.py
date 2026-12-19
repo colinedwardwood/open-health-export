@@ -344,3 +344,69 @@ class MutationAndQuarantineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CanaryIssueTests(unittest.TestCase):
+    """QA-22: one issue per canary, updated in place, commented on only when it changes."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = Path(tempfile.mkdtemp())
+        self.state = self.tmp / "gh.json"
+
+    def report(self, state, version="2.0.23", run="1"):
+        env = {
+            "PATH": f"{ROOT / 'Tests' / 'AutomationTests' / 'fakes'}:/usr/bin:/bin",
+            "FAKE_GH_STATE": str(self.state),
+            "REPORT_SERVICE": "Mosquitto",
+            "REPORT_STATE": state,
+            "REPORT_VERSION": version,
+            "GITHUB_SERVER_URL": "https://example.invalid",
+            "GITHUB_REPOSITORY": "o/r",
+            "GITHUB_RUN_ID": run,
+            "GITHUB_SHA": "0" * 40,
+        }
+        subprocess.run(
+            ["bash", str(ROOT / "Tools" / "upstream-canary" / "check.sh")],
+            env=env, check=True, capture_output=True,
+        )
+        return json.loads(self.state.read_text())["issues"]
+
+    def test_first_red_run_opens_one_issue(self):
+        issues = self.report("red")
+        self.assertEqual(len(issues), 1)
+        self.assertEqual(issues[0]["title"], "QA-22 canary: Mosquitto contract divergence")
+        self.assertIn("actions/runs/1", issues[0]["body"])
+
+    def test_unchanged_red_run_updates_the_body_without_a_comment(self):
+        self.report("red", run="1")
+        issues = self.report("red", run="2")
+        self.assertEqual(len(issues), 1)
+        self.assertIn("actions/runs/2", issues[0]["body"])
+        self.assertNotIn("actions/runs/1", issues[0]["body"])
+        self.assertEqual(issues[0]["comments"], [])
+
+    def test_a_new_observed_version_comments_once(self):
+        self.report("red", version="2.0.23")
+        issues = self.report("red", version="2.0.24", run="2")
+        self.assertEqual(len(issues[0]["comments"]), 1)
+        self.assertIn("2.0.24", issues[0]["comments"][0])
+        self.assertIn("2.0.23", issues[0]["comments"][0])
+
+    def test_green_run_closes_the_issue_once(self):
+        self.report("red")
+        issues = self.report("green", run="2")
+        self.assertEqual(issues[0]["state"], "closed")
+        self.assertEqual(len(issues[0]["comments"]), 1)
+        issues = self.report("green", run="3")
+        self.assertEqual(len(issues[0]["comments"]), 1)
+
+    def test_red_after_green_opens_a_new_issue(self):
+        self.report("red")
+        self.report("green", run="2")
+        issues = self.report("red", run="3")
+        self.assertEqual([i["state"] for i in issues], ["closed", "open"])
+
+    def test_startup_failure_without_a_version_is_tracked(self):
+        issues = self.report("red", version="")
+        self.assertIn("Observed version: `unknown`", issues[0]["body"])
