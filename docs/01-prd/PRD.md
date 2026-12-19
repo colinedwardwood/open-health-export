@@ -5,6 +5,7 @@
 **Status:** **APPROVED v1.1** — Stage 2 amendments A-1…A-23 ratified 2026-09-03. Stage 1 remains closed; this is a requirements patch, not a re-open.
 **Author:** Coordinating PM, synthesising nine specialist contributions
 **Date:** 2026-09-03
+**Amended:** 2026-09-25 (v1.2) and 2026-12-17 (v1.3, launch re-review decisions D-23 to D-41); see §11.0a
 
 **Changes in v0.2:** 19 of 20 adversarial review findings accepted, 1 rejected with evidence.
 Requirements renumbered. Substantive additions: the correctness engine (aggregation,
@@ -628,7 +629,7 @@ superseded.
 | D-22 | **Relicensed to FSL-1.1-ALv2 (owner, with counsel's approval, 2026-10-05).** App and libraries are source-available under FSL-1.1-ALv2, converting to Apache-2.0 two years after each release; the reference receiver is Apache-2.0; spec CC0-1.0 and docs CC-BY-4.0 unchanged. Copy says "source-available", never "open source" | Supersedes D-01 and ADR-0001; see ADR-0005. Closes the cheaper-clone gap in #90. Versions before this date stay AGPL-3.0 |
 | D-19 | **No branch protection on `main` during the beta**; the previous rules are saved for reinstatement before public release | #16. *Superseded by D-38* |
 
-#### 11.0a, continued: launch re-review decisions, 2026-12-17
+#### 11.0a, continued: launch re-review decisions, 2026-12-17 (PRD v1.3)
 
 Each was reviewed by six persona reviewers, an adversarial reviewer and an independent
 second-model review; where they disagreed, the resolution is the one recorded here
