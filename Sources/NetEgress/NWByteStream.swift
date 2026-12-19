@@ -87,6 +87,8 @@ public actor NWByteStream: ByteStream {
     /// connection's address can be reused by the next one.
     private var generation = 0
     private var opening: Task<Void, Error>?
+    /// Counts `close()` calls, so an open that a close overtook doesn't dial.
+    private var closes = 0
     private var sendToken = 0
     private var isReady = false
     private var resolvedAddress: String?
@@ -134,13 +136,15 @@ public actor NWByteStream: ByteStream {
         // Callers that arrive while an open is in flight share it: a second dial would
         // replace the first connection and leave its caller waiting on nothing.
         if let opening { return try await opening.value }
-        let task = Task { try await connect() }
+        // Read here, not in the task: a `close()` before the task starts still counts.
+        let closedBefore = closes
+        let task = Task { try await connect(closedBefore: closedBefore) }
         opening = task
         defer { opening = nil }
         try await task.value
     }
 
-    private func connect() async throws {
+    private func connect(closedBefore: Int) async throws {
         switch target {
         case .hostPort(let endpoint):
             EgressAttemptLog.record(kind: .byteStream, host: endpoint.host)
@@ -172,6 +176,9 @@ public actor NWByteStream: ByteStream {
                 using: parameters()
             )
         }
+        // Closed while resolving: the caller gave this open up, so nothing is dialled.
+        guard closes == closedBefore else { throw StreamError.closedByPeer }
+        lastWaitingError = nil
         self.connection = connection
         generation += 1
         let opened = generation
@@ -182,7 +189,7 @@ public actor NWByteStream: ByteStream {
                 Task { await self?.handle(state: state, of: id) }
             }
             connection.start(queue: queue)
-            armConnectTimeout()
+            armConnectTimeout(of: id)
         }
         // The connection can fail or be closed between becoming ready and this resuming.
         guard isCurrent(opened) else { throw StreamError.closedByPeer }
@@ -235,6 +242,7 @@ public actor NWByteStream: ByteStream {
     }
 
     public func close() async {
+        closes += 1
         drop()
     }
 
@@ -267,7 +275,7 @@ public actor NWByteStream: ByteStream {
             lastWaitingError = classify(error)
             if options.failFastOnWaiting {
                 finishOpen(lastWaitingError)
-                connection?.cancel()
+                drop()
             }
         case .setup, .preparing:
             break
@@ -401,20 +409,21 @@ public actor NWByteStream: ByteStream {
         drop()
     }
 
-    private func armConnectTimeout() {
+    private func armConnectTimeout(of id: Int) {
         let timeout = options.connectTimeout
         Task { [weak self] in
             try? await Task.sleep(for: timeout)
-            await self?.timeoutIfStillOpening()
+            await self?.timeoutIfStillOpening(id)
         }
     }
 
     /// Prefer the reason the connection was stuck waiting over a bare timeout: "connection
     /// refused" is actionable, "timed out" is not.
-    private func timeoutIfStillOpening() {
-        guard openContinuation != nil else { return }
+    /// Only `id`'s own open: an earlier open's timer must not cut a later one short.
+    private func timeoutIfStillOpening(_ id: Int) {
+        guard isCurrent(id), openContinuation != nil else { return }
         finishOpen(lastWaitingError ?? StreamError.connectTimeout)
-        connection?.cancel()
+        drop()
     }
 
     private func remoteAddress(of connection: NWConnection) -> String? {

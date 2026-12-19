@@ -43,20 +43,21 @@ public actor POSIXByteStream: ByteStream {
         // Callers that arrive while a dial is in flight share it: a second dial would
         // overwrite the first descriptor and leak it.
         if let opening { return try await opening.value }
-        let task = Task { try await connect() }
+        // Read here, not in the task: a `close()` before the task starts still counts.
+        let closedBefore = closes
+        let task = Task { try await connect(closedBefore: closedBefore) }
         opening = task
         defer { opening = nil }
         try await task.value
     }
 
-    private func connect() async throws {
+    private func connect(closedBefore: Int) async throws {
         EgressAttemptLog.record(kind: .byteStream, host: endpoint.host)
         if endpoint.usesTLS { throw StreamError.unsupportedPlatform }
         let host = endpoint.host
         let port = endpoint.port
         let policy = endpoint.addressPolicy
         let resolver = self.resolver
-        let closedBefore = closes
         let socket = try await Self.offPool {
             let address = try ConnectTimeAddressGate.connectionAddress(
                 host: host,
