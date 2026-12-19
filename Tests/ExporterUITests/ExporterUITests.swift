@@ -1264,7 +1264,8 @@ final class ExporterUITests: XCTestCase {
                               Self.anonymousContrastBehindTabBarStates.contains(state)
                     {
                         // These screens are longer than one screen, so a row always sits in
-                        // the band the floating tab bar fades at the bottom edge. The audit
+                        // the band a bar fades: the floating tab bar at the bottom edge, or
+                        // the navigation bar at the top once the list is scrolled. The audit
                         // reports that row as an anonymous node; which row it is changes
                         // with the content, and removing almost any one of them hides it.
                         cause = "behindTabBar"
@@ -1393,6 +1394,9 @@ final class ExporterUITests: XCTestCase {
     /// and the audit reports that row as an anonymous node (see the cause above).
     private static let anonymousContrastBehindTabBarStates: Set<String> = [
         "unlock-settings", "data", "status-all-states", "dark-bold-ax5-destinations",
+        // The failing state's summary and the earlier-history notice push Export now
+        // into the tab bar's fade (#201); Diagnostics is audited scrolled to the end.
+        "status-failed", "diagnostics",
     ]
 
     private static let trackingIssue =
