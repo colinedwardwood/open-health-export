@@ -20,12 +20,13 @@ private func uncancellableWait(seconds: Double) -> Task<Void, Never> {
 
 @Test func deadlineReturnsWhileTheWorkIgnoresCancellation() async {
     let clock = ContinuousClock()
-    let work = uncancellableWait(seconds: 5)
+    let work = uncancellableWait(seconds: 60)
     let elapsed = await clock.measure {
         await Deadline.wait(for: work, atMost: .milliseconds(100))
     }
-    // Well short of the 5 s the work takes, with room for a loaded CI runner.
-    #expect(elapsed < .seconds(4))
+    // Half the 60 s the work takes: a wait that waited for the work can't pass, and a
+    // loaded CI runner has room (one took 6.8 s to return from a 100 ms deadline).
+    #expect(elapsed < .seconds(30))
     #expect(work.isCancelled)
 }
 

@@ -119,7 +119,8 @@ private final class Acks: @unchecked Sendable {
         overrunLedger: overruns,
         onWake: { _ in try? await Task.sleep(for: .seconds(2)) }
     )
-    let deadline = ContinuousClock.now + .seconds(5)
+    // The loop ends as soon as the work is done; the long limit is for loaded CI runners.
+    let deadline = ContinuousClock.now + .seconds(60)
     while try acks.count == 0 || overruns.records().isEmpty, ContinuousClock.now < deadline {
         try await Task.sleep(for: .milliseconds(10))
     }
@@ -182,7 +183,8 @@ private final class Holds: @unchecked Sendable {
         }
     )
     #expect(events.log.first == "hold")
-    let deadline = ContinuousClock.now + .seconds(5)
+    // The loop ends as soon as the work is done; the long limit is for loaded CI runners.
+    let deadline = ContinuousClock.now + .seconds(60)
     while !events.log.contains("release"), ContinuousClock.now < deadline {
         try await Task.sleep(for: .milliseconds(10))
     }
