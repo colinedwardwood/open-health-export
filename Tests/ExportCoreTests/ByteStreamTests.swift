@@ -624,3 +624,27 @@ private actor PeerClosingStream: ByteStream {
     }
     #expect(await stream.opens == 2)
 }
+
+/// Runs of different metrics can deliver to one MQTT destination at the same time. Each
+/// delivery closes the connection when it ends, so they take turns: one delivery's close
+/// must not cut off another's publish.
+@Test(.timeLimit(.minutes(1))) func overlappingMQTTDeliveriesOnOneSinkTakeTurns() async throws {
+    let stream = PeerClosingStream()
+    let destination = try MQTTDestination(
+        urlString: "mqtt://127.0.0.1:1883",
+        allowedHosts: ["127.0.0.1"],
+        allowInsecure: true,
+        clientID: "ohe-overlapping",
+        topic: "ohe/health"
+    )
+    let sink = MQTTSink(destination: destination, pipe: ByteStreamMQTTPipe(stream: stream))
+    let batches = try (0 ..< 4).map { _ in try writeMQTTPayload() }
+    let accepted = try await withThrowingTaskGroup(of: Int.self) { group in
+        for (file, batchID) in batches {
+            group.addTask { try await sink.send(fileHandle: file.path, idempotencyKey: batchID).accepted }
+        }
+        return try await group.reduce(0, +)
+    }
+    #expect(accepted == 4)
+    #expect(await stream.opens == 4)
+}

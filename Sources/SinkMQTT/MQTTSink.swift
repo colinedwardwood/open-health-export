@@ -210,11 +210,49 @@ public struct HomeAssistantPublishing: Sendable {
     }
 }
 
+/// One delivery at a time on a pipe. Runs of different metrics can overlap on one
+/// destination, and each delivery closes the connection when it ends, so without this a
+/// delivery could close a connection another one is still publishing on.
+actor MQTTPipeGate {
+    private var busy = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        guard busy else {
+            busy = true
+            return
+        }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    /// Hands the pipe straight to the next waiter, in arrival order.
+    func release() {
+        if waiters.isEmpty {
+            busy = false
+        } else {
+            waiters.removeFirst().resume()
+        }
+    }
+
+    func run<T: Sendable>(_ body: @Sendable () async throws -> T) async throws -> T {
+        await acquire()
+        do {
+            let result = try await body()
+            release()
+            return result
+        } catch {
+            release()
+            throw error
+        }
+    }
+}
+
 public struct MQTTSink: DestinationSink, Sendable {
     public var destination: MQTTDestination
-    public var pipe: any MQTTBytePipe
+    public let pipe: any MQTTBytePipe
     public var meteredPolicy: MeteredNetworkPolicy
     public var pathConditions: NetworkPathConditions
+    private let gate = MQTTPipeGate()
 
     public init(
         destination: MQTTDestination,
@@ -232,6 +270,10 @@ public struct MQTTSink: DestinationSink, Sendable {
     public var showsCurrentDay: Bool { destination.homeAssistant != nil }
 
     public func send(fileHandle: String, idempotencyKey: BatchID) async throws -> DeliveryReceipt {
+        try await gate.run { try await deliver(fileHandle: fileHandle, idempotencyKey: idempotencyKey) }
+    }
+
+    private func deliver(fileHandle: String, idempotencyKey: BatchID) async throws -> DeliveryReceipt {
         try MeteredNetworkGate.require(path: pathConditions, policy: meteredPolicy)
         let file = URL(fileURLWithPath: fileHandle)
         let payload = try Data(contentsOf: file)
@@ -288,6 +330,10 @@ public struct MQTTSink: DestinationSink, Sendable {
         // A removal cancelled at its deadline (Delete everything) must not publish later,
         // over a device the person may have set up again since. Cancelling closes the
         // connection, so a clear still queued on it is dropped rather than sent late.
+        try await gate.run { try await clear(configuration) }
+    }
+
+    private func clear(_ configuration: HADiscoveryConfiguration) async throws {
         try await withTaskCancellationHandler {
             let session = MQTTSession(pipe: pipe)
             try await session.connect(destination: destination)
