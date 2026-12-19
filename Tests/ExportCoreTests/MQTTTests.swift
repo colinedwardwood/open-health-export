@@ -320,6 +320,28 @@ import WireFormat
     #expect(await pipe.publishes == 1)
 }
 
+/// A removal cancelled while a clear is stuck on the connection closes it, so the clear
+/// is dropped instead of reaching the broker after the wipe.
+@Test func aRemovalCancelledDuringABlockedWriteClosesTheConnection() async throws {
+    let destination = try MQTTDestination(
+        urlString: "mqtts://broker.example:8883",
+        allowedHosts: ["broker.example"],
+        clientID: "c1",
+        topic: "ohe/health",
+        homeAssistant: HomeAssistantPublishing(configuration: try haConfiguration(), now: { haInstant() })
+    )
+    let pipe = BlockingFirstPublish(broker: LoopbackMQTTBroker())
+    let sink = MQTTSink(destination: destination, pipe: pipe)
+    let removal = Task { try await sink.removeHomeAssistantDevice() }
+    while await !pipe.isBlocked {
+        try await Task.sleep(for: .milliseconds(5))
+    }
+    removal.cancel()
+    await #expect(throws: (any Error).self) { try await removal.value }
+    #expect(await pipe.closed)
+    #expect(await pipe.delivered == 0)
+}
+
 @Test func mqttSinkRemovesTheHomeAssistantDevice() async throws {
     let broker = LoopbackMQTTBroker()
     let destination = try MQTTDestination(
@@ -605,5 +627,40 @@ private actor CancellingOnFirstPublish: MQTTBytePipe {
 
     func receive(max: Int) async throws -> Data {
         try await broker.receive(max: max)
+    }
+}
+
+/// Holds the first PUBLISH until the pipe is closed, like a stalled socket write.
+private actor BlockingFirstPublish: MQTTBytePipe {
+    let broker: LoopbackMQTTBroker
+    private(set) var isBlocked = false
+    private(set) var closed = false
+    private(set) var delivered = 0
+    private var waiting: CheckedContinuation<Void, Never>?
+
+    init(broker: LoopbackMQTTBroker) {
+        self.broker = broker
+    }
+
+    func send(_ data: Data) async throws {
+        if data.first.map({ $0 >> 4 }) == 3 {
+            if !closed {
+                isBlocked = true
+                await withCheckedContinuation { waiting = $0 }
+            }
+            if closed { throw MQTTError.truncated }
+            delivered += 1
+        }
+        try await broker.send(data)
+    }
+
+    func receive(max: Int) async throws -> Data {
+        try await broker.receive(max: max)
+    }
+
+    func close() async {
+        closed = true
+        waiting?.resume()
+        waiting = nil
     }
 }

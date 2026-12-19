@@ -12,10 +12,13 @@ public protocol MQTTBytePipe: Sendable {
     func send(_ data: Data) async throws
     func receive(max: Int) async throws -> Data
     func identity() async -> TLSIdentity?
+    /// Drops the connection and anything still queued on it.
+    func close() async
 }
 
 public extension MQTTBytePipe {
     func identity() async -> TLSIdentity? { nil }
+    func close() async {}
 }
 
 public struct MQTTDestination: Sendable {
@@ -262,13 +265,18 @@ public struct MQTTSink: DestinationSink, Sendable {
     /// the broker, and after the wipe there are no credentials left to retry with.
     public func removeHomeAssistantDevice() async throws {
         guard let configuration = destination.homeAssistant?.configuration else { return }
-        let session = MQTTSession(pipe: pipe)
-        try await session.connect(destination: destination)
         // A removal cancelled at its deadline (Delete everything) must not publish later,
-        // over a device the person may have set up again since.
-        try Task.checkCancellation()
-        try await publish(try HAPublishPlan.removal(configuration: configuration), on: session)
-        try await session.disconnect()
+        // over a device the person may have set up again since. Cancelling closes the
+        // connection, so a clear still queued on it is dropped rather than sent late.
+        try await withTaskCancellationHandler {
+            let session = MQTTSession(pipe: pipe)
+            try await session.connect(destination: destination)
+            try Task.checkCancellation()
+            try await publish(try HAPublishPlan.removal(configuration: configuration), on: session)
+            try await session.disconnect()
+        } onCancel: { [pipe] in
+            Task { await pipe.close() }
+        }
     }
 
     private func publish(_ messages: [HAMessage], on session: MQTTSession) async throws {
