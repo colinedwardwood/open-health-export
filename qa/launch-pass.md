@@ -13,8 +13,10 @@ Should, Won't), plus the 2026-12-17 launch re-review decisions D-23 to D-41, whi
 iCloud Drive folders for Files (refused), Time Sensitive notices, removing a single
 network destination, an iPad layout, and the Mac companion.
 
-Items marked **(non-blocking)** cover D-20 "Should" features (Control Centre control,
-app lock) and iPad compatibility mode. Run them if the RC contains the feature; a
+Items marked **(non-blocking)** cover D-20 "Should" features (raw-history backfill, app
+lock, Live Activity, settings-file import, Control Centre control, more languages) and
+iPad compatibility mode. Only Control Centre and app lock have items here; for each other
+Should feature, record `n/a` in the results if the RC doesn't contain it, or add an item. Run them if the RC contains the feature; a
 `fail` there gets an issue but doesn't by itself stop the RC. Every other item is
 launch-blocking.
 
@@ -72,7 +74,7 @@ receiver got the records, then check Status, History and the widget agree.
 ## 3. Background and system triggers
 
 - [ ] 3.1 Overnight, locked, on charger and off (REF-A and REF-B). Health data can't be read while the device is locked, so: while locked, Status shows exports waiting for unlock and never a success or a failure it didn't have; after the first unlock, the catch-up export delivers without opening the app. Record the wake count, the waiting state and the catch-up time, not values.
-- [ ] 3.2 Shortcuts "Export now": asks for device unlock when the device is locked, then exports once.
+- [ ] 3.2 Shortcuts "Export now": asks for device unlock when the device is locked, then exports once. Shortcuts are part of the unlock (D-08b): on a locked purchase state (before buying, or after 6.4 revokes it) the Shortcut is refused with a message saying so and nothing is exported.
 - [ ] 3.2a **(non-blocking)** The Control Centre control: same as 3.2.
 - [ ] 3.3 The app's export link (its URL scheme is in `Apps/Exporter-iOS/Info.plist`): a second link within a minute doesn't start another export (the link throttle from #115; mark `blocked` if the RC predates it).
 - [ ] 3.3a **(non-blocking)** With the app lock (privacy gate) on, the export link requires authentication first.
@@ -119,7 +121,7 @@ receiver got the records, then check Status, History and the widget agree.
 
 ## 10. Diagnostics, demo mode and reconcile
 
-- [ ] 10.1 Diagnostic bundle: create and share it. It holds no health values, credentials, hostnames or device names (spot-check the files).
+- [ ] 10.1 Diagnostic bundle (R-26): the preview renders every byte that will be shared, and Share can't be reached until the end of the preview is reached. The bundle covers the greater of the last 30 runs or 24 hours. It holds no health values, credentials, hostnames or device names (spot-check the files).
 - [ ] 10.2 Demo mode: the demo export writes only synthetic data, each batch is marked as demo (`"demo": true`), and the app labels it as demo wherever it shows it.
 - [ ] 10.3 Reconcile: edit or delete a sample in Health for a day already sent, then export. The receiver gets the corrected daily total. Deletion is best-effort (R-05): record whether the deleted sample arrived as a tombstone, and if Health gave no deletion callback, that the day's total still converged after reconcile.
 
