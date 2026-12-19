@@ -81,8 +81,8 @@ private func job(start: String, end: String, done: Bool) throws -> BackfillCheck
 @Test func anOwedDestinationIsSettledOnlyWhenTheRunReachedItsFirstDay() {
     func day(_ iso: String) -> Date { ISO8601DateFormatter().date(from: "\(iso)T00:00:00Z")! }
     let owed = [ScopeWidening(destinationID: "a", metrics: [heart], since: day("2026-01-10"))]
-    #expect(ScopeWidening.settled(destinations: ["a", "b"], owed: owed, firstDay: "2026-03-02") == ["b"])
-    #expect(ScopeWidening.settled(destinations: ["a", "b"], owed: owed, firstDay: "2026-01-10") == ["a", "b"])
+    #expect(ScopeWidening.settled(destinations: ["a", "b"], owed: owed, firstDay: "2026-03-02", context: .utc) == ["b"])
+    #expect(ScopeWidening.settled(destinations: ["a", "b"], owed: owed, firstDay: "2026-01-10", context: .utc) == ["a", "b"])
 }
 
 @Test func resumeKeepsASavedJobOnlyWhenNothingSupersedesIt() throws {
@@ -94,7 +94,7 @@ private func job(start: String, end: String, done: Bool) throws -> BackfillCheck
         owed: [ScopeWidening] = []
     ) -> BackfillCheckpoint? {
         BackfillCheckpoint.resolveResume(
-            saved: checkpoint, range: range, today: today, owed: owed, planned: ["local-file"]
+            saved: checkpoint, range: range, today: today, owed: owed, planned: ["local-file"], context: .utc
         )
     }
     #expect(resolve(nil, range: nil) == nil)

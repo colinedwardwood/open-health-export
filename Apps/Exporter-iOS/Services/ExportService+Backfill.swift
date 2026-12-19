@@ -266,7 +266,8 @@ extension ExportService {
             range: range,
             today: today,
             owed: AppDestinations.repository.pendingBackfills(),
-            planned: plannedIDs
+            planned: plannedIDs,
+            context: context
         )
         if saved != nil, resumed == nil {
             try FileManager.default.removeItem(at: checkpointURL)
@@ -366,7 +367,8 @@ extension ExportService {
             for: ScopeWidening.settled(
                 destinations: destinations.map(\.id),
                 owed: AppDestinations.repository.pendingBackfills(),
-                firstDay: completed.plan.windowStartDay
+                firstDay: completed.plan.windowStartDay,
+                context: context
             )
         )
         var lines = [

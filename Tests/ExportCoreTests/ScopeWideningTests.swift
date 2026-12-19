@@ -3,6 +3,7 @@
 
 import AppServices
 import CoreDomain
+import CoreTemporal
 import CorrectnessEngine
 import EnginePorts
 import Foundation
@@ -288,6 +289,19 @@ private func backfillDays() throws -> [String] {
 
 // MARK: Saved backfill jobs
 
+/// A Tokyo job starting at local midnight on 1 January covers history owed from that
+/// instant (31 December 15:00Z), so it resumes rather than restarting (#223).
+@Test func aSavedBackfillReadsItsDaysInTheExportsZone() throws {
+    let tokyo = TemporalContext(timeZoneIdentifier: "Asia/Tokyo", localeIdentifier: "en_US_POSIX", tzDatabaseVersion: "test")
+    let since = try #require(ISO8601DateFormatter().date(from: "2023-12-31T15:00:00Z"))
+    let owed = [ScopeWidening(destinationID: "local-file", metrics: [heart], since: since)]
+    let job = try checkpoint(completedDays: ["2024-01-01"])
+    #expect(!ScopeWidening.supersedes(job, owed: owed, planned: ["local-file"], context: tokyo))
+    #expect(ScopeWidening.supersedes(job, owed: owed, planned: ["local-file"], context: .utc))
+    #expect(ScopeWidening.settled(destinations: ["local-file"], owed: owed, firstDay: "2024-01-01", context: tokyo) == ["local-file"])
+    #expect(ScopeWidening.settled(destinations: ["local-file"], owed: owed, firstDay: "2024-01-01", context: .utc).isEmpty)
+}
+
 private func checkpoint(
     destinations: [String] = ["local-file"],
     metrics: [MetricID] = [heart],
@@ -316,17 +330,17 @@ private func checkpoint(
     let planned = ["local-file"]
     let all = ["2024-01-01", "2024-01-02", "2024-01-03"]
     // Nothing owed to a planned destination leaves the job alone.
-    #expect(!ScopeWidening.supersedes(try checkpoint(completedDays: all), owed: [], planned: planned))
-    #expect(!ScopeWidening.supersedes(try checkpoint(completedDays: all), owed: owed, planned: ["https"]))
+    #expect(!ScopeWidening.supersedes(try checkpoint(completedDays: all), owed: [], planned: planned, context: .utc))
+    #expect(!ScopeWidening.supersedes(try checkpoint(completedDays: all), owed: owed, planned: ["https"], context: .utc))
     // A finished job never runs again, so it is replaced.
-    #expect(ScopeWidening.supersedes(try checkpoint(completedDays: all), owed: owed, planned: planned))
+    #expect(ScopeWidening.supersedes(try checkpoint(completedDays: all), owed: owed, planned: planned, context: .utc))
     // An unfinished job that already spans the owed days resumes.
-    #expect(!ScopeWidening.supersedes(try checkpoint(completedDays: ["2024-01-03"]), owed: owed, planned: planned))
+    #expect(!ScopeWidening.supersedes(try checkpoint(completedDays: ["2024-01-03"]), owed: owed, planned: planned, context: .utc))
     // One planned without the destination, the type or the earlier days cannot.
-    #expect(ScopeWidening.supersedes(try checkpoint(destinations: ["https"]), owed: owed, planned: planned))
-    #expect(ScopeWidening.supersedes(try checkpoint(metrics: [steps]), owed: owed, planned: planned))
-    #expect(ScopeWidening.supersedes(try checkpoint(from: "2024-01-03"), owed: owed, planned: planned))
-    #expect(ScopeWidening.supersedes(try checkpoint(from: "not-a-day"), owed: owed, planned: planned))
+    #expect(ScopeWidening.supersedes(try checkpoint(destinations: ["https"]), owed: owed, planned: planned, context: .utc))
+    #expect(ScopeWidening.supersedes(try checkpoint(metrics: [steps]), owed: owed, planned: planned, context: .utc))
+    #expect(ScopeWidening.supersedes(try checkpoint(from: "2024-01-03"), owed: owed, planned: planned, context: .utc))
+    #expect(ScopeWidening.supersedes(try checkpoint(from: "not-a-day"), owed: owed, planned: planned, context: .utc))
     #expect(NoPendingBackfill().pending().isEmpty)
     #expect(throws: Never.self) {
         try NoPendingBackfill().record(owed[0])
