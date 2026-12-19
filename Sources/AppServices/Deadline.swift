@@ -15,10 +15,10 @@ public enum Deadline {
                 await task.value
                 resume()
             }
-            // A Dispatch timer, not a Task: the deadline must not wait for a free thread
-            // in a cooperative pool the late work may be keeping busy.
+            // A Dispatch timer on a serial queue of its own, not a Task or a global queue:
+            // neither gets a thread while the late work keeps every pool thread blocked.
             let (seconds, attoseconds) = deadline.components
-            DispatchQueue.global().asyncAfter(
+            timerQueue.asyncAfter(
                 deadline: .now() + Double(seconds) + Double(attoseconds) / 1e18
             ) {
                 task.cancel()
@@ -27,6 +27,8 @@ public enum Deadline {
         }
     }
 }
+
+private let timerQueue = DispatchQueue(label: "Deadline.timer")
 
 /// Resumes a continuation the first time it is called, from whichever task gets there first.
 private final class ResumeOnce: @unchecked Sendable {
