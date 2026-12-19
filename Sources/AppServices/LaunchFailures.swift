@@ -35,11 +35,15 @@ public struct LaunchIssue: Sendable, Codable, Equatable {
     public var stage: LaunchStage
     public var errorClass: String
     public var atEpoch: TimeInterval
+    /// The error's domain and code, from `LaunchFailureRecorder.errorCode(for:)`. Absent
+    /// in issues recorded before it existed.
+    public var errorCode: String?
 
-    public init(stage: LaunchStage, errorClass: String, atEpoch: TimeInterval) {
+    public init(stage: LaunchStage, errorClass: String, atEpoch: TimeInterval, errorCode: String? = nil) {
         self.stage = stage
         self.errorClass = errorClass
         self.atEpoch = atEpoch
+        self.errorCode = errorCode
     }
 }
 
@@ -84,6 +88,27 @@ public final class LaunchFailureRecorder: @unchecked Sendable {
         return .internalFault
     }
 
+    /// Names an error without its message: the NSError domain and code (a Swift error's
+    /// domain is its type, its code the case: cases with a payload are numbered first, in
+    /// order, then the rest), then the same for its underlying error.
+    /// Messages and user info can hold paths and folder names, so neither is read.
+    /// `internalFault` alone left real launch failures undiagnosable.
+    public static func errorCode(for error: Error) -> String {
+        var parts: [String] = []
+        var next: NSError? = error as NSError
+        while let current = next, parts.count < 3 {
+            parts.append("\(current.domain).\(current.code)")
+            next = current.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return sanitizedCode(parts.joined(separator: "<"))
+    }
+
+    /// Keeps only characters a domain and code can contain, so a stored value is never
+    /// free text when it is shown again.
+    public static func sanitizedCode(_ code: String) -> String {
+        String(code.filter { $0.isASCII && ($0.isLetter || $0.isNumber || "._<-".contains($0)) }.prefix(160))
+    }
+
     /// Runs one launch or background step. Success clears the stage's earlier failure;
     /// a throw is recorded and returns nil.
     @discardableResult
@@ -122,7 +147,14 @@ public final class LaunchFailureRecorder: @unchecked Sendable {
         }
         update { issues in
             issues.removeAll { $0.stage == stage }
-            issues.append(LaunchIssue(stage: stage, errorClass: errorClass.rawValue, atEpoch: epoch))
+            issues.append(
+                LaunchIssue(
+                    stage: stage,
+                    errorClass: errorClass.rawValue,
+                    atEpoch: epoch,
+                    errorCode: Self.errorCode(for: error)
+                )
+            )
         }
     }
 

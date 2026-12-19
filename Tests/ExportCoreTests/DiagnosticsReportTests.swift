@@ -76,3 +76,20 @@ private func payload(events: [RunEvent]) throws -> Data {
     }
     #expect(report.launchLines.first?.contains("errorClass=unknown") == true)
 }
+
+@Test func diagnosticsLaunchLineShowsTheErrorCodeAndStripsFreeText() throws {
+    let report = DiagnosticsReport.make(
+        bundlePayload: try payload(events: []),
+        launchIssues: [
+            LaunchIssue(
+                stage: .observerExport, errorClass: "internalFault", atEpoch: 1,
+                errorCode: "NSCocoaErrorDomain.257 /var/mobile/Secret Folder"
+            ),
+        ],
+        network: []
+    )
+    let line = try #require(report.launchLines.first)
+    #expect(line.hasPrefix("observer_export errorClass=internalFault code=NSCocoaErrorDomain.257"))
+    #expect(!line.contains("/"))
+    #expect(!line.contains(" Secret"))
+}
