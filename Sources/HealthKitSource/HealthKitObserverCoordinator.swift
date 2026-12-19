@@ -129,35 +129,56 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
     ) -> HKObserverQuery {
         HKObserverQuery(sampleType: type, predicate: nil) {
             [wakeLedger, clock, wakeBudget, overrunLedger] _, completion, error in
-            let receipt = ObserverCompletionReceipt(completion: completion)
-            do {
-                try wakeLedger.append(
-                    WakeRecord(
-                        trigger: .observerQuery,
-                        atEpoch: clock.now().timeIntervalSince1970
+            Self.handleWake(
+                metric: metric,
+                error: error,
+                completion: completion,
+                wakeLedger: wakeLedger,
+                clock: clock,
+                wakeBudget: wakeBudget,
+                overrunLedger: overrunLedger,
+                onWake: onWake
+            )
+        }
+    }
+
+    /// One observer delivery: record the wake, then acknowledge HealthKit within the
+    /// budget (#208) even while the export keeps going. Outside the query so it can be
+    /// tested without HealthKit delivering anything.
+    static func handleWake(
+        metric: MetricID,
+        error: (any Error)?,
+        completion: @escaping () -> Void,
+        wakeLedger: WakeLedger,
+        clock: any Clock,
+        wakeBudget: Duration,
+        overrunLedger: WakeLedger?,
+        onWake: @escaping WakeHandler
+    ) {
+        let receipt = ObserverCompletionReceipt(completion: completion)
+        do {
+            try wakeLedger.append(
+                WakeRecord(trigger: .observerQuery, atEpoch: clock.now().timeIntervalSince1970)
+            )
+        } catch {
+            receipt.finish()
+            return
+        }
+        guard error == nil else {
+            receipt.finish()
+            return
+        }
+        Task {
+            await receipt.finish(
+                after: { await onWake(metric) },
+                within: wakeBudget,
+                onOverrun: {
+                    // Diagnostics only: losing this record must not touch the wake.
+                    try? overrunLedger?.append(
+                        WakeRecord(trigger: .observerQuery, atEpoch: clock.now().timeIntervalSince1970)
                     )
-                )
-            } catch {
-                receipt.finish()
-                return
-            }
-            guard error == nil else {
-                receipt.finish()
-                return
-            }
-            // #208: acknowledged within the budget even while the export keeps going.
-            Task {
-                await receipt.finish(
-                    after: { await onWake(metric) },
-                    within: wakeBudget,
-                    onOverrun: {
-                        // Diagnostics only: losing this record must not touch the wake.
-                        try? overrunLedger?.append(
-                            WakeRecord(trigger: .observerQuery, atEpoch: clock.now().timeIntervalSince1970)
-                        )
-                    }
-                )
-            }
+                }
+            )
         }
     }
 

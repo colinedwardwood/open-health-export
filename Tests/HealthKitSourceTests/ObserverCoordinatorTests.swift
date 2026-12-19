@@ -5,7 +5,8 @@
 @preconcurrency import HealthKit
 import CoreDomain
 import Foundation
-import HealthKitSource
+@testable import HealthKitSource
+import CoreTemporal
 import MetricCatalog
 import RunJournal
 import Testing
@@ -93,5 +94,59 @@ private func coordinator(_ store: FakeObserverStore) -> HealthKitObserverCoordin
     #expect(registration.registered == [MetricCatalog.stepCount.id, MetricCatalog.workout.id])
     #expect(registration.failures.keys.sorted { $0.rawValue < $1.rawValue } == [MetricCatalog.sleepAnalysis.id])
     #expect(store.stopped == 1)
+}
+private final class Acks: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    func add() { lock.withLock { value += 1 } }
+    var count: Int { lock.withLock { value } }
+}
+
+/// #208: a delivery whose export outlasts the budget is still acknowledged, once,
+/// and both the wake and the overrun are recorded.
+@Test func aSlowObserverExportIsAcknowledgedWithinTheBudget() async throws {
+    let directory = FileManager.default.temporaryDirectory
+    let wakes = WakeLedger(path: directory.appendingPathComponent("ohe-wake-\(UUID().uuidString).ndjson").path)
+    let overruns = WakeLedger(path: directory.appendingPathComponent("ohe-overrun-\(UUID().uuidString).ndjson").path)
+    let acks = Acks()
+    HealthKitObserverCoordinator.handleWake(
+        metric: MetricCatalog.stepCount.id,
+        error: nil,
+        completion: { acks.add() },
+        wakeLedger: wakes,
+        clock: SystemClock(),
+        wakeBudget: .milliseconds(50),
+        overrunLedger: overruns,
+        onWake: { _ in try? await Task.sleep(for: .seconds(2)) }
+    )
+    let deadline = ContinuousClock.now + .seconds(5)
+    while try acks.count == 0 || overruns.records().isEmpty, ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(acks.count == 1)
+    #expect(try wakes.records().count == 1)
+    #expect(try overruns.records().count == 1)
+}
+
+/// A failed delivery is acknowledged at once and never starts an export.
+@Test func aFailedObserverDeliveryIsAcknowledgedWithoutExporting() throws {
+    let wakes = WakeLedger(
+        path: FileManager.default.temporaryDirectory.appendingPathComponent("ohe-wake-\(UUID().uuidString).ndjson").path
+    )
+    let acks = Acks()
+    let exports = Acks()
+    HealthKitObserverCoordinator.handleWake(
+        metric: MetricCatalog.stepCount.id,
+        error: CocoaError(.featureUnsupported),
+        completion: { acks.add() },
+        wakeLedger: wakes,
+        clock: SystemClock(),
+        wakeBudget: .seconds(15),
+        overrunLedger: nil,
+        onWake: { _ in exports.add() }
+    )
+    #expect(acks.count == 1)
+    #expect(exports.count == 0)
+    #expect(try wakes.records().count == 1)
 }
 #endif
