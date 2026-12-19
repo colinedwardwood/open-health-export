@@ -680,8 +680,30 @@ public enum HealthKitSourceError: Error, Sendable, LocalizedError {
                 break
             }
         }
-        return queryFailed(error.localizedDescription)
+        return HealthKitQueryFailure(nsError)
     }
+}
+
+/// A HealthKit query failure that keeps HealthKit's own domain and code underneath, so the
+/// journal names which query error it was (`ErrorCode.describe` reads underlying errors).
+/// Only the domain and code are kept: HealthKit's user info can hold free text. Query
+/// failures used to be thrown as `HealthKitSourceError.queryFailed`; catch this instead.
+public struct HealthKitQueryFailure: Error, Sendable, LocalizedError, CustomNSError {
+    public let reason: String
+    public let domain: String
+    public let code: Int
+
+    init(_ error: NSError) {
+        reason = error.localizedDescription
+        domain = error.domain
+        code = error.code
+    }
+
+    public var errorDescription: String? { HealthKitSourceError.queryFailed(reason).errorDescription }
+    /// Spelled out so the journal code stays `HealthKitSource.HealthKitQueryFailure.1`.
+    public static var errorDomain: String { "HealthKitSource.HealthKitQueryFailure" }
+    public var errorCode: Int { 1 }
+    public var errorUserInfo: [String: Any] { [NSUnderlyingErrorKey: NSError(domain: domain, code: code)] }
 }
 
 public enum HealthKitAuthorization {

@@ -575,6 +575,21 @@ import WireFormat
     )
 }
 
+/// #232: an unclassified HealthKit query error is journaled with HealthKit's own code,
+/// not only as "the query failed", and its user info stays behind.
+@Test func anUnclassifiedQueryErrorKeepsHealthKitsCode() {
+    let denied = NSError(
+        domain: HKErrorDomain,
+        code: HKError.Code.errorAuthorizationNotDetermined.rawValue,
+        userInfo: [NSLocalizedDescriptionKey: "Not determined", "path": "/private/somewhere"]
+    )
+    let error = HealthKitSourceError.classifiedQueryError(denied)
+    let code = ErrorCode.describe(error)
+    #expect(code == "HealthKitSource.HealthKitQueryFailure.1<\(HKErrorDomain).\(denied.code)", "\(code)")
+    #expect(!code.contains("somewhere"))
+    #expect(error.localizedDescription == "Apple Health couldn't answer: Not determined")
+}
+
 @Test func convertedQuantitiesConstructAndConvertWithCatalogUnits() {
     let start = Date(timeIntervalSince1970: 1_704_067_200)
     for declaration in MetricCatalog.convertedQuantities {
