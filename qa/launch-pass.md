@@ -113,7 +113,7 @@ receiver got the records, then check Status, History and the widget agree.
 ## 10. Diagnostics, demo mode and reconcile
 
 - [ ] 10.1 Diagnostic bundle: create and share it. It holds no health values, credentials, hostnames or device names (spot-check the files).
-- [ ] 10.2 Demo mode: the demo export runs on synthetic data, is labelled as demo everywhere, and leaves no trace in real history or export state afterwards.
+- [ ] 10.2 Demo mode: the demo export writes only synthetic data, each batch is marked as demo (`"demo": true`), and the app labels it as demo wherever it shows it.
 - [ ] 10.3 Reconcile: edit or delete a sample in Health for a day already sent, then export. The receiver gets the corrected daily total, and a deleted sample is sent as a tombstone.
 
 ## 11. Linked protocols
