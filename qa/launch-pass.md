@@ -34,8 +34,9 @@ launch-blocking.
 
 | Label | What | Used for |
 |---|---|---|
-| REF-A | Current iPhone on the newest iOS 26.x, paired Apple Watch | Everything unless noted |
-| REF-B | Older iPhone on iOS 18.x (the deployment floor) | Section 9, plus a smoke of sections 1 and 3 |
+| REF-A | Current iPhone (iPhone 15 Pro class) on the newest iOS 26.x, paired Apple Watch | Everything unless noted |
+| REF-B | iPhone 11, the oldest device iOS 26 supports | Section 3.1 |
+| REF-C | A12 iPhone (XR, XS or XS Max) on iOS 18.x, the deployment floor (D-05) | Section 9.1 |
 | iPad | Any iPad or the iPad simulator, running the iPhone app in compatibility mode (D-15: no iPad layout in 1.0, but the iPhone app can still be installed there) | Section 9.2 |
 
 ## 1. First run
@@ -63,7 +64,7 @@ receiver got the records, then check Status, History and the widget agree.
 
 ## 3. Background and system triggers
 
-- [ ] 3.1 Overnight, locked, on charger and off: deliveries happen without opening the app. Record the wake count and the last success time, not values.
+- [ ] 3.1 Overnight, locked, on charger and off (REF-A and REF-B). Health data can't be read while the device is locked, so: while locked, Status shows exports waiting for unlock and never a success or a failure it didn't have; after the first unlock, the catch-up export delivers without opening the app. Record the wake count, the waiting state and the catch-up time, not values.
 - [ ] 3.2 Shortcuts "Export now": asks for device unlock when the device is locked, then exports once.
 - [ ] 3.2a **(non-blocking)** The Control Centre control: same as 3.2.
 - [ ] 3.3 The app's export link (its URL scheme is in `Apps/Exporter-iOS/Info.plist`): a second link within a minute doesn't start another export.
@@ -106,14 +107,14 @@ receiver got the records, then check Status, History and the widget agree.
 
 ## 9. Older OS and iPad
 
-- [ ] 9.1 REF-B on iOS 18.x: sections 1.1, 1.2, 2.1, 2.2 and 3.1 pass.
+- [ ] 9.1 REF-C on iOS 18.x: sections 1.1, 1.2, 2.1, 2.2 and 3.1 pass.
 - [ ] 9.2 **(non-blocking)** iPad compatibility mode (simulator is fine): first run, add a Files destination, export. Nothing is cut off or unusable, and copy says "iPad".
 
 ## 10. Linked protocols
 
 - [ ] 10.1 R-87 device pass: result validated with `qa/device-pass/validate.py`.
 - [ ] 10.2 Energy: one 24-hour run per `qa/energy-protocol.md`.
-- [ ] 10.3 Soak status for this RC per `qa/soak/PROTOCOL.md` (running, passed, or restarted and why, per D-35).
+- [ ] 10.3 R-88 soak per `qa/soak/PROTOCOL.md`: `pass` only with a completed, validated 21-day result for this build. A soak still running is `blocked`; one restarted under D-35 is `blocked` with the reason. The RC can't go to release until this is `pass`.
 
 ## Results template
 
@@ -127,6 +128,7 @@ results to the repository.
 - Dates (UTC): <start> to <end>
 - REF-A: <model>, iOS <build>, Watch <model>, watchOS <build>
 - REF-B: <model>, iOS <build>
+- REF-C: <model>, iOS <build>
 - iPad: <device or simulator>, iPadOS <build>
 - Home Assistant: <oldest version>, <current version>
 - MQTT broker: <name and version>
