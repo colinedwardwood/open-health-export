@@ -140,15 +140,16 @@ enum ContinuedBackfillCoordinator {
 
     static func register() {
         guard #available(iOS 26.0, *) else { return }
+        // On the main queue, like BackgroundTaskCoordinator.register.
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: identifier,
-            using: nil
+            using: .main
         ) { task in
             guard let continued = task as? BGContinuedProcessingTask else {
                 task.setTaskCompleted(success: false)
                 return
             }
-            Task { @MainActor in
+            Task {
                 let mode = BackfillMode(
                     rawValue: UserDefaults.standard.string(forKey: modeKey) ?? ""
                 ) ?? .aggregateOnly
@@ -156,7 +157,7 @@ enum ContinuedBackfillCoordinator {
                     try await AppExport.service.runBackfill(mode: mode)
                 }
                 continued.progress.totalUnitCount = 1
-                continued.expirationHandler = {
+                continued.expirationHandler = { @Sendable in
                     work.cancel()
                 }
                 do {
@@ -191,30 +192,29 @@ enum BackgroundTaskCoordinator {
     static let refreshIdentifier = IdentifierRoot.qualified("refresh")
     static let processingIdentifier = IdentifierRoot.qualified("processing")
 
+    /// The handlers run on the main queue: this type is main-actor isolated, so a
+    /// handler iOS called on its own background queue (`using: nil`) trapped the
+    /// Swift 6 runtime isolation check and killed the app on every wake.
     static func register() {
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: refreshIdentifier,
-            using: nil
+            using: .main
         ) { task in
             guard let refresh = task as? BGAppRefreshTask else {
                 task.setTaskCompleted(success: false)
                 return
             }
-            Task { @MainActor in
-                handle(refresh, trigger: .bgAppRefresh)
-            }
+            handle(refresh, trigger: .bgAppRefresh)
         }
         BGTaskScheduler.shared.register(
             forTaskWithIdentifier: processingIdentifier,
-            using: nil
+            using: .main
         ) { task in
             guard let processing = task as? BGProcessingTask else {
                 task.setTaskCompleted(success: false)
                 return
             }
-            Task { @MainActor in
-                handle(processing, trigger: .bgProcessing)
-            }
+            handle(processing, trigger: .bgProcessing)
         }
     }
 
@@ -290,7 +290,8 @@ enum BackgroundTaskCoordinator {
             }
             submit()
         }
-        task.expirationHandler = {
+        // @Sendable keeps it off the main actor: iOS does not promise which queue calls it.
+        task.expirationHandler = { @Sendable in
             work.cancel()
         }
     }
