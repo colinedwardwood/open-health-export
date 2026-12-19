@@ -24,7 +24,7 @@ public enum AggregateFold {
         samples: [SampleRecord]
     ) -> AggregateFoldResult {
         let decl = MetricCatalog.declaration(for: metric)
-        let statistic: AggregateStatistic = (decl?.cumulative == true) ? .sum : .mean
+        let statistic = decl?.dailyStatistic ?? .mean
         let values = samples
             .filter { $0.metric == metric && $0.start.hasPrefix(day) }
             .sorted {

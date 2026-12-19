@@ -1572,6 +1572,14 @@ private final class SQLiteTransaction: StateTransaction {
         try stepDone(stmt)
     }
 
+    func loadCurrentDaySent(destinationID: String, metric: MetricID) throws -> String? {
+        try loadStateMeta("current_day:\(destinationID):\(metric.rawValue)")
+    }
+
+    func saveCurrentDaySent(destinationID: String, metric: MetricID, day: String) throws {
+        try upsertStateMeta("current_day:\(destinationID):\(metric.rawValue)", value: day)
+    }
+
     func pinDayZone(_ candidate: String) throws -> String {
         if let pinned = try loadStateMeta("day_zone") { return pinned }
         // Day labels written before the pin existed are UTC days.

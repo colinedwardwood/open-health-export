@@ -40,7 +40,7 @@ public enum AggregateDrain {
         let bucketKey = BucketKey.render(
             metricWireId: wireId,
             statistic: fold.statistic.rawValue,
-            granularity: "P1D",
+            granularity: MetricDeclaration.dailyGranularity,
             bucketStart: bounds.bucketStart,
             timeZoneIdentifier: context.timeZoneIdentifier,
             sourceScope: AggregateSourceScope.all.rawValue
@@ -59,7 +59,7 @@ public enum AggregateDrain {
             statistic: fold.statistic,
             computation: .localSampleFold,
             sourceScope: .all,
-            granularity: "P1D",
+            granularity: MetricDeclaration.dailyGranularity,
             bucketStart: bounds.bucketStart,
             bucketEnd: bounds.bucketEnd,
             bucketDurationSeconds: bounds.bucketDurationSeconds,

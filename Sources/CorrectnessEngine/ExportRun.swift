@@ -107,6 +107,9 @@ public struct ExportRun: Sendable {
     public var clock: any Clock
     public var temporal: TemporalContext
     public var statistics: (any StatisticsSource)?
+    /// The full-day reader. Every app run passes one; only the demo export and tests omit
+    /// it. Without it, a local-fold daily total that a live destination failed to show
+    /// is sent again only with the next sample (#204).
     public var observations: (any DayObservationSource)?
     public var characteristics: (any CharacteristicSource)?
     public var trigger: RunTrigger
@@ -578,6 +581,7 @@ public struct ExportRun: Sendable {
                 statusOnly = statusOnly || receipt.statusOnly
                 lastReceipt = receipt
             }
+            try await recordCurrentDayShown(receipts, aggregates: aggregates)
         }
         let attemptedCount = owed.filter(\.attemptNow).count
         let owedExpected = owed.filter(\.attemptNow).reduce(0) {
@@ -730,6 +734,8 @@ public struct ExportRun: Sendable {
             return found
         }
         days.formUnion(persistedDays)
+        let liveToday = try await todayOwedToLiveDestinations()
+        if let liveToday { days.insert(liveToday.day) }
         var aggregateSamples = page.samples
             + CategoryDayFold.durationSamples(page.categories, metric: metric)
         if let observations,
@@ -753,7 +759,7 @@ public struct ExportRun: Sendable {
             }
             aggregateSamples = Array(byUUID.values)
         }
-        return try await AggregateResolver.plans(
+        let plans = try await AggregateResolver.plans(
             metric: metric,
             days: days,
             samples: aggregateSamples,
@@ -762,8 +768,76 @@ public struct ExportRun: Sendable {
             context: temporal,
             computedAt: envelope.emittedAt,
             observedAt: envelope.observedAt,
-            now: clock.now()
+            now: clock.now(),
+            emptyDays: liveToday?.unopened == true ? [liveToday!.day] : []
         )
+        return plans
+    }
+
+    /// Records today as sent to each live destination that took this batch and showed it
+    /// (#204). A failed delivery, or a Home Assistant publish that didn't land, leaves today
+    /// owed, so the next run sends it again. Only this path records it: a batch retried
+    /// later from the pending queue may not be today's latest total, and the next run
+    /// re-plans today anyway, so at most one extra copy of today's total is sent.
+    private func recordCurrentDayShown(
+        _ receipts: [(RunDestination, DeliveryReceipt)],
+        aggregates: [AggregateDayPlan]
+    ) async throws {
+        let today = temporal.day(of: clock.now())
+        let shown = receipts
+            .filter { $0.0.destination.sink.showsCurrentDay && $0.1.currentDayShown }
+            .map(\.0.id)
+        guard !shown.isEmpty, aggregates.contains(where: { $0.day == today }) else { return }
+        try await store.transact { tx in
+            for id in shown {
+                try tx.saveCurrentDaySent(destinationID: id, metric: metric, day: today)
+            }
+        }
+    }
+
+    /// Destinations that show today's daily total live (Home Assistant state topics) and
+    /// receive this run's batch: in scope for the metric, allowed for the trigger, and
+    /// attempted now.
+    private var liveDestinationIDs: [String] {
+        ((try? owedDestinations()) ?? [])
+            .filter { $0.attemptNow && $0.destination.sink.showsCurrentDay }
+            .map(\.id)
+    }
+
+    /// Today's local day when a destination that shows today's total live has not been
+    /// sent it yet: a new day, or a destination added after today's total went elsewhere
+    /// (#204). `unopened` when no destination was ever sent today's bucket; that run sends
+    /// it empty (`value: null`) if there is nothing to total yet, so the live value moves
+    /// off yesterday's at midnight. Destinations that don't show today keep "nothing due".
+    private func todayOwedToLiveDestinations() async throws -> (day: String, unopened: Bool)? {
+        let live = liveDestinationIDs
+        guard !live.isEmpty,
+              let declaration = MetricCatalog.declaration(for: metric), declaration.hasDailyTotal
+        else { return nil }
+        let now = clock.now()
+        let today = temporal.day(of: now)
+        guard let probe = AggregateDrain.planDay(
+            metric: metric,
+            day: today,
+            samples: [],
+            context: temporal,
+            emitSeq: 1,
+            computedAt: envelope.emittedAt,
+            observedAt: envelope.observedAt,
+            now: now
+        ) else { return nil }
+        let (emitted, owed) = try await store.transact { tx -> (Bool, Bool) in
+            let emitted = try tx.loadAggregateEmitSeq(bucketKey: probe.record.bucketKey) != nil
+            let owed = try live.contains { try tx.loadCurrentDaySent(destinationID: $0, metric: metric) != today }
+            return (emitted, owed)
+        }
+        guard owed else { return nil }
+        // Re-sending a total already emitted means recomputing the whole day, which a
+        // local fold can only do from a full-day read. A statistics total is re-read; when
+        // Health has none, the day is sent empty only if nothing was emitted for it before,
+        // so a read that comes back empty while the device is locked can't zero a real total.
+        guard !emitted || declaration.usesHealthKitStatistics || observations != nil else { return nil }
+        return (today, !emitted)
     }
 
     private func hold(
@@ -1194,10 +1268,12 @@ public struct ExportRun: Sendable {
         expectedRecords: Int
     ) async throws -> DeliveryReceipt {
         if expectedRecords == 0 {
+            // Nothing went to this destination, so nothing of today's was shown there.
             return DeliveryReceipt(
                 batchID: pending.id,
                 accepted: 0,
-                statusOnly: false
+                statusOnly: false,
+                currentDayShown: false
             )
         }
         var attempt = pending

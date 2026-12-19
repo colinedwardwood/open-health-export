@@ -440,6 +440,15 @@ public final class MemoryTransaction: StateTransaction {
     }
 
     public var dayZone: String?
+    public var currentDaySent: [String: String] = [:]
+
+    public func loadCurrentDaySent(destinationID: String, metric: MetricID) throws -> String? {
+        currentDaySent["\(destinationID):\(metric.rawValue)"]
+    }
+
+    public func saveCurrentDaySent(destinationID: String, metric: MetricID, day: String) throws {
+        currentDaySent["\(destinationID):\(metric.rawValue)"] = day
+    }
 
     public func pinDayZone(_ candidate: String) throws -> String {
         if let dayZone { return dayZone }
@@ -519,6 +528,7 @@ public final class MemoryTransaction: StateTransaction {
         cursors = [:]
         backfillCheckpoints = [:]
         dayZone = nil
+        currentDaySent = [:]
         gaps = []
         census = [:]
         dirty = [:]

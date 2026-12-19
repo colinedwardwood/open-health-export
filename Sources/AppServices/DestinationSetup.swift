@@ -233,6 +233,6 @@ public enum HomeAssistantWebhookExample {
 /// to look for before they save. Discovery publishes the types with a daily total.
 public enum HomeAssistantDiscoveryPreview {
     public static func entityNames(for metrics: [MetricDeclaration]) -> [String] {
-        metrics.filter(\.hasDailyTotal).map(\.displayName)
+        metrics.filter(\.hasDailyTotal).map(\.homeAssistantName)
     }
 }

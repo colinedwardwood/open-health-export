@@ -223,7 +223,7 @@ public enum NativeWire {
         return count
     }
 
-    private static func enumerateLines(in data: Data, body: (Data) -> Void) {
+    static func enumerateLines(in data: Data, body: (Data) -> Void) {
         var start = data.startIndex
         while start < data.endIndex {
             var end = start

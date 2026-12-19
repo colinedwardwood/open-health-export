@@ -47,3 +47,23 @@ This procedure still requires end-to-end verification by a non-maintainer on a
 clean Home Assistant installation before release. Repository automation verifies
 the webhook contract against the oldest and current supported Home Assistant
 versions; it does not substitute for that external quickstart pass.
+
+## MQTT discovery instead of the webhook
+
+An **MQTT** destination needs no automation. Home Assistant creates the sensors by
+itself, under one device named after the app.
+
+- Requires Home Assistant **2024.12 or later** (device-based MQTT discovery) and
+  the MQTT integration connected to the same broker, with discovery left on.
+- After each export the app publishes, to that broker:
+  - `homeassistant/device/<exporterId>/config`, retained: one sensor per enabled
+    type with a daily total. Cumulative types (steps, energy) are the day's sum;
+    the rest are the day's mean, such as **Heart rate (daily mean)**;
+  - `ohe/<exporterId>/v1/status`, retained: `online`;
+  - `ohe/<exporterId>/v1/state/<type>/<sum|mean>/P1D`, not retained: today's value.
+- State is never retained, so after a Home Assistant restart the sensors read
+  `unknown` until the next export. An export of older days only (a backfill)
+  sends no state, so it never replaces today's value.
+- **Delete everything on this device** clears the retained device config and
+  status, which removes the device and its sensors from Home Assistant, when the
+  broker is reachable at that moment.

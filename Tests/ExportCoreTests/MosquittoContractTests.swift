@@ -275,42 +275,47 @@ func mosquittoBrokerKeepsNoRetainedHealthPayload() async throws {
     )
     #expect(healthRetained.isEmpty)
 
-    let exporterId = "phone-1A7B"
-    let discoveryTopic = try HADiscovery.deviceConfigTopic(exporterId: exporterId)
-    let discoveryPayload = try HADiscovery.encodeDeviceConfig(
-        exporterId: exporterId,
-        productName: "KeepMyMetrics",
-        metrics: [MetricCatalog.heartRate.id]
-    )
-    let session = MQTTSession(
-        pipe: ByteStreamMQTTPipe(
-            stream: POSIXByteStream(
-                endpoint: try StreamEndpoint(host: "127.0.0.1", port: port, usesTLS: false)
-            )
-        )
-    )
-    try await session.connect(
+    // With discovery on, the sink retains the device config and status but never the state.
+    let now = haInstant()
+    let configuration = try haConfiguration(metrics: [MetricCatalog.heartRate.id])
+    let haFile = try writeMQTTBatch(try haAggregateBatch(days: [("2024-01-01", 64, 1)], now: now))
+    let haSink = MQTTSink(
         destination: try MQTTDestination(
             urlString: "mqtt://127.0.0.1:\(port)",
             allowedHosts: ["127.0.0.1"],
             allowInsecure: true,
             clientID: "ohe-r90-retain-discovery",
-            topic: healthTopic
-        )
+            topic: healthTopic,
+            homeAssistant: HomeAssistantPublishing(configuration: configuration, now: { now })
+        ),
+        pipe: try MQTTSink.overNetwork(destination: destination, pin: nil).pipe
     )
-    try await session.publish(
-        topic: discoveryTopic,
-        payload: discoveryPayload,
-        qos: .atMostOnce,
-        retain: true
+    _ = try await haSink.send(fileHandle: haFile.path, idempotencyKey: BatchID(rawValue: "ha-retain"))
+    let planned = try HAPublishPlan.messages(
+        afterBatch: try Data(contentsOf: haFile),
+        configuration: configuration,
+        now: now
     )
-    try await session.disconnect()
-    let discoveryRetained = try mosquittoRetainedPayload(
+    let discoveryTopic = try HADiscovery.deviceConfigTopic(exporterId: configuration.exporterId)
+    let statusTopic = try HADiscovery.statusTopic(exporterId: configuration.exporterId)
+    #expect(try mosquittoRetainedPayload(subscriber: subscriber, port: port, topic: discoveryTopic)
+        == planned[0].payload)
+    #expect(try mosquittoRetainedPayload(subscriber: subscriber, port: port, topic: statusTopic)
+        == HADiscovery.statusPayload())
+    #expect(try mosquittoRetainedPayload(
         subscriber: subscriber,
         port: port,
-        topic: discoveryTopic
+        topic: "ohe/\(configuration.exporterId)/v1/state/heart_rate/mean/P1D"
+    ).isEmpty)
+
+    // R-43: removal leaves nothing of ours retained.
+    let removal = MQTTSink(
+        destination: haSink.destination,
+        pipe: try MQTTSink.overNetwork(destination: destination, pin: nil).pipe
     )
-    #expect(discoveryRetained == discoveryPayload)
+    try await removal.removeHomeAssistantDevice()
+    #expect(try mosquittoRetainedPayload(subscriber: subscriber, port: port, topic: discoveryTopic).isEmpty)
+    #expect(try mosquittoRetainedPayload(subscriber: subscriber, port: port, topic: statusTopic).isEmpty)
 }
 
 @Test(.enabled(if: mosquittoExecutable() != nil))

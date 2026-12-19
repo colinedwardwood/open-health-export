@@ -17,7 +17,8 @@ enum AggregateResolver {
         context: TemporalContext,
         computedAt: String,
         observedAt: String,
-        now: Date
+        now: Date,
+        emptyDays: Set<String> = []
     ) async throws -> [AggregateDayPlan] {
         guard let declaration = MetricCatalog.declaration(for: metric),
               declaration.hasDailyTotal else {
@@ -29,7 +30,16 @@ enum AggregateResolver {
             if usesStatistics {
                 guard let statistics,
                       let canonical = try await statistics.dailyBucket(metric: metric, day: day)
-                else { continue }
+                else {
+                    // No statistics yet: a day being opened is sent as an empty bucket, which
+                    // has the same bucket key, so the first real total revises it.
+                    if statistics != nil, emptyDays.contains(day),
+                       let empty = try await emptyPlan(metric: metric, day: day, store: store, context: context,
+                                                       computedAt: computedAt, observedAt: observedAt, now: now) {
+                        plans.append(empty)
+                    }
+                    continue
+                }
                 let plan = try await store.transact { tx -> AggregateDayPlan? in
                     let prior = try tx.loadAggregateEmitSeq(bucketKey: canonical.bucketKey)
                     return AggregateDrain.planStatisticsDay(
@@ -75,5 +85,24 @@ enum AggregateResolver {
             if let plan { plans.append(plan) }
         }
         return plans
+    }
+
+    private static func emptyPlan(
+        metric: MetricID,
+        day: String,
+        store: any StateStore,
+        context: TemporalContext,
+        computedAt: String,
+        observedAt: String,
+        now: Date
+    ) async throws -> AggregateDayPlan? {
+        try await store.transact { tx -> AggregateDayPlan? in
+            guard let probe = AggregateDrain.planDay(
+                metric: metric, day: day, samples: [], context: context, emitSeq: 1,
+                computedAt: computedAt, observedAt: observedAt, now: now
+            ), try tx.loadAggregateEmitSeq(bucketKey: probe.record.bucketKey) == nil
+            else { return nil }
+            return probe
+        }
     }
 }

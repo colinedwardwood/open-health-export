@@ -26,6 +26,10 @@ public struct ByteStreamMQTTPipe: MQTTBytePipe {
         }
     }
 
+    public func close() async {
+        await stream.close()
+    }
+
     public func identity() async -> TLSIdentity? {
         try? await stream.open()
         return await stream.identity()

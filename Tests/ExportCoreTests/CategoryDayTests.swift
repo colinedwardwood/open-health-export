@@ -244,7 +244,7 @@ private func sweep(
         metrics: [mindful, sleep]
     )
     let root = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
-    let components = try #require(root["cmps"] as? [String: Any])
+    let components = declaredSensors(try #require(root["cmps"] as? [String: Any]))
     let sensor = try #require(components["mindful_session_sum_p1d"] as? [String: Any])
     #expect(sensor["state_topic"] as? String == "ohe/device-1234/v1/state/mindful_session/sum/P1D")
     #expect(sensor["unit_of_measurement"] as? String == "min")

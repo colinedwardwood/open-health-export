@@ -13,7 +13,7 @@ import WireFormat
     for (declaration, item) in zip(MetricCatalog.all, cases) {
         #expect(item.wireID == declaration.wireId)
         #expect(item.statistic == (declaration.cumulative ? "sum" : "mean"))
-        #expect(item.granularity == (declaration.cumulative ? "P1D" : "PT1H"))
+        #expect(item.granularity == "P1D")
         #expect(item.unit == declaration.haUnit)
         #expect(item.deviceClass == declaration.haDeviceClass)
         #expect(item.stateClass == declaration.haStateClass)
