@@ -228,6 +228,9 @@ public actor NWByteStream: ByteStream {
     /// failed, timed out or was closed by the peer can't carry anything again; keeping it
     /// made every later delivery on this stream fail until the app relaunched (#257).
     private func drop() {
+        // An open still in flight ends here: the cancelled connection's own state change
+        // is ignored once it is no longer current, so nothing else would resume it.
+        finishOpen(StreamError.closedByPeer)
         connection?.cancel()
         connection = nil
         isReady = false

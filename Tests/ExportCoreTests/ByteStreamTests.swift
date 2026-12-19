@@ -354,3 +354,22 @@ private func loopbackEndpoint(_ port: UInt16) throws -> StreamEndpoint {
     }
 }
 #endif
+
+#if canImport(Network)
+/// Closing a stream while it is still opening ends that open at once, instead of leaving
+/// it to the connect timeout. The listener accepts TCP but never answers the TLS
+/// handshake, so the open stays in flight until `close()`.
+@Test(.timeLimit(.minutes(1))) func closingANetworkStreamMidOpenEndsTheOpen() async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    let endpoint = try StreamEndpoint.parse("mqtts://127.0.0.1:\(port)", allowedHosts: ["127.0.0.1"])
+    let stream = NWByteStream(endpoint: endpoint, options: NWByteStream.Options(connectTimeout: .seconds(50)))
+    let opening = Task { try await stream.open() }
+    let peer = try #require(acceptWithin(listener, seconds: 5))
+    defer { close(peer) }
+    let started = ContinuousClock.now
+    await stream.close()
+    await #expect(throws: StreamError.self) { try await opening.value }
+    #expect(ContinuousClock.now - started < .seconds(10))
+}
+#endif
