@@ -110,7 +110,7 @@ fix and recorded the old failure (`peak resident memory 145044 KiB exceeded
 
 Weekly mutation (`qa/mutants.json`) and flake-quarantine skip citations are
 wired. Linux kills hostless mutants; macOS kills Darwin-hosted mutants.
-Home Assistant `currentStable` is `2026.9.2` after the latest-stable contract
+Home Assistant `currentStable` is `2026.12.2` after the latest-stable contract
 passed.
 
 T2 remains CI evidence, not physical-device evidence.

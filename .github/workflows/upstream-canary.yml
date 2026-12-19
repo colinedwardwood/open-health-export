@@ -67,16 +67,17 @@ jobs:
           OHE_HA_URL: http://127.0.0.1:8123
           OHE_HA_WAIT_SECONDS: "480"
         run: swift run hacontract
-      - name: Track Home Assistant contract divergence
-        if: steps.start.outcome == 'failure' || steps.contract.outcome == 'failure'
+      - name: Track Home Assistant contract state
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPORT_SERVICE: Home Assistant
+          REPORT_STATE: ${{ steps.contract.outcome == 'success' && 'green' || 'red' }}
           REPORT_VERSION: ${{ env.OHE_CANARY_VERSION }}
           REPORT_DETAILS: The real latest-stable Home Assistant startup or contract failed.
         run: |
           bash Tools/upstream-canary/check.sh
-          exit 1
+          test "${REPORT_STATE}" = green
   mosquitto-latest:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -114,13 +115,14 @@ jobs:
         env:
           OHE_MQTT_BROKER: mqtt://127.0.0.1:1883
         run: swift test --filter MosquittoExternalBrokerTests
-      - name: Track Mosquitto contract divergence
-        if: steps.start.outcome == 'failure' || steps.contract.outcome == 'failure'
+      - name: Track Mosquitto contract state
+        if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPORT_SERVICE: Mosquitto
+          REPORT_STATE: ${{ steps.contract.outcome == 'success' && 'green' || 'red' }}
           REPORT_VERSION: ${{ env.OHE_CANARY_VERSION }}
           REPORT_DETAILS: The real latest-stable Mosquitto startup or contract failed.
         run: |
           bash Tools/upstream-canary/check.sh
-          exit 1
+          test "${REPORT_STATE}" = green
