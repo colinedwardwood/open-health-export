@@ -88,6 +88,13 @@ public final class LaunchFailureRecorder: @unchecked Sendable {
         return .internalFault
     }
 
+    /// Kept for `ExportCore` clients written before the move to `CoreDomain`.
+    @available(*, deprecated, renamed: "ErrorCode.describe(_:)")
+    public static func errorCode(for error: Error) -> String { ErrorCode.describe(error) }
+
+    @available(*, deprecated, renamed: "ErrorCode.sanitized(_:)")
+    public static func sanitizedCode(_ code: String) -> String { ErrorCode.sanitized(code) }
+
     /// Runs one launch or background step. Success clears the stage's earlier failure;
     /// a throw is recorded and returns nil.
     @discardableResult
