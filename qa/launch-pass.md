@@ -64,7 +64,7 @@ receiver got the records, then check Status, History and the widget agree.
 - [ ] 2.3 HTTPS certificate change: change the server's certificate (new key). The app stops, says the identity changed, and only resumes after you accept it. No silent retry to the new identity.
 - [ ] 2.4 Home Assistant webhook on the LAN: the automation receives the feed. The setup copy says it creates no sensors by itself.
 - [ ] 2.5 MQTT with username/password over TLS (`mqtts://`): batches arrive on the topic. A wrong password fails test-before-enable with a clear reason and no secret in the message.
-- [ ] 2.6 MQTT with Home Assistant discovery, against the two pinned HA versions in `.github/workflows/container-contracts.yml` (oldest and current; record each exact version): the device and sensors appear; read back `unit_of_measurement`, `device_class`, `state_class` and state precision for each enabled metric (R-89, QA-12). After midnight, today's sensor moves off yesterday's total.
+- [ ] 2.6 MQTT with Home Assistant discovery, against the two pinned HA versions in `.github/workflows/container-contracts.yml` (oldest and current; record each exact version): the device and sensors appear; read back `unit_of_measurement`, `device_class`, `state_class` and state precision for each enabled metric (R-89, QA-12). After midnight, each metric's sensor (one entity per metric) moves to the new day's total (0, or the first samples) instead of keeping yesterday's, and yesterday's value stays in Home Assistant's history and statistics.
 - [ ] 2.6a Long-term statistics: after at least one hour of HA's statistics compilation, `recorder/statistics_during_period` returns rows for each enabled daily-total sensor (R-89). Record the sensor count and row count, not the values.
 - [ ] 2.6b Restart Home Assistant (both pinned versions): every entity comes back from the retained discovery config without a new export, and the next export updates its state.
 - [ ] 2.7 MQTT broker restart during delivery: nothing is lost. The batch is retried; QoS 1 is at-least-once, so a repeat is allowed under the delivery rule above (R-90). Record the broker version, when the restart happened relative to the publish, when History shows the retried run delivered, and how many repeated batches the receiver saw.
@@ -73,7 +73,7 @@ receiver got the records, then check Status, History and the widget agree.
 
 ## 3. Background and system triggers
 
-- [ ] 3.1 Overnight, locked, on charger and off (REF-A and REF-B). Health data can't be read while the device is locked, so: while locked, Status shows exports waiting for unlock and never a success or a failure it didn't have; after the first unlock, the catch-up export delivers without opening the app. Record the wake count, the waiting state and the catch-up time, not values.
+- [ ] 3.1 Overnight, locked, on charger and off (REF-A and REF-B). Health data can't be read while the device is locked, so: while locked, Status shows exports waiting for unlock and never a success or a failure it didn't have; after the first unlock, the catch-up export delivers on the next background wake or, at the latest, when the app is opened (catch-up on open, D-08b). Record the wake count, the waiting state, which of the two delivered the catch-up and when, not values.
 - [ ] 3.2 Shortcuts "Export now": asks for device unlock when the device is locked, then exports once. Shortcuts are part of the unlock (D-08b): on a locked purchase state (before buying, or after 6.4 revokes it) the Shortcut is refused with a message saying so and nothing is exported.
 - [ ] 3.2a **(non-blocking)** The Control Centre control: same as 3.2.
 - [ ] 3.3 The app's export link (its URL scheme is in `Apps/Exporter-iOS/Info.plist`): a second link within a minute doesn't start another export (the link throttle from #115; mark `blocked` if the RC predates it).
@@ -202,6 +202,10 @@ results to the repository.
 | 11.1 | | | |
 | 11.2 | | | |
 | 11.3 | | | |
+| Should: raw-history backfill | | | |
+| Should: Live Activity | | | |
+| Should: settings-file import | | | |
+| Should: more languages | | | |
 
 Summary: <n> pass, <n> fail, <n> blocked, <n> not-applicable. Non-blocking failures: <issues>. Promote: yes / no.
 ```
