@@ -7,10 +7,16 @@ beside the protocols that have their own validators: the R-87 device pass
 the energy run (`qa/energy-protocol.md`) and the soak (`qa/soak/PROTOCOL.md`). Run
 those as written and link their results here. Don't repeat them.
 
-Scope is the 1.0 launch scope in PRD §11.0a (D-20, D-23 to D-41). Not in 1.0: OTLP
-(Debug builds only), the security-notice feed, iCloud Drive folders for Files
-(refused), Time Sensitive notices, removing a single network destination, and the Mac
-companion.
+Scope is the 1.0 launch scope in PRD §11.0a: D-15 (iPhone-only) and D-20 (Must,
+Should, Won't), plus the 2026-12-17 launch re-review decisions D-23 to D-41, which
+#243 records there. Not in 1.0: OTLP (Debug builds only), the security-notice feed,
+iCloud Drive folders for Files (refused), Time Sensitive notices, removing a single
+network destination, an iPad layout, and the Mac companion.
+
+Items marked **(non-blocking)** cover D-20 "Should" features (Control Centre control,
+app lock) and iPad compatibility mode. Run them if the RC contains the feature; a
+`fail` there gets an issue but doesn't by itself stop the RC. Every other item is
+launch-blocking.
 
 ## Rules for evidence
 
@@ -30,11 +36,11 @@ companion.
 |---|---|---|
 | REF-A | Current iPhone on the newest iOS 26.x, paired Apple Watch | Everything unless noted |
 | REF-B | Older iPhone on iOS 18.x (the deployment floor) | Section 9, plus a smoke of sections 1 and 3 |
-| iPad | Any iPad or the iPad simulator, iPhone app in compatibility mode | Section 9 |
+| iPad | Any iPad or the iPad simulator, running the iPhone app in compatibility mode (D-15: no iPad layout in 1.0, but the iPhone app can still be installed there) | Section 9.2 |
 
 ## 1. First run
 
-- [ ] 1.1 Clean install from TestFlight. Onboarding reads correctly and the app names the device correctly ("iPhone" on a phone, "iPad" in compatibility mode).
+- [ ] 1.1 Clean install from TestFlight. Onboarding reads correctly and calls the device an iPhone.
 - [ ] 1.2 Health permission: grant all, then (after reinstall) grant some, then deny all. Each state is described accurately, and nothing claims data was sent when none was read.
 - [ ] 1.3 Health permission is requested before any data screen that needs it, and the purpose strings match what 1.0 does.
 - [ ] 1.4 The Data screen lists the Core Daily preset. Sensitive types stay off until opted in.
@@ -52,14 +58,16 @@ receiver got the records, then check Status, History and the widget agree.
 - [ ] 2.5 MQTT with username/password over TLS (`mqtts://`): batches arrive on the topic. A wrong password fails test-before-enable with a clear reason and no secret in the message.
 - [ ] 2.6 MQTT with Home Assistant discovery, against the two pinned HA versions in `.github/workflows/container-contracts.yml` (oldest and current): the device and sensors appear; read back `unit_of_measurement`, `device_class`, `state_class` and state precision for each enabled metric (R-89, QA-12). After midnight, today's sensor moves off yesterday's total.
 - [ ] 2.7 MQTT broker restart during delivery: the batch is retried and arrives once by idempotency key (R-90).
-- [ ] 2.8 Remove Home Assistant discovery (or Delete everything): the HA device disappears from the broker.
+- [ ] 2.8 Delete everything with MQTT discovery configured: the HA device disappears from Home Assistant (R-43; the removal lands with #224).
 - [ ] 2.9 A new destination added after earlier exports offers to send earlier history, and backfill works without a purchase (D-33).
 
 ## 3. Background and system triggers
 
 - [ ] 3.1 Overnight, locked, on charger and off: deliveries happen without opening the app. Record the wake count and the last success time, not values.
-- [ ] 3.2 Shortcuts "Export now" and the Control Centre control: each asks for device unlock when the device is locked, then exports once.
-- [ ] 3.3 The app's export link (its URL scheme is in `Apps/Exporter-iOS/Info.plist`), with the privacy gate on: authentication is required, and a second link within a minute doesn't start another export.
+- [ ] 3.2 Shortcuts "Export now": asks for device unlock when the device is locked, then exports once.
+- [ ] 3.2a **(non-blocking)** The Control Centre control: same as 3.2.
+- [ ] 3.3 The app's export link (its URL scheme is in `Apps/Exporter-iOS/Info.plist`): a second link within a minute doesn't start another export.
+- [ ] 3.3a **(non-blocking)** With the app lock (privacy gate) on, the export link requires authentication first.
 - [ ] 3.4 Low Power Mode and a metered network with "unmetered only" set: the app waits and says why, then sends once conditions allow.
 - [ ] 3.5 Airplane mode mid-export: the run ends as failed or partial, never "success". Turning the network back on delivers the rest.
 - [ ] 3.6 Kill during export (swipe up from the app switcher while a manual export runs): on relaunch nothing is lost or duplicated, and Status shows the interrupted run correctly.
@@ -73,7 +81,7 @@ receiver got the records, then check Status, History and the widget agree.
 
 ## 5. Privacy and deletion
 
-- [ ] 5.1 Privacy gate on: the app locks when backgrounded, and a late Face ID answer after backgrounding doesn't unlock it.
+- [ ] 5.1 **(non-blocking)** App lock on: the app locks when backgrounded, and a late Face ID answer after backgrounding doesn't unlock it.
 - [ ] 5.2 Delete everything: destinations, credentials, history and queued batches are gone; the app returns to first run.
 - [ ] 5.3 Network capture of a full session (Files only, then with one network destination): no request goes to any host the user didn't add. No request to a host of ours.
 
@@ -98,7 +106,7 @@ receiver got the records, then check Status, History and the widget agree.
 ## 9. Older OS and iPad
 
 - [ ] 9.1 REF-B on iOS 18.x: sections 1.1, 1.2, 2.1, 2.2 and 3.1 pass.
-- [ ] 9.2 iPad compatibility mode (simulator is fine): first run, add a Files destination, export. Layout is usable and copy says "iPad".
+- [ ] 9.2 **(non-blocking)** iPad compatibility mode (simulator is fine): first run, add a Files destination, export. Nothing is cut off or unusable, and copy says "iPad".
 
 ## 10. Linked protocols
 
@@ -129,5 +137,5 @@ results to the repository.
 | ... | | | |
 | 10.3 | | | |
 
-Summary: <n> pass, <n> fail, <n> blocked, <n> not-applicable. Promote: yes / no.
+Summary: <n> pass, <n> fail, <n> blocked, <n> not-applicable. Non-blocking failures: <issues>. Promote: yes / no.
 ```
