@@ -15,8 +15,12 @@ public enum Deadline {
                 await task.value
                 resume()
             }
-            Task {
-                try? await Task.sleep(for: deadline)
+            // A Dispatch timer, not a Task: the deadline must not wait for a free thread
+            // in a cooperative pool the late work may be keeping busy.
+            let (seconds, attoseconds) = deadline.components
+            DispatchQueue.global().asyncAfter(
+                deadline: .now() + Double(seconds) + Double(attoseconds) / 1e18
+            ) {
                 task.cancel()
                 resume()
             }
