@@ -33,10 +33,16 @@ public final class ObserverCompletionReceipt: @unchecked Sendable {
         within budget: Duration,
         onOverrun: @escaping @Sendable () -> Void
     ) async {
-        let timer = Task { [self] in
-            guard (try? await Task.sleep(for: budget)) != nil else { return }
+        // A Dispatch timer, not a Task: the acknowledgement must not wait for a free
+        // thread in a cooperative pool the slow export may be keeping busy.
+        let timer = DispatchWorkItem { [self] in
             if finish() { onOverrun() }
         }
+        let (seconds, attoseconds) = budget.components
+        DispatchQueue.global().asyncAfter(
+            deadline: .now() + Double(seconds) + Double(attoseconds) / 1e18,
+            execute: timer
+        )
         await work()
         timer.cancel()
         finish()
