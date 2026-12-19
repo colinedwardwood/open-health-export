@@ -128,12 +128,12 @@ final class ExporterUITests: XCTestCase {
         XCTAssertFalse(app.buttons["health-priming-continue"].exists)
         tap("disclosure-continue")
         tap("health-priming-continue")
-        allowHealthSheetIfShown()
         // The simulator's Health store is usually empty, which is the "nothing came
         // back" ending; a store with data ends on the summary. Both are a finished
         // first export, and both offer Done.
         let summary = app.staticTexts["onboarding-export-summary"]
         let empty = app.staticTexts["onboarding-nothing-came-back"]
+        allowHealthSheetIfShown(waitingUpTo: 40, unless: { summary.exists || empty.exists })
         let deadline = Date().addingTimeInterval(90)
         while !summary.exists, !empty.exists, Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
@@ -155,8 +155,8 @@ final class ExporterUITests: XCTestCase {
     /// a "Select All N Topics" cell and an Allow row at the end of the list.
     /// Waits up to `seconds` for Health's permission sheet and allows it. `ready` ends the
     /// wait early: the screen got where it was going without asking. On CI the sheet can
-    /// take well over 10 seconds to appear, so a caller that knows its next state passes it
-    /// with a longer wait.
+    /// take well over 10 seconds to appear, so every caller passes its next state with a
+    /// longer wait; the short default is for a caller with no next state to name.
     private func allowHealthSheetIfShown(waitingUpTo seconds: TimeInterval = 10, unless ready: () -> Bool = { false }) {
         let selectAll = app.cells["UIA.Health.AuthSheet.AllCategoryButton"]
         let turnOnAll = app.descendants(matching: .any)["Turn On All"]
@@ -516,11 +516,11 @@ final class ExporterUITests: XCTestCase {
             button.tap()
         }
         let healthContinue = app.buttons["health-priming-continue"]
+        let settings = app.buttons["shell-settings"].firstMatch
         if healthContinue.waitForExistence(timeout: uiWait) {
             healthContinue.tap()
-            allowHealthSheetIfShown()
+            allowHealthSheetIfShown(waitingUpTo: 40, unless: { settings.exists })
         }
-        let settings = app.buttons["shell-settings"].firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
         settings.tap()
         let privacy = identified("settings-privacy-policy").firstMatch

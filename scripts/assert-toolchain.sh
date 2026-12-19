@@ -35,6 +35,13 @@ actual_build="$(sed -n 's/^Build version //p' <<<"$selected")"
 if [[ "$actual_version" != "$version" || "$actual_build" != "$build" ]]; then
   echo "assert-toolchain: Xcode $actual_version ($actual_build) is selected;" \
     ".xcode-version pins Xcode $version ($build). Install it and run $0 --select." >&2
+  # GitHub's xcode-* images replace patch releases over time. When the pinned build is
+  # gone from the runner, move the pin on purpose: put one of these in .xcode-version.
+  echo "assert-toolchain: installed Xcode builds:" >&2
+  for app in /Applications/Xcode*.app; do
+    /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' -c 'Print :ProductBuildVersion' \
+      "$app/Contents/version.plist" 2>/dev/null | paste -sd' ' - | sed "s|^|  $app: |" >&2 || true
+  done
   exit 1
 fi
 echo "Xcode $version ($build), as pinned"
