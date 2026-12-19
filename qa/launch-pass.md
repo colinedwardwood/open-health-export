@@ -77,7 +77,7 @@ receiver got the records, then check Status, History and the widget agree.
 
 - [ ] 4.1 Upgrade from the previous RC (or the previous TestFlight build) with destinations configured: they keep working with no re-setup, and export state carries over (no full re-send, no gap).
 - [ ] 4.2 Delete everything, then delete the app and reinstall, as `docs/03-implementation/uninstall-and-data-removal.md` says: the app starts clean with no destinations or credentials. Re-adding a destination sends history again, and the receiver converges on one copy of each record.
-- [ ] 4.2a Delete the app *without* Delete everything, then reinstall: record whether any destination credential is still usable. App deletion alone isn't relied on to remove Keychain items, so this is a record, not a pass/fail; a credential that comes back must not be used without the person setting the destination up again.
+- [ ] 4.2a Delete the app *without* Delete everything, then reinstall: record whether the app shows any destination or uses any earlier credential. App deletion alone isn't relied on to remove Keychain items, so this is a record, not a pass or fail. File an issue if an earlier credential is used without the person setting the destination up again.
 - [ ] 4.3 Encrypted backup scan and restore per `qa/encrypted-backup/PROTOCOL.md` (R-33). Link the result.
 
 ## 5. Privacy and deletion
