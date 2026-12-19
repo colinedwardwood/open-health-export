@@ -18,15 +18,37 @@ private func uncancellableWait(seconds: Double) -> Task<Void, Never> {
     }
 }
 
-@Test func deadlineReturnsWhileTheWorkIgnoresCancellation() async {
+@Test func deadlineReturnsWhileTheWorkIgnoresCancellation() async throws {
     let clock = ContinuousClock()
-    let work = uncancellableWait(seconds: 5)
-    let elapsed = await clock.measure {
-        await Deadline.wait(for: work, atMost: .milliseconds(100))
+    let start = clock.now
+    let cancelledAt = Stamp()
+    let wait = uncancellableWait(seconds: 60)
+    // The deadline's timer cancels the work, and the handler runs right there on the
+    // timer's queue, so this stamp is when the deadline fired, whatever the pool is doing.
+    let work = Task.detached {
+        await withTaskCancellationHandler {
+            await wait.value
+        } onCancel: {
+            cancelledAt.set(clock.now)
+        }
     }
-    // Well short of the 5 s the work takes, with room for a loaded CI runner.
-    #expect(elapsed < .seconds(4))
-    #expect(work.isCancelled)
+    await Deadline.wait(for: work, atMost: .milliseconds(100))
+    let returned = clock.now - start
+    // The contract: the deadline fires on time, not when the work ends. On a loaded iOS
+    // simulator runner even this timer fired 2.2 s after a 100 ms deadline, so the bound
+    // is 10 s: about five times that, and still a sixth of the 60 s the work takes.
+    let fired = try #require(cancelledAt.value, "the deadline never cancelled the work")
+    #expect(fired - start < .seconds(10))
+    // Getting the waiting task scheduled again is up to the runner (one loaded runner
+    // took 6.8 s); it only has to be well short of the 60 s the work takes.
+    #expect(returned < .seconds(30))
+}
+
+private final class Stamp: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: ContinuousClock.Instant?
+    func set(_ instant: ContinuousClock.Instant) { lock.withLock { stored = instant } }
+    var value: ContinuousClock.Instant? { lock.withLock { stored } }
 }
 
 @Test func deadlineReturnsAsSoonAsTheWorkFinishes() async {
