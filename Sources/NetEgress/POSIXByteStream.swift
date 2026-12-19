@@ -27,6 +27,9 @@ public actor POSIXByteStream: ByteStream {
     /// descriptor down instead, which wakes the calls, and the last one to finish closes it.
     private var inFlight: [Int32: Int] = [:]
     private var retiring: Set<Int32> = []
+    private var opening: Task<Void, Error>?
+    /// Counts `close()` calls, so a dial that finishes after one is discarded.
+    private var closes = 0
 
     public init(endpoint: StreamEndpoint, resolver: any AddressResolver = SystemAddressResolver()) {
         self.endpoint = endpoint
@@ -37,13 +40,24 @@ public actor POSIXByteStream: ByteStream {
 
     public func open() async throws {
         if fd >= 0 { return }
+        // Callers that arrive while a dial is in flight share it: a second dial would
+        // overwrite the first descriptor and leak it.
+        if let opening { return try await opening.value }
+        let task = Task { try await connect() }
+        opening = task
+        defer { opening = nil }
+        try await task.value
+    }
+
+    private func connect() async throws {
         EgressAttemptLog.record(kind: .byteStream, host: endpoint.host)
         if endpoint.usesTLS { throw StreamError.unsupportedPlatform }
         let host = endpoint.host
         let port = endpoint.port
         let policy = endpoint.addressPolicy
         let resolver = self.resolver
-        fd = try await Self.offPool {
+        let closedBefore = closes
+        let socket = try await Self.offPool {
             let address = try ConnectTimeAddressGate.connectionAddress(
                 host: host,
                 policy: policy,
@@ -51,6 +65,12 @@ public actor POSIXByteStream: ByteStream {
             )
             return try Self.connect(host: address, port: port, numericHost: policy == .requireLocal)
         }
+        // Closed while dialling: the caller gave this connection up, so it isn't kept.
+        guard closes == closedBefore else {
+            DarwinOrGlibc.closeSocket(socket)
+            throw StreamError.closedByPeer
+        }
+        fd = socket
         generation += 1
     }
 
@@ -91,6 +111,12 @@ public actor POSIXByteStream: ByteStream {
     }
 
     public func close() async {
+        closes += 1
+        release()
+    }
+
+    /// Lets go of the current connection. Unlike `close()`, a dial in flight survives it.
+    private func release() {
         guard fd >= 0 else { return }
         if inFlight[fd, default: 0] > 0 {
             DarwinOrGlibc.shutdownSocket(fd)
@@ -118,7 +144,7 @@ public actor POSIXByteStream: ByteStream {
             result = .failure(error)
         }
         finished(socket)
-        if case .failure = result, generation == self.generation { await close() }
+        if case .failure = result, generation == self.generation { release() }
         return try result.get()
     }
 

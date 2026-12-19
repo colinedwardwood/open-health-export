@@ -374,16 +374,13 @@ private func loopbackEndpoint(_ port: UInt16) throws -> StreamEndpoint {
 }
 #endif
 
-#if canImport(Network)
-/// Two calls that open the stream at the same time share one connection, and both return.
-/// A second dial used to replace the first, whose caller then waited forever.
-@Test(.timeLimit(.minutes(1))) func concurrentOpensOfANetworkStreamShareOneConnection() async throws {
+/// Two calls that open a stream at the same time share one connection, and both return.
+/// A second dial used to replace the first: its caller then waited forever (Network) or
+/// its descriptor leaked (POSIX).
+private func expectConcurrentOpensShareOneConnection(_ makeStream: (UInt16) throws -> any ByteStream) async throws {
     let (listener, port) = try #require(LoopbackListener.open())
     defer { close(listener) }
-    let stream = NWByteStream(
-        endpoint: try loopbackEndpoint(port),
-        options: NWByteStream.Options(connectTimeout: .seconds(5), failFastOnWaiting: true)
-    )
+    let stream = try makeStream(port)
     async let first: Void = stream.open()
     async let second: Void = stream.open()
     try await first
@@ -392,6 +389,20 @@ private func loopbackEndpoint(_ port: UInt16) throws -> StreamEndpoint {
     defer { close(peer) }
     #expect(acceptWithin(listener, seconds: 1) == nil, "the stream dialled twice")
     await stream.close()
+}
+
+@Test(.timeLimit(.minutes(1))) func concurrentOpensOfAPOSIXStreamShareOneConnection() async throws {
+    try await expectConcurrentOpensShareOneConnection { POSIXByteStream(endpoint: try loopbackEndpoint($0)) }
+}
+
+#if canImport(Network)
+@Test(.timeLimit(.minutes(1))) func concurrentOpensOfANetworkStreamShareOneConnection() async throws {
+    try await expectConcurrentOpensShareOneConnection {
+        NWByteStream(
+            endpoint: try loopbackEndpoint($0),
+            options: NWByteStream.Options(connectTimeout: .seconds(5), failFastOnWaiting: true)
+        )
+    }
 }
 
 /// The peer's last bytes can arrive together with its close. They are returned, and the
