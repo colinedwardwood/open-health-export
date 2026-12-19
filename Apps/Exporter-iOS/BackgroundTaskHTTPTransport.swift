@@ -32,8 +32,10 @@ struct BackgroundTaskHTTPTransport: HTTPTransport {
     }
 }
 
+/// A background-task assertion, ended by the caller or when iOS's time runs out.
+/// Also held around the observer export loop (#208).
 @MainActor
-private final class BackgroundAssertion {
+final class BackgroundAssertion {
     private var identifier = UIBackgroundTaskIdentifier.invalid
 
     init(name: String) {
@@ -46,5 +48,40 @@ private final class BackgroundAssertion {
         guard identifier != .invalid else { return }
         UIApplication.shared.endBackgroundTask(identifier)
         identifier = .invalid
+    }
+}
+
+/// #208: background time for one observer wake, begun on HealthKit's callback thread
+/// before the delivery is acknowledged, and ended once its export task has run.
+final class ObserverWakeHold: @unchecked Sendable {
+    private let lock = NSLock()
+    private var identifier = UIBackgroundTaskIdentifier.invalid
+
+    /// The `HealthKitObserverCoordinator.WorkHold` the app passes.
+    static func begin() -> @Sendable () -> Void {
+        let hold = ObserverWakeHold()
+        let start = {
+            MainActor.assumeIsolated {
+                let id = UIApplication.shared.beginBackgroundTask(
+                    withName: SettingsStore.observerExportBackgroundTaskName
+                ) { hold.end() }
+                hold.lock.withLock { hold.identifier = id }
+            }
+        }
+        // Synchronous, so the time is held before the callback can acknowledge.
+        if Thread.isMainThread { start() } else { DispatchQueue.main.sync(execute: start) }
+        return { hold.end() }
+    }
+
+    private func end() {
+        let id = lock.withLock {
+            let id = identifier
+            identifier = .invalid
+            return id
+        }
+        guard id != .invalid else { return }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { UIApplication.shared.endBackgroundTask(id) }
+        }
     }
 }

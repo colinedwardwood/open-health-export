@@ -8,6 +8,7 @@ import EnginePorts
 import Foundation
 import NetEgress
 import Redaction
+import RunJournal
 import Testing
 
 private let secret = "SEEDED-SECRET-hunter2-Bearer-abc123"
@@ -92,4 +93,17 @@ private func payload(events: [RunEvent]) throws -> Data {
     #expect(line.hasPrefix("observer_export errorClass=internalFault code=NSCocoaErrorDomain.257"))
     #expect(!line.contains("/"))
     #expect(!line.contains(" Secret"))
+}
+
+/// #208: observer exports that outlasted the acknowledgement budget are counted.
+@Test func diagnosticsCountWakeBudgetOverruns() throws {
+    let report = DiagnosticsReport.make(
+        bundlePayload: try payload(events: []), launchIssues: [], network: [],
+        wakeBudgetOverruns: [
+            WakeRecord(trigger: .observerQuery, atEpoch: 10),
+            WakeRecord(trigger: .observerQuery, atEpoch: 20),
+        ]
+    )
+    #expect(report.wakeLines == ["observer_wake_budget exceeded=2 last at 1970-01-01T00:00:20Z"])
+    #expect(report.launchLines == [DiagnosticsReport.noneLine])
 }

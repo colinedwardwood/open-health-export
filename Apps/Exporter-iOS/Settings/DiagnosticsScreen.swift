@@ -21,6 +21,7 @@ struct DiagnosticsScreen: View {
                 DiagnosticsSection(title: "Build", lines: report.buildLines, id: "diagnostics-build")
                 DiagnosticsSection(title: "Last exports", lines: report.exportLines, id: "diagnostics-exports")
                 DiagnosticsSection(title: "Launch failures", lines: report.launchLines, id: "diagnostics-launch")
+                DiagnosticsSection(title: "Background wakes", lines: report.wakeLines, id: "diagnostics-wakes")
                 DiagnosticsSection(title: "Network activity", lines: report.networkLines, id: "diagnostics-network")
                 Section {
                     Button {
@@ -70,7 +71,8 @@ struct DiagnosticsScreen: View {
     private static func build(_ environment: DiagnosticEnvironment) async throws -> DiagnosticsReport {
         try AppStatus.transparency.diagnosticsReport(
             environment: environment,
-            launchIssues: AppStatus.launchFailures.issues()
+            launchIssues: AppStatus.launchFailures.issues(),
+            wakeBudgetOverruns: (try? AppHealth.service.wakeBudgetOverruns().records()) ?? []
         )
     }
 }

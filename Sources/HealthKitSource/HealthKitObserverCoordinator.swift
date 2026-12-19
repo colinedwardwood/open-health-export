@@ -50,11 +50,16 @@ public struct ObserverRegistration: Sendable, Equatable {
 /// throw on sleep, workouts or any category type and tear down every observer (#28).
 public final class HealthKitObserverCoordinator: @unchecked Sendable {
     public typealias WakeHandler = @Sendable (MetricID) async -> Void
+    /// Asks the system to keep the app running and returns the call that lets it go.
+    public typealias WorkHold = @Sendable () -> @Sendable () -> Void
 
     private let store: any ObserverHealthStore
     private let wakeLedger: WakeLedger
     private let clock: any Clock
     private let isAvailable: @Sendable () -> Bool
+    private let wakeBudget: Duration
+    private let overrunLedger: WakeLedger?
+    private let holdForWork: WorkHold
     private let lock = NSLock()
     private var queries: [HKObserverQuery] = []
     private var started = false
@@ -63,12 +68,18 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
         store: any ObserverHealthStore = HKHealthStore(),
         wakeLedger: WakeLedger,
         clock: any Clock = SystemClock(),
-        isAvailable: @escaping @Sendable () -> Bool = { HealthKitAvailability.isAvailable() }
+        isAvailable: @escaping @Sendable () -> Bool = { HealthKitAvailability.isAvailable() },
+        wakeBudget: Duration = .seconds(15),
+        overrunLedger: WakeLedger? = nil,
+        holdForWork: @escaping WorkHold = { {} }
     ) {
+        self.holdForWork = holdForWork
         self.store = store
         self.wakeLedger = wakeLedger
         self.clock = clock
         self.isAvailable = isAvailable
+        self.wakeBudget = wakeBudget
+        self.overrunLedger = overrunLedger
     }
 
     /// The observable type for a metric, from the same routing the read path uses.
@@ -122,28 +133,64 @@ public final class HealthKitObserverCoordinator: @unchecked Sendable {
         onWake: @escaping WakeHandler
     ) -> HKObserverQuery {
         HKObserverQuery(sampleType: type, predicate: nil) {
-            [wakeLedger, clock] _, completion, error in
-            let receipt = ObserverCompletionReceipt(completion: completion)
-            do {
-                try wakeLedger.append(
-                    WakeRecord(
-                        trigger: .observerQuery,
-                        atEpoch: clock.now().timeIntervalSince1970
-                    )
-                )
-            } catch {
-                receipt.finish()
-                return
-            }
-            guard error == nil else {
-                receipt.finish()
-                return
-            }
-            Task {
-                defer { receipt.finish() }
-                await onWake(metric)
-            }
+            [wakeLedger, clock, wakeBudget, overrunLedger, holdForWork] _, completion, error in
+            Self.handleWake(
+                metric: metric,
+                error: error,
+                completion: completion,
+                wakeLedger: wakeLedger,
+                clock: clock,
+                wakeBudget: wakeBudget,
+                overrunLedger: overrunLedger,
+                holdForWork: holdForWork,
+                onWake: onWake
+            )
         }
+    }
+
+    /// One observer delivery: record the wake, then acknowledge HealthKit within the
+    /// budget (#208) even while the export keeps going. Outside the query so it can be
+    /// tested without HealthKit delivering anything.
+    static func handleWake(
+        metric: MetricID,
+        error: (any Error)?,
+        completion: @escaping () -> Void,
+        wakeLedger: WakeLedger,
+        clock: any Clock,
+        wakeBudget: Duration,
+        overrunLedger: WakeLedger?,
+        holdForWork: WorkHold = { {} },
+        onWake: @escaping WakeHandler
+    ) {
+        let receipt = ObserverCompletionReceipt(completion: completion)
+        do {
+            try wakeLedger.append(
+                WakeRecord(trigger: .observerQuery, atEpoch: clock.now().timeIntervalSince1970)
+            )
+        } catch {
+            receipt.finish()
+            return
+        }
+        guard error == nil else {
+            receipt.finish()
+            return
+        }
+        // Held before the budget can acknowledge HealthKit: once it has, iOS may suspend
+        // the app, and the export task may not have started yet (#208).
+        let release = holdForWork()
+        receipt.finish(
+            startingWork: {
+                await onWake(metric)
+                release()
+            },
+            within: wakeBudget,
+            onOverrun: {
+                // Diagnostics only: losing this record must not touch the wake.
+                try? overrunLedger?.append(
+                    WakeRecord(trigger: .observerQuery, atEpoch: clock.now().timeIntervalSince1970)
+                )
+            }
+        )
     }
 
     private func enableBackgroundDelivery(
