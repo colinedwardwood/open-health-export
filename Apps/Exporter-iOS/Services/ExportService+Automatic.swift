@@ -28,6 +28,7 @@ extension ExportService {
     func runOnePageEachMetric(
         metrics: [MetricID]? = nil,
         trigger: RunTrigger = .manual,
+        windowHours: Int? = nil,
         onProgress: (@Sendable (Int, Int) async -> Void)? = nil
     ) async throws -> [String] {
         let plannedIDs = plannedDestinations(trigger: trigger)
@@ -117,12 +118,13 @@ extension ExportService {
             )
         }
         let context = try await DayZone.context(store: store)
+        let pageLimit = samplePageLimit(windowHours: windowHours)
         let source = HealthKitAnchoredSource(
             context: context,
-            limit: samplePageLimit(),
+            limit: pageLimit,
             window: HealthKitQueryWindow(union: scopes)
         )
-        let observations = HealthKitDayObservationSource(context: context, limit: samplePageLimit())
+        let observations = HealthKitDayObservationSource(context: context, limit: pageLimit)
         let statistics = HealthKitStatisticsSource(context: context)
         let now = Date().ISO8601Format()
         let exporterId = try AppFiles.installationID()

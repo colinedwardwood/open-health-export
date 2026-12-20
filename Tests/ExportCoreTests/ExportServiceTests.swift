@@ -252,6 +252,16 @@ private func row(_ id: String, _ kind: RunOutcome.Kind, errorClass: String? = ni
     #expect(unset.samplePageLimit() == SamplePaging.pageLimit(windowHours: 24))
 }
 
+/// #218: the window Shortcut's hours size that run's pages and leave the owned window alone.
+@Test func aPerRunWindowSizesPagesWithoutChangingTheOwnedWindow() {
+    let settings = MemoryExportSettings(windowHours: 12)
+    let tuning = ExportTuning(settings: settings, conditions: FixedConditions())
+    #expect(tuning.samplePageLimit(windowHours: 1) == SamplePaging.pageLimit(windowHours: 1))
+    #expect(SamplePaging.pageLimit(windowHours: 1) != SamplePaging.pageLimit(windowHours: 12))
+    #expect(settings.exportWindowHours() == 12)
+    #expect(tuning.samplePageLimit() == SamplePaging.pageLimit(windowHours: 12))
+}
+
 @Test func exportTuningDefersForLowPowerAndReadsTheFreshnessCadence() {
     let low = ExportTuning(
         settings: MemoryExportSettings(freshnessMinutes: 30),

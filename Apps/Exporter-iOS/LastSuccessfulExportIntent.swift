@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 
 import AppIntents
+import AppServices
 import CoreDomain
 import EnginePorts
 import Foundation
@@ -135,6 +136,9 @@ struct LastSuccessfulExportIntent: AppIntent {
 enum ShortcutExportError: Error, LocalizedError {
     case disclosureRequired
     case destinationDisabled
+    /// #218: Health data and the keychain are unavailable until the device unlocks,
+    /// which a Shortcut should say, not report as a generic deferral.
+    case deviceLocked
 
     var errorDescription: String? {
         switch self {
@@ -148,7 +152,40 @@ enum ShortcutExportError: Error, LocalizedError {
                 disclosureAcknowledged: true,
                 destinationEnabled: false
             )
+        case .deviceLocked:
+            ErrorClassManifest.record(for: .deviceLocked).userFacingCopy
         }
+    }
+}
+
+/// What both export Shortcuts share: the R-68 gate, one run, and its outcome.
+enum ShortcutExport {
+    /// `windowHours` applies to this run only (#218): the owned export window, which
+    /// the 413 shorten-window action writes, is left as it was.
+    static func run(metrics: [MetricID]? = nil, windowHours: Int? = nil) async throws -> ShortcutExportKind {
+        guard UserDefaults.standard.bool(forKey: SettingKey.disclosureAcknowledged.rawValue) else {
+            throw ShortcutExportError.disclosureRequired
+        }
+        guard AppDestinations.repository.hasAutomaticExport(trigger: .shortcut) else {
+            throw ShortcutExportError.destinationDisabled
+        }
+        let lines: [String]
+        do {
+            lines = try await AppExport.service.runOnePageEachMetric(
+                metrics: metrics,
+                trigger: .shortcut,
+                windowHours: windowHours
+            )
+        } catch where LaunchFailureRecorder.errorClass(for: error) == .deviceLocked {
+            throw ShortcutExportError.deviceLocked
+        }
+        let outcomes = ShortcutExportKind.kinds(fromExportLines: lines)
+        // Only when nothing got through: one locked destination must not hide another's
+        // delivery from an automation that branches on the result.
+        if !outcomes.isEmpty, outcomes.allSatisfy({ $0 == .blockedDeviceLocked }) {
+            throw ShortcutExportError.deviceLocked
+        }
+        return ShortcutExportKind.summarizing(outcomes)
     }
 }
 
@@ -162,19 +199,7 @@ struct ExportOnePageIntent: AppIntent {
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
     func perform() async throws -> some IntentResult & ReturnsValue<ShortcutExportKind> {
-        if let reason = ShortcutExportAuthorization.denyReason(
-            disclosureAcknowledged: UserDefaults.standard.bool(forKey: SettingKey.disclosureAcknowledged.rawValue),
-            destinationEnabled: AppDestinations.repository.hasAutomaticExport(trigger: .shortcut)
-        ) {
-            if reason.contains("disclosure") {
-                throw ShortcutExportError.disclosureRequired
-            }
-            throw ShortcutExportError.destinationDisabled
-        }
-        let lines = try await AppExport.service.runOnePageEachMetric(trigger: .shortcut)
-        return .result(
-            value: ShortcutExportKind.summarizing(ShortcutExportKind.kinds(fromExportLines: lines))
-        )
+        .result(value: try await ShortcutExport.run())
     }
 }
 
@@ -194,23 +219,10 @@ struct ExportTypeWindowIntent: AppIntent {
     var windowHours: Int
 
     func perform() async throws -> some IntentResult & ReturnsValue<ShortcutExportKind> {
-        if let reason = ShortcutExportAuthorization.denyReason(
-            disclosureAcknowledged: UserDefaults.standard.bool(forKey: SettingKey.disclosureAcknowledged.rawValue),
-            destinationEnabled: AppDestinations.repository.hasAutomaticExport(trigger: .shortcut)
-        ) {
-            if reason.contains("disclosure") {
-                throw ShortcutExportError.disclosureRequired
-            }
-            throw ShortcutExportError.destinationDisabled
-        }
-        UserDefaults.standard.set(max(1, windowHours), forKey: SettingKey.exportWindowHours.rawValue)
-        let lines = try await AppExport.service.runOnePageEachMetric(
+        .result(value: try await ShortcutExport.run(
             metrics: [MetricID(rawValue: metricIdentifier)],
-            trigger: .shortcut
-        )
-        return .result(
-            value: ShortcutExportKind.summarizing(ShortcutExportKind.kinds(fromExportLines: lines))
-        )
+            windowHours: windowHours
+        ))
     }
 }
 

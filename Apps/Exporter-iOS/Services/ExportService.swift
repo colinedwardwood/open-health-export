@@ -123,7 +123,9 @@ struct ExportService: Sendable {
 
     // MARK: Tuning
 
-    func samplePageLimit() -> Int { tuning.samplePageLimit() }
+    func samplePageLimit(windowHours: Int? = nil) -> Int {
+        tuning.samplePageLimit(windowHours: windowHours)
+    }
 
     func freshnessCadenceSeconds() -> TimeInterval { tuning.freshnessCadenceSeconds() }
 
