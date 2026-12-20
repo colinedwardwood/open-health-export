@@ -252,9 +252,8 @@ public struct ExportRun: Sendable {
             try await record(outcome: outcome, tally: tally, receipt: nil, startedAt: startedAt)
             return outcome
         }
-        if MetricCatalog.isCharacteristic(metric) {
-            return try await runCharacteristic(startedAt: startedAt, mark: mark)
-        }
+        // Checked before any read, characteristics included: a type owed to no
+        // destination must not report a read failure against one (#278).
         let owed = try owedDestinations()
         if owed.isEmpty {
             let outcome = RunOutcome.derive(from: RunTally(nothingDue: true))
@@ -266,6 +265,9 @@ public struct ExportRun: Sendable {
                 timings: timings
             )
             return outcome
+        }
+        if MetricCatalog.isCharacteristic(metric) {
+            return try await runCharacteristic(startedAt: startedAt, owed: owed, mark: mark)
         }
         let effectiveEpoch = max(epoch, typeStatus?.generation ?? epoch)
         let openHold = try await store.transact { try $0.loadAnchorHold(metric: metric) }
@@ -1118,6 +1120,7 @@ public struct ExportRun: Sendable {
 
     private func runCharacteristic(
         startedAt: Date,
+        owed: [RunDestination],
         mark: (String) -> Void
     ) async throws -> RunOutcome {
         try await persistOpenRun(phase: "reading", startedAt: startedAt)
@@ -1129,13 +1132,8 @@ public struct ExportRun: Sendable {
             )
         } catch {
             // The lock held this type back from every destination it was owed to, as
-            // a sample read's failure does (#278). The scope check that delivery runs
-            // comes later, so a scope refusal here just means no rows.
-            return try await recordReadFailure(
-                error,
-                startedAt: startedAt,
-                owed: (try? owedDestinations()) ?? []
-            )
+            // a sample read's failure does (#278).
+            return try await recordReadFailure(error, startedAt: startedAt, owed: owed)
         }
         mark("read")
         guard let snapshot else {

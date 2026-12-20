@@ -7107,6 +7107,38 @@ private struct LockedCharacteristics: CharacteristicSource {
     #expect(result.kind(for: "mqtt") == .blockedDeviceLocked)
 }
 
+/// A characteristic owed to no destination is not read, so a locked phone records
+/// nothing against a destination that never asked for it.
+@Test func aCharacteristicOwedToNoDestinationIsNotReadWhileLocked() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-locked-characteristic-none-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let sink = VerifiedDestination.testing(ThrowingSink(error: .deviceLocked))
+    let stepsOnly = { (id: String) in
+        try DestinationExportScope(
+            destinationID: id,
+            metrics: [MetricCatalog.stepCount.id],
+            startInclusive: Date(timeIntervalSince1970: 0)
+        )
+    }
+    let result = try await ExportRun(
+        source: FixtureSource(pages: []),
+        destination: sink,
+        store: MemoryStateStore(),
+        metric: MetricCatalog.biologicalSex.id,
+        scratchDirectory: root,
+        destinationName: "https",
+        envelope: testEnvelope(),
+        characteristics: LockedCharacteristics(),
+        destinations: ["https", "mqtt"].map {
+            RunDestination(id: $0, destination: sink, scope: try stepsOnly($0))
+        }
+    ).runFanout()
+
+    #expect(result.outcome.kind == .successNothingDue)
+    #expect(result.destinations.isEmpty)
+}
+
 @Test func aLockedReadForOneDestinationIsOneHistoryRow() async throws {
     let root = FileManager.default.temporaryDirectory
         .appendingPathComponent("ohe-locked-read-one-\(UUID().uuidString)")
