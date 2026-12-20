@@ -16,6 +16,9 @@ import Testing
 final class LocalHTTP2CleartextServer: @unchecked Sendable {
     private let lock = NSLock()
     private var listenFD: Int32 = -1
+    /// Bumped by every `start` and `stop`, so an accept thread from an earlier `start`
+    /// sees it is stale and ends, even once a restart is listening again.
+    private var generation = 0
     private var acceptThread: Thread?
     private var sawPreface = false
     private var requests = 0
@@ -38,9 +41,11 @@ final class LocalHTTP2CleartextServer: @unchecked Sendable {
         port = bound
         lock.lock()
         listenFD = fd
+        generation += 1
+        let current = generation
         lock.unlock()
         let thread = Thread { [weak self] in
-            self?.acceptLoop(fd)
+            self?.acceptLoop(fd, generation: current)
         }
         acceptThread = thread
         thread.start()
@@ -50,6 +55,7 @@ final class LocalHTTP2CleartextServer: @unchecked Sendable {
         lock.lock()
         let fd = listenFD
         listenFD = -1
+        generation += 1
         lock.unlock()
         if fd >= 0 {
             #if canImport(Darwin)
@@ -66,18 +72,19 @@ final class LocalHTTP2CleartextServer: @unchecked Sendable {
 
     deinit { stop() }
 
-    /// Whether `stop` has not yet run. The accept thread reads it while `stop` writes
-    /// it from the test's thread, so both go through `lock`.
-    private var isListening: Bool {
+    /// Whether the `start` that made `generation` is still the live one. The accept
+    /// thread reads it while `start` and `stop` write it from the test's thread, so
+    /// both go through `lock`.
+    private func isCurrent(_ generation: Int) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return listenFD >= 0
+        return self.generation == generation
     }
 
     /// `fd` is the socket `start` opened, passed in so this thread never reads
     /// `listenFD` itself.
-    private func acceptLoop(_ fd: Int32) {
-        while isListening {
+    private func acceptLoop(_ fd: Int32, generation: Int) {
+        while isCurrent(generation) {
             var addr = sockaddr_in()
             var len = socklen_t(MemoryLayout<sockaddr_in>.size)
             let client = withUnsafeMutablePointer(to: &addr) { pointer in
@@ -86,7 +93,7 @@ final class LocalHTTP2CleartextServer: @unchecked Sendable {
                 }
             }
             if client < 0 {
-                if !isListening { return }
+                if !isCurrent(generation) { return }
                 continue
             }
             handle(client: client)
