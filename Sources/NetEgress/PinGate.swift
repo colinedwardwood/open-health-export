@@ -3,9 +3,11 @@
 
 import Foundation
 
+/// SEC-5 (#114): only the leaf key is pinned. An `issuer` policy used to compare the
+/// chain's second certificate without checking that it signed the leaf, so any chain
+/// that carried the right intermediate passed; it was removed rather than kept unsafe.
 public enum PinPolicy: String, Sendable, Equatable {
     case leaf
-    case issuer
 }
 
 public struct PinRecord: Sendable, Equatable {
@@ -51,6 +53,8 @@ public enum PinGate {
         observedAt: String
     ) -> PinOutcome {
         guard let observed else { return .noTLS }
+        // An empty digest is a missing key, never a match: two empty strings are equal.
+        guard !observed.leafSPKISha256.isEmpty else { return .mismatch }
         guard let stored else {
             return .firstUse(
                 PinRecord(
@@ -61,12 +65,8 @@ public enum PinGate {
                 )
             )
         }
-        switch stored.policy {
-        case .leaf:
-            return observed.leafSPKISha256 == stored.leafSPKISha256 ? .matched : .mismatch
-        case .issuer:
-            return observed.issuerSPKISha256 == stored.issuerSPKISha256 ? .matched : .mismatch
-        }
+        guard !stored.leafSPKISha256.isEmpty else { return .mismatch }
+        return observed.leafSPKISha256 == stored.leafSPKISha256 ? .matched : .mismatch
     }
 
     public static func requireMatch(observed: TLSIdentity?, stored: PinRecord) throws {
