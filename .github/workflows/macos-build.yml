@@ -27,14 +27,7 @@ jobs:
         env:
           OHE_MQTT_BROKER: mqtt://127.0.0.1:1883
         run: |
-          mosquitto \
-            -c spec/v1.0.0/fixtures/mosquitto/mosquitto.conf \
-            -d
-          for i in $(seq 1 30); do
-            nc -z 127.0.0.1 1883 && break
-            test "$i" -lt 30 || exit 1
-            sleep 1
-          done
+          bash scripts/start-mosquitto.sh
           swift test --filter MosquittoExternalBrokerTests
 
   package-tests-ios:
@@ -141,6 +134,40 @@ jobs:
         with:
           name: ios-test-products
           path: ${{ runner.temp }}/products
+      # #211: the MQTT case delivers to a real broker. The simulator shares the
+      # runner's network, so the app reaches it on loopback. Only its shard needs one.
+      - name: Find the shard with the MQTT case
+        id: mqtt
+        run: |
+          case=testMQTTShowsTheEntitiesItWillCreateAndNamesTheFailedStep
+          grep -q "func ${case}()" Tests/ExporterUITests/ExporterUITests.swift \
+            || { echo "::error::${case} is gone; update the MQTT broker steps"; exit 1; }
+          # Captured first: under pipefail, grep -q exiting early can SIGPIPE the script.
+          shard="$(bash scripts/ui-test-shard.sh ${{ matrix.shard }} 3)"
+          if [[ "$shard" == *"$case"* ]]; then
+            echo "here=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Start Mosquitto for the MQTT success path
+        if: steps.mqtt.outputs.here == 'true'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          brew install mosquitto
+          bash scripts/start-mosquitto.sh
+          # Each message as its topic, then its payload.
+          messages="$RUNNER_TEMP/mqtt-messages.txt"
+          nohup mosquitto_sub -h 127.0.0.1 -t '#' -q 1 -F '%t %p' > "$messages" 2>&1 &
+          echo "MQTT_SUB_PID=$!" >> "$GITHUB_ENV"
+          # Ready once a probe makes it through the subscription into the file.
+          for i in $(seq 1 30); do
+            mosquitto_pub -h 127.0.0.1 -t ohe-ci/ready -m ready
+            grep -q '^ohe-ci/ready ' "$messages" && break
+            test "$i" -lt 30 || { echo "::error::mosquitto_sub never received the probe"; exit 1; }
+            sleep 1
+          done
+          # xcodebuild strips the TEST_RUNNER_ prefix and hands the rest to the UI test
+          # process, which reads OHE_UI_MQTT_BROKER.
+          echo "TEST_RUNNER_OHE_UI_MQTT_BROKER=mqtt://127.0.0.1:1883" >> "$GITHUB_ENV"
       - name: Test critical iOS UI paths on ${{ matrix.family }} (shard ${{ matrix.shard }} of 3)
         env:
           DEVICE_FAMILY: ${{ matrix.family }}
@@ -168,6 +195,21 @@ jobs:
             -retry-tests-on-failure \
             -resultBundlePath "$RUNNER_TEMP/ohe-ui.xcresult" \
             $(bash scripts/ui-test-shard.sh ${{ matrix.shard }} 3)
+      - name: Count the MQTT batches the broker received
+        # Runs even when the test step fails: this shard carries other known
+        # failures (#201), and the count is the evidence the export reached the broker.
+        if: ${{ !cancelled() && steps.mqtt.outputs.here == 'true' }}
+        run: |
+          messages="$RUNNER_TEMP/mqtt-messages.txt"
+          # Stop the subscriber so everything it received is on disk before counting.
+          kill "$MQTT_SUB_PID" 2>/dev/null || true
+          while kill -0 "$MQTT_SUB_PID" 2>/dev/null; do sleep 1; done
+          canaries="$(grep -c '"reason":"destinationTest"' "$messages" || true)"
+          # A batch payload is NDJSON over several lines and ends in one footer line.
+          batches="$(grep -c '"kind":"batch.footer"' "$messages" || true)"
+          echo "Broker received ${canaries} test canaries and ${batches} export batches."
+          test "$canaries" -ge 1 || { echo "::error::MQTT step publishCanary: the broker never saw the connection test"; exit 1; }
+          test "$batches" -ge 1 || { echo "::error::MQTT step export: the broker saw no export batch"; exit 1; }
       # xcodebuild's summary names the failing case but not the assertion, which
       # leaves a red UI run with nothing to diagnose it from.
       - name: Keep the UI result bundle when a case fails

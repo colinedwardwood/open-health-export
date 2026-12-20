@@ -313,17 +313,22 @@ final class ExporterUITests: XCTestCase {
     }
 
     /// #49: the MQTT path lists the Home Assistant entities discovery will create,
-    /// shows QoS once, and a broker that refuses the connection fails at Connect. A
-    /// real broker is exercised by the container contracts and by
-    /// OHE_UI_MQTT_BROKER when a local Mosquitto is available.
+    /// shows QoS once, and a broker that refuses the connection fails at Connect.
+    /// With OHE_UI_MQTT_BROKER set (CI starts Mosquitto, #211), it saves the broker
+    /// instead, exports the sample dataset once, and History shows the run delivered;
+    /// CI then counts the batches the broker received.
     func testMQTTShowsTheEntitiesItWillCreateAndNamesTheFailedStep() throws {
-        app.terminate()
-        app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1"]
-        app.launchArguments = [
-            "-ohe.disclosureAcknowledged", "true",
-            "-ohe.appPrivacyGateEnabled", "false",
-        ]
-        app.launch()
+        let broker = ProcessInfo.processInfo.environment["OHE_UI_MQTT_BROKER"]
+        if broker != nil {
+            // Manual only, so observer wakes don't export to the broker alongside the
+            // test's own export.
+            launchProduct(
+                arguments: ["-ohe.mqtt.exportRole", "manual_only"],
+                environment: ["OHE_UI_SYNTHETIC_SAMPLES": "1"]
+            )
+        } else {
+            launchProduct()
+        }
         app.tabBars.buttons["Destinations"].tap()
         let add = app.buttons["destinations-add"]
         XCTAssertTrue(add.waitForExistence(timeout: uiWait))
@@ -331,7 +336,6 @@ final class ExporterUITests: XCTestCase {
         let mqtt = app.buttons["add-mqtt"]
         XCTAssertTrue(mqtt.waitForExistence(timeout: uiWait))
         mqtt.tap()
-        let broker = ProcessInfo.processInfo.environment["OHE_UI_MQTT_BROKER"]
         type(broker ?? "mqtt://127.0.0.1:1", into: app.textFields["network-address"])
         dismissKeyboard()
         let plain = app.switches["network-plain-http"]
@@ -348,7 +352,10 @@ final class ExporterUITests: XCTestCase {
             let save = app.buttons["network-save"]
             XCTAssertTrue(save.waitForEnabled(timeout: uiWait))
             save.tap()
-            XCTAssertTrue(app.buttons["destinations-row-mqtt"].waitForExistence(timeout: uiWait))
+            // Saving the first destination asks for Health access on a fresh install.
+            allowHealthSheetIfShown()
+            XCTAssertTrue(app.buttons["destinations-row-mqtt"].waitForExistence(timeout: uiWait), "save: \(visibleIdentifiers())")
+            exportNowAndExpectDelivered(timeout: 120)
             return
         }
         let step = identified("test-step-connect")
@@ -564,21 +571,8 @@ final class ExporterUITests: XCTestCase {
         ]
         app.launch()
         addFilesDestination()
-        app.tabBars.buttons["Status"].tap()
-        let export = app.buttons["status-export-now"]
-        XCTAssertTrue(export.waitForExistence(timeout: uiWait))
-        export.tap()
-        XCTAssertTrue(export.waitForEnabled(timeout: 90))
-
-        app.tabBars.buttons["History"].tap()
-        let empty = identified("history-empty")
-        XCTAssertTrue(empty.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
-        XCTAssertTrue(empty.label.contains("runs delivered") || empty.label.contains("run delivered"), empty.label)
-        XCTAssertFalse(empty.label.contains("%"), "an unresolved plural reads as \(empty.label)")
-        app.segmentedControls.buttons["All"].tap()
-        let row = app.buttons["history-row"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: uiWait))
-        row.tap()
+        exportNowAndExpectDelivered(timeout: 90)
+        app.buttons["history-row"].firstMatch.tap()
         let result = identified("run-result").firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: uiWait))
         // Detail rows below the result are pushed off screen at the larger sizes (#172).
@@ -1122,6 +1116,28 @@ final class ExporterUITests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// Taps Export now on Status, waits for the run to finish, and checks History says
+    /// it delivered, with its row listed under All.
+    private func exportNowAndExpectDelivered(timeout: TimeInterval) {
+        openTab("status")
+        let export = app.buttons["status-export-now"]
+        XCTAssertTrue(export.waitForExistence(timeout: uiWait), "export: \(visibleIdentifiers())")
+        export.tap()
+        XCTAssertTrue(export.waitForEnabled(timeout: timeout), "export did not finish: \(visibleIdentifiers())")
+
+        openTab("history")
+        let summary = identified("history-empty")
+        let runs = app.buttons.matching(identifier: "history-row")
+        XCTAssertTrue(
+            summary.waitForExistence(timeout: uiWait),
+            "export failed: \(runs.allElementsBoundByIndex.map(\.label))"
+        )
+        XCTAssertTrue(summary.label.contains("runs delivered") || summary.label.contains("run delivered"), summary.label)
+        XCTAssertFalse(summary.label.contains("%"), "an unresolved plural reads as \(summary.label)")
+        app.segmentedControls.buttons["All"].tap()
+        XCTAssertTrue(runs.firstMatch.waitForExistence(timeout: uiWait), "history row")
+    }
 
     /// Past first run, with nothing seeded.
     private func launchProduct(arguments: [String] = [], environment: [String: String] = [:]) {
