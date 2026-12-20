@@ -156,19 +156,31 @@ public final class MemoryTransaction: StateTransaction {
             return DeliverySettlement(batchReleased: false)
         }
         fanoutDeliveries[receipt.deliveryID] = delivery
-        let stillOwed = fanoutDeliveries.values.contains {
-            $0.id.batchID == receipt.deliveryID.batchID && !$0.state.releasesObligation
-        }
-        guard !stillOwed,
-              let batch = pending.removeValue(forKey: receipt.deliveryID.batchID)
-        else {
+        guard let payload = releaseIfSettled(receipt.deliveryID.batchID) else {
             return DeliverySettlement(batchReleased: false)
         }
-        pendingOrder.removeAll { $0 == receipt.deliveryID.batchID }
-        return DeliverySettlement(
-            batchReleased: true,
-            payloadPathsToUnlink: [batch.payloadURL]
-        )
+        return DeliverySettlement(batchReleased: true, payloadPathsToUnlink: [payload])
+    }
+
+    /// Drops the batch once no destination is still owed it, returning its payload.
+    private func releaseIfSettled(_ batchID: BatchID) -> String? {
+        let stillOwed = fanoutDeliveries.values.contains {
+            $0.id.batchID == batchID && !$0.state.releasesObligation
+        }
+        guard !stillOwed, let batch = pending.removeValue(forKey: batchID) else { return nil }
+        pendingOrder.removeAll { $0 == batchID }
+        return batch.payloadURL
+    }
+
+    public func purgeDeliveries(destinationID: DestinationID) throws -> DeliverySettlement {
+        let owed = fanoutDeliveries.filter {
+            $0.key.destinationID == destinationID && !$0.value.state.releasesObligation
+        }
+        for id in owed.keys { fanoutDeliveries[id]?.state = .purged }
+        let released = pendingOrder.filter { batchID in
+            owed.keys.contains { $0.batchID == batchID }
+        }.compactMap(releaseIfSettled)
+        return DeliverySettlement(batchReleased: !released.isEmpty, payloadPathsToUnlink: released)
     }
 
     private func advanceCursor(_ advancing: CursorAdvance) throws {
@@ -691,4 +703,31 @@ public struct FixtureStatistics: StatisticsSource, Sendable {
         guard let record = byDay[day], record.metric == metric else { return nil }
         return record
     }
+}
+
+/// A batch of one heart-rate record owed to each of `destinationIDs`, for fan-out tests.
+public func owedFanoutBatch(
+    _ id: String,
+    to destinationIDs: [String],
+    metric: MetricID = MetricID(rawValue: "heartRate")
+) throws -> (batch: PendingBatch, destinations: [BatchDestination]) {
+    let batch = PendingBatch(
+        id: BatchID(rawValue: id),
+        payloadURL: "/nonexistent/\(id).ndjson",
+        expectedRecords: 1,
+        metric: metric
+    )
+    let destinations = try destinationIDs.map { destinationID in
+        BatchDestination(
+            destinationID: DestinationID(rawValue: destinationID),
+            expectedRecords: 1,
+            scopeSnapshot: try DestinationExportScope(
+                destinationID: destinationID,
+                metrics: [metric],
+                startInclusive: Date(timeIntervalSince1970: 1)
+            ),
+            scopeDigest: "scope-\(destinationID)"
+        )
+    }
+    return (batch, destinations)
 }

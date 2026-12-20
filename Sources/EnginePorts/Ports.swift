@@ -788,6 +788,10 @@ public protocol StateTransaction: AnyObject {
     ) throws -> [PendingDelivery]
     func hasDeliveryObligations(batchID: BatchID) throws -> Bool
     func settleDelivery(_ receipt: DestinationDeliveryReceipt) throws -> DeliverySettlement
+    /// Drops every delivery still owed to a destination the person removed (#215).
+    /// A batch no other destination is owed is released, and its payload is returned
+    /// for the caller to unlink.
+    func purgeDeliveries(destinationID: DestinationID) throws -> DeliverySettlement
     /// Batches survive process death until a receipt confirms every expected record.
     func pendingBatches() throws -> [PendingBatch]
     func queuedBytes() throws -> Int
