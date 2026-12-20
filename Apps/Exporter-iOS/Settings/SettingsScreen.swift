@@ -18,6 +18,9 @@ struct SettingsScreen: View {
     @State private var wipeInventory: WipeInventory?
     @State private var message: String?
     @State private var showsSample = false
+    @State private var dailyTotalsZone: String?
+    @State private var confirmingZoneChange = false
+    @State private var zoneChangeError: UserFacingErrorObject?
 
     var body: some View {
         List {
@@ -85,6 +88,25 @@ struct SettingsScreen: View {
                 SectionFooter("Sends past Health data to your destinations, newest days first. Exports of new data carry on as usual.")
             }
 
+            if let pinned = dailyTotalsZone, pinned != Self.currentZone {
+                Section {
+                    Text(copy: DayZoneCopy.pinned(Self.zoneName(pinned)))
+                    Button {
+                        confirmingZoneChange = true
+                    } label: {
+                        Text(copy: DayZoneCopy.action(Self.currentZoneName))
+                    }
+                    .accessibilityIdentifier("settings-daily-totals-zone")
+                    if let zoneChangeError {
+                        ErrorCard(error: zoneChangeError, identifier: "settings-daily-totals-zone-error")
+                    }
+                } header: {
+                    SectionTitle(copy: DayZoneCopy.header)
+                } footer: {
+                    Text(copy: DayZoneCopy.footer).foregroundStyle(Color.secondaryText)
+                }
+            }
+
             Section {
                 Button("Try with sample data") { showsSample = true }
                     .accessibilityIdentifier("settings-sample-data")
@@ -116,6 +138,29 @@ struct SettingsScreen: View {
         .navigationTitle("Settings")
         .sheet(isPresented: $showsSample) { SampleDataScreen() }
         .task { canOfferAlerts = await LocalUserNotifier().canOfferAlerts() }
+        .task { dailyTotalsZone = try? await services.export.dailyTotalsZone() }
+        .confirmationDialog(
+            DayZoneCopy.confirmTitle(Self.currentZoneName).resolved,
+            isPresented: $confirmingZoneChange,
+            titleVisibility: .visible
+        ) {
+            Button {
+                Task {
+                    do {
+                        zoneChangeError = nil
+                        try await services.export.useCurrentZoneForDailyTotals()
+                        dailyTotalsZone = Self.currentZone
+                    } catch {
+                        zoneChangeError = UserFacingFailure.object(for: error, destinationLabel: "your destinations")
+                    }
+                }
+            } label: {
+                Text(copy: DayZoneCopy.action(Self.currentZoneName))
+            }
+            .accessibilityIdentifier("settings-daily-totals-zone-confirm")
+        } message: {
+            Text(copy: DayZoneCopy.confirmMessage)
+        }
         .confirmationDialog(WipeCopy.confirmTitle.resolved, isPresented: $confirmingWipe, titleVisibility: .visible) {
             Button("Delete everything", role: .destructive) {
                 Task {
@@ -127,6 +172,14 @@ struct SettingsScreen: View {
         } message: {
             Text(wipeMessage)
         }
+    }
+
+    private static var currentZone: String { TimeZone.current.identifier }
+    private static var currentZoneName: String { zoneName(currentZone) }
+
+    /// The zone as people know it ("Japan Time"), falling back to its identifier.
+    private static func zoneName(_ identifier: String) -> String {
+        TimeZone(identifier: identifier)?.localizedName(for: .generic, locale: .current) ?? identifier
     }
 
     private var wipeMessage: String {

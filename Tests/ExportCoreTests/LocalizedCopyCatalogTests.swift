@@ -115,6 +115,8 @@ private func producedCopy() -> [LocalizedCopy] {
     copy.append("All destinations")
     copy += [WipeCopy.title, WipeCopy.confirmTitle, WipeCopy.receivedLimit, WipeCopy.healthLimit, WipeCopy.healthPath,
              WipeCopy.macLimit, WipeCopy.noneReceived]
+    copy += [DayZoneCopy.header, DayZoneCopy.pinned("x"), DayZoneCopy.action("x"), DayZoneCopy.footer,
+             DayZoneCopy.confirmTitle("x"), DayZoneCopy.confirmMessage]
     let inventory = WipeInventory(destinationCount: 1, credentialCount: 1, queuedRecords: 1, queuedBytes: 1,
                                   runCount: 1, ledgerCount: 1, received: [])
     copy.append(WipeCopy.counts(inventory))

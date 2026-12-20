@@ -1597,6 +1597,16 @@ private final class SQLiteTransaction: StateTransaction {
         return pinned
     }
 
+    func repinDayZone(_ zone: String) throws {
+        for table in ["cursors", "census", "dirty", "emitted_index", "backfill_checkpoints", "anchor_holds"] {
+            try store.exec("DELETE FROM \(table);")
+        }
+        try store.exec(
+            "DELETE FROM state_meta WHERE key = 'indexHorizonDay' OR key LIKE 'verifiedThrough:%' OR key LIKE 'current_day:%';"
+        )
+        try upsertStateMeta("day_zone", value: zone)
+    }
+
     func loadAggregateEmitSeq(bucketKey: String) throws -> Int? {
         let stmt = try store.prepare(
             "SELECT emit_seq FROM aggregate_emit WHERE bucket_key = ? LIMIT 1;"

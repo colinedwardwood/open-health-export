@@ -116,6 +116,12 @@ private struct HealthBackfillProcessor: BackfillChunkProcessor {
 
 /// Full reconcile, backfill and queue-gap re-exports.
 extension ExportService {
+    /// The checkpoint file a backfill of `mode` resumes from; a day-zone re-pin removes
+    /// both (#241).
+    static func backfillCheckpointName(_ mode: BackfillMode) -> String {
+        mode == .raw ? "backfill-raw.json" : "backfill-aggregate.json"
+    }
+
     /// R-08's history half. A full reconcile repairs what a delta cannot see, so
     /// running it against the archive folder alone would leave every other sink with
     /// history nobody ever repairs.
@@ -257,7 +263,7 @@ extension ExportService {
         let observations = HealthKitDayObservationSource(context: context, limit: samplePageLimit())
 
         let checkpointURL = root.appendingPathComponent(
-            mode == .raw ? "backfill-raw.json" : "backfill-aggregate.json"
+            Self.backfillCheckpointName(mode)
         )
         let today = context.day(of: Date())
         let saved = try? BackfillCheckpoint.read(from: checkpointURL)
