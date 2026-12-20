@@ -376,3 +376,34 @@ private func portableMQTT(
     #expect(inputs.endpoint == "http://homeassistant.local:8123")
     #expect(inputs.allowInsecure)
 }
+
+/// SEC-18 (#117): a 50 MB file is refused on its size, before any of it is parsed.
+@Test func aHugeConfigurationFileIsRefusedBeforeParsing() {
+    let huge = Data(repeating: 0x20, count: 50 * 1024 * 1024)
+    #expect(
+        throws: DestinationConfigurationPortabilityError.fileTooLarge(
+            limitBytes: DestinationConfigurationDocument.maxImportBytes
+        )
+    ) {
+        try DestinationConfigurationDocument.reviewImport(huge)
+    }
+    #expect(
+        DestinationConfigurationPortabilityError.fileTooLarge(limitBytes: 1).errorDescription
+            == "This file is too large to be a destination configuration file."
+    )
+}
+
+@Test func aConfigurationFileWithTooManyDestinationsIsRefused() throws {
+    let limit = DestinationConfigurationDocument.maxImportDestinations
+    let atLimit = try DestinationConfigurationDocument(
+        destinations: (0..<limit).map { try portableMQTT(id: "mqtt-\($0)") }
+    ).encoded()
+    #expect(try DestinationConfigurationDocument.reviewImport(atLimit).destinations.count == limit)
+
+    let over = try DestinationConfigurationDocument(
+        destinations: (0...limit).map { try portableMQTT(id: "mqtt-\($0)") }
+    ).encoded()
+    #expect(throws: DestinationConfigurationPortabilityError.tooManyDestinations(limit: limit)) {
+        try DestinationConfigurationDocument.reviewImport(over)
+    }
+}

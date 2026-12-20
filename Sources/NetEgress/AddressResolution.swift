@@ -102,10 +102,7 @@ public enum ConnectTimeAddressGate {
         }
         for address in addresses {
             let addressClass = AddressClassifying.classify(address)
-            guard addressClass == .loopback
-                    || addressClass == .privateRFC1918
-                    || addressClass == .linkLocal
-            else {
+            guard addressClass.isLocal else {
                 throw StreamError.addressClassViolation(
                     host: host,
                     address: address,

@@ -52,7 +52,26 @@ struct DestinationSetupFileStore: DestinationSetupFiles {
         if let pkcs12 {
             try pkcs12.write(to: url, options: .atomic)
         } else {
-            try? FileManager.default.removeItem(at: url)
+            try Self.removeIfPresent(url)
+        }
+    }
+
+    func removeHTTPSRecord(_ destinationID: String) throws {
+        try Self.removeIfPresent(
+            try root().appendingPathComponent(DestinationSidecar.httpsRecord(destinationID: destinationID).filename)
+        )
+    }
+
+    func removeMQTTRecord() throws {
+        try Self.removeIfPresent(try root().appendingPathComponent(DestinationSidecar.mqttRecord.filename))
+    }
+
+    /// A file that is already gone is not an error; anything else is (#215).
+    private static func removeIfPresent(_ url: URL) throws {
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch CocoaError.fileNoSuchFile {
+            return
         }
     }
 

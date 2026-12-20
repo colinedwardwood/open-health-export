@@ -58,7 +58,7 @@
   <a class="skip-link" href="#main">Skip to content</a>
   <header>
     <h1>KeepMyMetrics</h1>
-    <p>An open-source Apple Health exporter that reports what it sent and whether it worked.</p>
+    <p>A source-available Apple Health exporter that reports what it sent and whether it worked.</p>
     <p class="notice"><strong>Not a medical device.</strong> This is not a medical device. It does not diagnose or treat anything.</p>
   </header>
 
@@ -67,11 +67,9 @@
       <h2 id="status">Status and availability</h2>
       <dl>
         <dt>Project</dt>
-        <dd><code>maintained</code>; owner-directed commercial open source; Stage 3 implementation; v1 is not released.</dd>
-        <dt>iPhone and iPad</dt>
-        <dd>Minimum iOS/iPadOS 18.0. Full-history backfill needs foreground time on versions 18–25; on version 26 or later it can finish unattended.</dd>
-        <dt>Mac</dt>
-        <dd>Minimum macOS 15.0. The companion receives exports; it cannot read Apple Health. Its planned distribution is a notarised Developer ID download, outside the Mac App Store.</dd>
+        <dd><code>maintained</code>; source-available under the Functional Source License 1.1 (ALv2 future licence); Stage 3 implementation; v1 is not released.</dd>
+        <dt>Device</dt>
+        <dd>iPhone only, iOS 18.0 or later.</dd>
       </dl>
       <p>There is no App Store release and no prebuilt download today. The in-repo App Store copy has not been submitted.</p>
     </section>
@@ -88,8 +86,8 @@
       <ul>
         <li>a local folder;</li>
         <li>an HTTPS endpoint;</li>
-        <li>an MQTT broker; or</li>
-        <li>the paired Mac companion.</li>
+        <li>a Home Assistant webhook; or</li>
+        <li>an MQTT broker.</li>
       </ul>
       <p>There is no maintainer-bound telemetry, install counter, crash reporter or project account. The 1.0 iPhone app makes no request to any host of ours: it connects only to the destinations you set up.</p>
     </section>
@@ -98,7 +96,7 @@
       <h2 id="build">Build it now</h2>
       <p>The current way to try the project is to build from source:</p>
       <pre><code>./scripts/build-from-source.sh</code></pre>
-      <p>This generates the Xcode project and builds the simulator app and Mac companion. Running with Health data on a physical device requires Xcode and a free Personal Team. Follow the <a href="../README.md#build">build instructions</a>; do not expect an App Store install or release download yet.</p>
+      <p>This generates the Xcode project and builds the simulator app, plus a Mac companion receiver that is not part of 1.0. Running with Health data on a physical device requires Xcode and a free Personal Team. Follow the <a href="../README.md#build">build instructions</a>; do not expect an App Store install or release download yet.</p>
     </section>
 
     <section aria-labelledby="sample">
