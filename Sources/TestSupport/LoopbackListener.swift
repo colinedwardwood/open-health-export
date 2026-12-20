@@ -6,6 +6,7 @@ import Darwin
 #elseif canImport(Glibc)
 import Glibc
 #endif
+import Foundation
 
 /// A listening TCP socket on 127.0.0.1 at a port the system picks, for test servers.
 public enum LoopbackListener {
@@ -38,5 +39,45 @@ public enum LoopbackListener {
             return nil
         }
         return (fd, UInt16(bigEndian: UInt16(addr.sin_port)))
+    }
+
+    /// The next client, or nil when `accept` fails or the client is already gone.
+    /// A client that resets mid-response must not kill the test process with SIGPIPE
+    /// (#271), so Darwin sets `SO_NOSIGPIPE` here. That fails with EINVAL on a
+    /// connection the client reset before `accept` returned, which is closed and
+    /// skipped. Linux has no such option: `sendAll` passes `MSG_NOSIGNAL`.
+    public static func accept(_ listenFD: Int32) -> Int32? {
+        #if canImport(Darwin)
+        let client = Darwin.accept(listenFD, nil, nil)
+        #else
+        let client = Glibc.accept(listenFD, nil, nil)
+        #endif
+        guard client >= 0 else { return nil }
+        #if canImport(Darwin)
+        var on: Int32 = 1
+        guard setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
+            _ = close(client)
+            return nil
+        }
+        #endif
+        return client
+    }
+
+    /// Writes all of `data`, false once the peer is gone. Never raises SIGPIPE.
+    public static func sendAll(_ fd: Int32, _ data: Data) -> Bool {
+        data.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress else { return true }
+            var sent = 0
+            while sent < raw.count {
+                #if canImport(Darwin)
+                let n = send(fd, base + sent, raw.count - sent, 0)
+                #else
+                let n = send(fd, base + sent, raw.count - sent, Int32(MSG_NOSIGNAL))
+                #endif
+                if n <= 0 { return false }
+                sent += n
+            }
+            return true
+        }
     }
 }
