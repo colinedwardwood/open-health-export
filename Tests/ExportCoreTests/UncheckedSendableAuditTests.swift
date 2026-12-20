@@ -83,6 +83,9 @@ private func uncheckedDeclarations() throws -> [UncheckedDeclaration] {
     return found
 }
 
+// The scan reads the repository's sources, which an iOS simulator test bundle can't
+// see; the macOS and Linux runs cover it.
+#if os(macOS) || os(Linux)
 @Test func everyUncheckedSendableSaysWhyAndLocksItsMutableState() throws {
     let declarations = try uncheckedDeclarations()
     #expect(declarations.count > 10, "the scan found too few declarations to be working")
@@ -94,3 +97,4 @@ private func uncheckedDeclarations() throws -> [UncheckedDeclaration] {
         .map { "\($0.location) \($0.storedVars)" }
     #expect(unguarded.isEmpty, "mutable state with no lock: \(unguarded)")
 }
+#endif
