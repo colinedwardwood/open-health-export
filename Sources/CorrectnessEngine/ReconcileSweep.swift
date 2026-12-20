@@ -168,11 +168,29 @@ public struct ReconcileSweep: Sendable {
         )
     }
 
+    /// Waits for any live run of this metric first (#216): a sweep and a run that
+    /// overlap would both send the days the run's page covers.
     private func run(
         days: [String],
         throughDay: String,
         reason: String,
         includeRaw: Bool = true
+    ) async throws -> RunOutcome {
+        try await MetricRunGate.shared.holding(metric) {
+            try await runHoldingGate(
+                days: days,
+                throughDay: throughDay,
+                reason: reason,
+                includeRaw: includeRaw
+            )
+        }
+    }
+
+    private func runHoldingGate(
+        days: [String],
+        throughDay: String,
+        reason: String,
+        includeRaw: Bool
     ) async throws -> RunOutcome {
         if deferForLowPower {
             let tally = RunTally(

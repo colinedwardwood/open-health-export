@@ -602,6 +602,32 @@ public struct FixtureSource: SampleSource {
     }
 }
 
+/// Returns its one page after `delay`, then an empty page at that page's anchor, so
+/// a run is still reading when an overlapping run, sweep or drain starts (#31, #216).
+public struct SlowOnePageSource: SampleSource {
+    public var page: SamplePage
+    public var delay: Duration
+
+    public init(page: SamplePage, delay: Duration) {
+        self.page = page
+        self.delay = delay
+    }
+
+    public func page(metric: MetricID, afterAnchor: Data?) async throws -> SamplePage {
+        try await Task.sleep(for: delay)
+        guard afterAnchor != page.anchorBlob else {
+            return SamplePage(
+                samples: [],
+                tombstones: [],
+                metric: metric,
+                anchorBlob: page.anchorBlob,
+                observedThrough: page.observedThrough
+            )
+        }
+        return page
+    }
+}
+
 public struct FixtureCharacteristicSource: CharacteristicSource {
     public var records: [MetricID: CharacteristicRecord]
     public init(records: [MetricID: CharacteristicRecord] = [:]) {

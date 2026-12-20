@@ -36,36 +36,72 @@ public struct PendingDeliveryRunner: Sendable {
 
     @discardableResult
     public func runOnce() async throws -> [DeliveryReceipt] {
+        // #216: a live run or sweep of the batch's metric may be sending this batch
+        // now. Wait for it, then look again, since it may have settled the batch. If
+        // the oldest owed batch is then another metric's, start over with that one;
+        // after a few such switches, stop and leave the rest to the next drain.
+        for _ in 0..<Self.maxMetricSwitches {
+            guard let peek = try await nextOwed() else { return [] }
+            let metric = peek.batch.metric
+            let receipts: [DeliveryReceipt]? = try await MetricRunGate.shared.holding(metric) {
+                guard let owed = try await nextOwed() else { return [] }
+                guard owed.batch.metric == metric else { return nil }
+                return try await send(owed)
+            }
+            if let receipts { return receipts }
+        }
+        return []
+    }
+
+    private static let maxMetricSwitches = 4
+
+    private enum Owed {
+        /// A fan-out row for this destination.
+        case delivery(PendingDelivery)
+        /// An unmigrated global batch with no fan-out rows.
+        case batch(PendingBatch)
+
+        var batch: PendingBatch {
+            switch self {
+            case .delivery(let delivery): delivery.batch
+            case .batch(let batch): batch
+            }
+        }
+    }
+
+    private func nextOwed() async throws -> Owed? {
         let owed = try await store.transact {
             try $0.pendingDeliveries(
                 destinationID: DestinationID(rawValue: destinationName),
                 limit: 1
             )
         }
-        if let delivery = owed.first {
-            return try await sendOnce(delivery: delivery)
-        }
+        if let delivery = owed.first { return .delivery(delivery) }
         let batches = try await store.transact { tx in
             try tx.pendingBatches().filter { batch in
                 try !tx.hasDeliveryObligations(batchID: batch.id)
             }
         }
-        guard let batch = batches.first else { return [] }
-        return try await sendAttempt(
-            batch: batch,
-            expectedRecords: batch.expectedRecords,
-            grant: scope,
-            project: false
-        )
+        return batches.first.map(Owed.batch)
     }
 
-    private func sendOnce(delivery: PendingDelivery) async throws -> [DeliveryReceipt] {
-        try await sendAttempt(
-            batch: delivery.batch,
-            expectedRecords: delivery.expectedRecords,
-            grant: scope ?? delivery.scopeSnapshot,
-            project: true
-        )
+    private func send(_ owed: Owed) async throws -> [DeliveryReceipt] {
+        switch owed {
+        case .delivery(let delivery):
+            try await sendAttempt(
+                batch: delivery.batch,
+                expectedRecords: delivery.expectedRecords,
+                grant: scope ?? delivery.scopeSnapshot,
+                project: true
+            )
+        case .batch(let batch):
+            try await sendAttempt(
+                batch: batch,
+                expectedRecords: batch.expectedRecords,
+                grant: scope,
+                project: false
+            )
+        }
     }
 
     private func sendAttempt(
