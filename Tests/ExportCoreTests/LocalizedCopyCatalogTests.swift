@@ -49,7 +49,8 @@ private func event(_ kind: RunOutcome.Kind, errorClass: String?, trigger: RunTri
 private func producedCopy() -> [LocalizedCopy] {
     var copy: [LocalizedCopy] = [
         HealthAuthorizationPriming.title, HealthAuthorizationPriming.continueTitle,
-        HealthAuthorizationPriming.sheetFollows, HealthAuthorizationPriming.invisibility,
+        HealthAuthorizationPriming.sheetFollows, HealthAuthorizationPriming.historyChoice,
+        HealthAuthorizationPriming.invisibility,
         About.copyright, About.licence, About.warranty, About.medical,
         About.versionLine(version: "1", build: "1", commit: "unspecified"),
         About.versionLine(version: "1", build: "1", commit: "0123456789"),

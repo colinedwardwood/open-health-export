@@ -353,6 +353,8 @@ private struct HealthAccessStep: View {
                 Text(copy: HealthAuthorizationPriming.typeCountCopy(model.selected.count))
                     .accessibilityIdentifier("health-priming-types")
                 Text(copy: HealthAuthorizationPriming.sheetFollows)
+                Text(copy: HealthAuthorizationPriming.historyChoice)
+                    .accessibilityIdentifier("health-priming-history")
                 Text(copy: HealthAuthorizationPriming.invisibility)
                     .foregroundStyle(.secondaryText)
                 WorkStatus(work: model.work)

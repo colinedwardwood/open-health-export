@@ -53,6 +53,7 @@ launch-blocking.
 - [ ] 1.3 Health permission is requested before any data screen that needs it, and the purpose strings match what 1.0 does.
 - [ ] 1.4 The Data screen lists the Core Daily preset. Sensitive types stay off until opted in.
 - [ ] 1.5 Status with no destination says what to do next, not "Exported".
+- [ ] 1.6 iOS 27 Health history choice (#254): on a clean install, take All Recorded Data and Future Data, export, and confirm samples older than 30 days arrive. Reinstall, take Past 30 Days and Future Data, and record what Status says and whether Settings > Health > Data Access can widen the choice without a reinstall.
 
 ## 2. Destinations
 
