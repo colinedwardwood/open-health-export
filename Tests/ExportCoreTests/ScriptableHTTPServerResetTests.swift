@@ -21,7 +21,9 @@ import TestSupport
     }
     for _ in 0..<resets {
         // Closing with most of the 4 MiB response unread resets the connection while
-        // the server is still writing it.
+        // the server is still writing it: a socket closed with unread received data
+        // sends RST, not FIN (RFC 2525 §2.17, on both Darwin and Linux). Without the
+        // fix this test dies of SIGPIPE (signal 13) on the server's next write.
         let stream = POSIXByteStream(
             endpoint: try StreamEndpoint.parse(
                 server.origin.absoluteString,
@@ -45,7 +47,13 @@ import TestSupport
     )
     try await after.open()
     try await after.send(Data("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".utf8))
-    let status = String(decoding: try await after.receive(max: 12), as: UTF8.self)
+    var head = Data()
+    while head.count < 12 {
+        let chunk = try await after.receive(max: 12 - head.count)
+        if chunk.isEmpty { break }
+        head.append(chunk)
+    }
+    let status = String(decoding: head, as: UTF8.self)
     await after.close()
     #expect(status == "HTTP/1.1 204", "\(status)")
     #expect(server.requests().count == resets + 1)
