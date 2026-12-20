@@ -35,10 +35,10 @@ private func uncancellableWait(seconds: Double) -> Task<Void, Never> {
     await Deadline.wait(for: work, atMost: .milliseconds(100))
     let returned = clock.now - start
     // The contract: the deadline fires on time, not when the work ends. On a loaded iOS
-    // simulator runner even this timer fired 2.2 s after a 100 ms deadline, so the bound
-    // is 10 s: about five times that, and still a sixth of the 60 s the work takes.
+    // simulator runner this timer has fired 11.8 s after a 100 ms deadline (#289), so
+    // the bound is 20 s: still a third of the 60 s the work takes.
     let fired = try #require(cancelledAt.value, "the deadline never cancelled the work")
-    #expect(fired - start < .seconds(10))
+    #expect(fired - start < .seconds(20))
     // Getting the waiting task scheduled again is up to the runner (one loaded runner
     // took 6.8 s); it only has to be well short of the 60 s the work takes.
     #expect(returned < .seconds(30))
