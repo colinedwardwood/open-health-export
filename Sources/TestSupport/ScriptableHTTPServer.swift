@@ -63,22 +63,16 @@ public final class ScriptableHTTPServer: @unchecked Sendable {
     private var queued: [Script] = []
     private var fallback = Script()
     private var recorded: [Request] = []
-    private var listenFD: Int32 = -1
-    /// Bumped by every `start` and `stop`, so an accept thread from an earlier `start`
-    /// sees it is stale and ends, even once a restart is listening again.
-    private var generation = 0
-    private var runningAcceptLoops = 0
-    private var acceptThread: Thread?
+    private var acceptor: LoopbackAcceptor?
     public private(set) var port: UInt16 = 0
 
     public init() {}
 
-    /// How many accept threads are still running: one while started, none once
-    /// stopped and the thread has noticed (#118).
-    public var acceptLoopsRunning: Int {
+    /// Whether a `start` is accepting connections (#118).
+    public var isAccepting: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return runningAcceptLoops
+        return acceptor?.isRunning ?? false
     }
 
     public var origin: URL {
@@ -106,31 +100,22 @@ public final class ScriptableHTTPServer: @unchecked Sendable {
     public func start() throws {
         guard let (fd, bound) = LoopbackListener.open() else { throw ScriptableHTTPError.bind }
         port = bound
-        lock.lock()
-        listenFD = fd
-        generation += 1
-        let current = generation
-        lock.unlock()
-        let thread = Thread { [weak self] in
-            self?.acceptLoop(fd, generation: current)
+        let accepting = LoopbackAcceptor(fd: fd, name: "ohe.scriptable-http") { [weak self] client in
+            guard let self else { return POSIXSockets.close(client) }
+            serve(client: client)
         }
-        thread.name = "ohe.scriptable-http"
-        acceptThread = thread
-        thread.start()
+        lock.lock()
+        acceptor = accepting
+        lock.unlock()
     }
 
+    /// Returns once the accept thread has ended and the socket is closed.
     public func stop() {
         lock.lock()
-        let fd = listenFD
-        listenFD = -1
-        generation += 1
+        let stopping = acceptor
+        acceptor = nil
         lock.unlock()
-        if fd >= 0 {
-            POSIXSockets.shutdown(fd)
-            POSIXSockets.close(fd)
-        }
-        acceptThread?.cancel()
-        acceptThread = nil
+        stopping?.stop()
         port = 0
     }
 
@@ -151,55 +136,23 @@ public final class ScriptableHTTPServer: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// Whether the `start` that made `generation` is still the live one. The accept
-    /// thread reads it while `start` and `stop` write it from the test's thread, so
-    /// both go through `lock`.
-    private func isCurrent(_ generation: Int) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return self.generation == generation
-    }
-
-    /// `fd` is the socket `start` opened, passed in so this thread never reads
-    /// `listenFD` itself.
-    private func acceptLoop(_ fd: Int32, generation: Int) {
-        lock.lock()
-        runningAcceptLoops += 1
-        lock.unlock()
-        defer {
-            lock.lock()
-            runningAcceptLoops -= 1
-            lock.unlock()
-        }
-        while isCurrent(generation) {
-            var addr = sockaddr_in()
-            var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-            let client = withUnsafeMutablePointer(to: &addr) { pointer in
-                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    accept(fd, $0, &len)
-                }
-            }
-            if client < 0 {
-                if !isCurrent(generation) { return }
-                continue
-            }
-            var timeout = timeval(tv_sec: 15, tv_usec: 0)
-            _ = setsockopt(
-                client,
-                SOL_SOCKET,
-                SO_RCVTIMEO,
-                &timeout,
-                socklen_t(MemoryLayout<timeval>.size)
-            )
-            _ = setsockopt(
-                client,
-                SOL_SOCKET,
-                SO_SNDTIMEO,
-                &timeout,
-                socklen_t(MemoryLayout<timeval>.size)
-            )
-            handle(client: client)
-        }
+    private func serve(client: Int32) {
+        var timeout = timeval(tv_sec: 15, tv_usec: 0)
+        _ = setsockopt(
+            client,
+            SOL_SOCKET,
+            SO_RCVTIMEO,
+            &timeout,
+            socklen_t(MemoryLayout<timeval>.size)
+        )
+        _ = setsockopt(
+            client,
+            SOL_SOCKET,
+            SO_SNDTIMEO,
+            &timeout,
+            socklen_t(MemoryLayout<timeval>.size)
+        )
+        handle(client: client)
     }
 
     private func handle(client fd: Int32) {

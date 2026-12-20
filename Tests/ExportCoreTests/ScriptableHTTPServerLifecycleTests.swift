@@ -1,35 +1,44 @@
 // SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
 // SPDX-License-Identifier: FSL-1.1-ALv2
 
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 import Foundation
 import Testing
 import TestSupport
 
-/// Polls `condition` for up to five seconds.
-private func eventually(_ condition: () -> Bool) async throws -> Bool {
-    for _ in 0..<100 {
-        if condition() { return true }
-        try await Task.sleep(for: .milliseconds(50))
-    }
-    return condition()
+/// #118: `stop` returns only after the accept thread has ended, and closes the socket
+/// only then, so its descriptor number can't be handed to anything else while the
+/// thread could still accept on it.
+@Test func stoppingAnAcceptorEndsItsThreadBeforeClosingTheSocket() throws {
+    let (fd, _) = try #require(LoopbackListener.open())
+    let acceptor = LoopbackAcceptor(fd: fd, name: "ohe.test-acceptor") { close($0) }
+    #expect(acceptor.isRunning)
+    #expect(fcntl(fd, F_GETFD) != -1, "the socket closed while the thread was accepting")
+    acceptor.stop()
+    // Once `stop` returns, the descriptor number is free for reuse by tests running
+    // alongside this one, so the thread having ended is what is checked here.
+    #expect(!acceptor.isRunning)
+    acceptor.stop()
 }
 
-/// #118: a server stopped and started again keeps one accept thread, not one per
-/// `start`: each earlier thread sees it is stale and ends, even while a later
-/// `start` is listening.
-@Test func aRestartedServerLeavesNoEarlierAcceptThreadRunning() async throws {
+/// A server stopped and started again answers on its new socket, with no earlier
+/// accept thread left behind.
+@Test func aRestartedServerAcceptsOnlyThroughItsLatestStart() async throws {
     let server = ScriptableHTTPServer()
     server.setFallback(ScriptableHTTPServer.Script(status: 204))
     for _ in 0..<3 {
         try server.start()
+        #expect(server.isAccepting)
         server.stop()
+        #expect(!server.isAccepting)
     }
     try server.start()
-    #expect(try await eventually { server.acceptLoopsRunning == 1 }, "\(server.acceptLoopsRunning) accept threads")
-
     let (_, response) = try await URLSession.shared.data(from: server.origin.appendingPathComponent("ping"))
     #expect((response as? HTTPURLResponse)?.statusCode == 204)
-
     server.stop()
-    #expect(try await eventually { server.acceptLoopsRunning == 0 }, "\(server.acceptLoopsRunning) accept threads")
+    #expect(!server.isAccepting)
 }

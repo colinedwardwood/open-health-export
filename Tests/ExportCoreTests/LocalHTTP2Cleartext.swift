@@ -15,11 +15,7 @@ import Testing
 /// framer without an in-repo TLS stack. Darwin still covers TLS+ALPN `h2`.
 final class LocalHTTP2CleartextServer: @unchecked Sendable {
     private let lock = NSLock()
-    private var listenFD: Int32 = -1
-    /// Bumped by every `start` and `stop`, so an accept thread from an earlier `start`
-    /// sees it is stale and ends, even once a restart is listening again.
-    private var generation = 0
-    private var acceptThread: Thread?
+    private var acceptor: LoopbackAcceptor?
     private var sawPreface = false
     private var requests = 0
     private(set) var port: UInt16 = 0
@@ -39,66 +35,33 @@ final class LocalHTTP2CleartextServer: @unchecked Sendable {
     func start() throws {
         guard let (fd, bound) = LoopbackListener.open(backlog: 8) else { throw StreamError.badPort }
         port = bound
-        lock.lock()
-        listenFD = fd
-        generation += 1
-        let current = generation
-        lock.unlock()
-        let thread = Thread { [weak self] in
-            self?.acceptLoop(fd, generation: current)
+        let accepting = LoopbackAcceptor(fd: fd, name: "ohe.local-h2c") { [weak self] client in
+            guard let self else {
+                #if canImport(Darwin)
+                _ = Darwin.close(client)
+                #else
+                _ = Glibc.close(client)
+                #endif
+                return
+            }
+            handle(client: client)
         }
-        acceptThread = thread
-        thread.start()
+        lock.lock()
+        acceptor = accepting
+        lock.unlock()
     }
 
+    /// Returns once the accept thread has ended and the socket is closed.
     func stop() {
         lock.lock()
-        let fd = listenFD
-        listenFD = -1
-        generation += 1
+        let stopping = acceptor
+        acceptor = nil
         lock.unlock()
-        if fd >= 0 {
-            #if canImport(Darwin)
-            _ = Darwin.shutdown(fd, SHUT_RDWR)
-            _ = Darwin.close(fd)
-            #else
-            _ = Glibc.shutdown(fd, Int32(SHUT_RDWR))
-            _ = Glibc.close(fd)
-            #endif
-        }
-        acceptThread = nil
+        stopping?.stop()
         port = 0
     }
 
     deinit { stop() }
-
-    /// Whether the `start` that made `generation` is still the live one. The accept
-    /// thread reads it while `start` and `stop` write it from the test's thread, so
-    /// both go through `lock`.
-    private func isCurrent(_ generation: Int) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return self.generation == generation
-    }
-
-    /// `fd` is the socket `start` opened, passed in so this thread never reads
-    /// `listenFD` itself.
-    private func acceptLoop(_ fd: Int32, generation: Int) {
-        while isCurrent(generation) {
-            var addr = sockaddr_in()
-            var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-            let client = withUnsafeMutablePointer(to: &addr) { pointer in
-                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    accept(fd, $0, &len)
-                }
-            }
-            if client < 0 {
-                if !isCurrent(generation) { return }
-                continue
-            }
-            handle(client: client)
-        }
-    }
 
     private func handle(client fd: Int32) {
         defer {
