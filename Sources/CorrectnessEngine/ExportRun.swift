@@ -633,7 +633,9 @@ public struct ExportRun: Sendable {
         failures: [String: DestinationSendError],
         fallbackExpected: Int
     ) -> [DestinationRunRow] {
-        guard owed.count > 1 else { return [] }
+        // A fan-out reports a row for each destination it owed, even when it owed only
+        // one: without rows every other destination would inherit this run's outcome.
+        guard destinations.count > 1 else { return [] }
         let accepted = Dictionary(
             receipts.map { ($0.0.id, $0.1) },
             uniquingKeysWith: { _, latest in latest }
@@ -868,7 +870,7 @@ public struct ExportRun: Sendable {
         // row: without them only the primary destination's status moved (#278). A
         // destination this metric is not owed to keeps its own status, and a run for one
         // sink has no children, as `destinationRows` has none: the parent is its row.
-        let children = owed.count < 2 ? [] : owed.map {
+        let children = destinations.count < 2 ? [] : owed.map {
             DestinationRunRow(
                 destinationID: $0.id,
                 outcomeKind: outcome.kind.rawValue,

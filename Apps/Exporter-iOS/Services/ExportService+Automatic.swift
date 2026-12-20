@@ -170,7 +170,11 @@ extension ExportService {
                 // A destination answers for itself. Reporting the combined outcome
                 // against every sink told people a working archive folder had
                 // failed because an unrelated server was unreachable.
-                let own = result.kind(for: destination.id) ?? outcome.kind
+                // A fan-out that reported rows owed this metric only to the destinations
+                // it has rows for; the others were not part of it (#278).
+                guard let own = result.kind(for: destination.id)
+                    ?? (result.destinations.isEmpty ? outcome.kind : nil)
+                else { continue }
                 kindsByDestination[destination.id, default: []].append(own)
                 await notifyIfFailed(
                     own,

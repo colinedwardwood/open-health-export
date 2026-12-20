@@ -7043,6 +7043,40 @@ private struct LockedKeychainSource: SampleSource {
 }
 
 /// A locked read for one sink is one History row, not a parent and a copy of it.
+/// A fan-out owed to one destination of several still reports that one's row, so the
+/// others, which this metric was never owed to, do not inherit its outcome.
+@Test func aLockedReadOwedToOneOfSeveralDestinationsReportsOnlyThatOne() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-locked-read-one-of-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let sink = VerifiedDestination.testing(ThrowingSink(error: .deviceLocked))
+    let result = try await ExportRun(
+        source: LockedKeychainSource(),
+        destination: sink,
+        store: MemoryStateStore(),
+        metric: MetricID(rawValue: "heartRate"),
+        scratchDirectory: root,
+        destinationName: "https",
+        envelope: testEnvelope(),
+        destinations: [
+            RunDestination(id: "https", destination: sink),
+            RunDestination(
+                id: "home-assistant",
+                destination: sink,
+                scope: try DestinationExportScope(
+                    destinationID: "home-assistant",
+                    metrics: [MetricCatalog.stepCount.id],
+                    startInclusive: Date(timeIntervalSince1970: 0)
+                )
+            ),
+        ]
+    ).runFanout()
+
+    #expect(result.destinations.map(\.destinationID) == ["https"])
+    #expect(result.kind(for: "https") == .blockedDeviceLocked)
+    #expect(result.kind(for: "home-assistant") == nil)
+}
+
 @Test func aLockedReadForOneDestinationIsOneHistoryRow() async throws {
     let root = FileManager.default.temporaryDirectory
         .appendingPathComponent("ohe-locked-read-one-\(UUID().uuidString)")
