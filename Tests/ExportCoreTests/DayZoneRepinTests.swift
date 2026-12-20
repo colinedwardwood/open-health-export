@@ -314,3 +314,37 @@ private struct ClearingFailed: Error {}
     #expect(try store.transaction.pinDayZone("UTC") == "Asia/Tokyo")
     #expect(try store.transaction.loadCensusDays(metric: steps).isEmpty)
 }
+
+/// A re-pin between a backfill's `create` and its `run` removed the checkpoint it would
+/// load, and the job reports the zone change rather than a missing file.
+@Test func aBackfillRepinnedBeforeItRunsReportsTheZoneChange() async throws {
+    try await withTempRoot { root in
+        let url = root.appendingPathComponent("backfill-aggregate.json")
+        let store = MemoryStateStore()
+        _ = try await DayZone.context(store: store, current: "America/Los_Angeles")
+        let job = BackfillJob(
+            checkpointURL: url,
+            processor: RepinningProcessor(store: store, checkpointURL: url),
+            clock: FrozenClock(instant: Date(timeIntervalSince1970: 1)),
+            store: store,
+            dayZone: "America/Los_Angeles"
+        )
+        try await job.create(try BackfillCheckpoint(
+            jobID: "repin-before-run",
+            createdAt: "2026-01-16T00:00:00Z",
+            hostModel: "test-host",
+            plan: BackfillPlan(
+                windowStartDay: "2026-01-15",
+                windowEndDay: "2026-01-15",
+                mode: .aggregateOnly,
+                metrics: [steps],
+                destinations: ["local-file"]
+            )
+        ))
+        try await DayZone.repin(store: store, to: "Asia/Tokyo", metrics: [steps], atEpoch: 1) {
+            try FileManager.default.removeItem(at: url)
+        }
+
+        await #expect(throws: DayZoneError.movedSinceStart) { _ = try await job.run() }
+    }
+}

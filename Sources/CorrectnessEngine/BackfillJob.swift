@@ -387,7 +387,14 @@ public struct BackfillJob: Sendable {
         return nil
     }
 
+    /// Under the same zone check as a write: a re-pin between `create` and `run` has
+    /// removed the checkpoint, and that is a zone change to report, not a missing file.
     private func load() async throws -> BackfillCheckpoint {
+        guard let store, let dayZone else { return try await read() }
+        return try await DayZone.whilePinned(dayZone, in: store) { try await read() }
+    }
+
+    private func read() async throws -> BackfillCheckpoint {
         let onDisk = try Data(contentsOf: checkpointURL)
         let decoded = try BackfillCheckpoint.decodeValidating(onDisk)
         if let store {
