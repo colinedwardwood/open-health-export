@@ -43,8 +43,8 @@ public enum UserFacingFailure {
         if case let SetupError.testFailed(step) = error {
             return .make(archetype: archetype(failedAt: step), destinationLabel: destinationLabel)
         }
-        if let send = error as? DestinationSendError,
-           let archetype = UserFacingErrorArchetype.fromErrorClass(send.errorClass) {
+        if let errorClass = ErrorClass.classifying(error),
+           let archetype = UserFacingErrorArchetype.fromErrorClass(errorClass) {
             return .make(archetype: archetype, destinationLabel: destinationLabel)
         }
         if error is StorageFailure {

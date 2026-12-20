@@ -64,9 +64,9 @@ extension ExportService {
             } catch {
                 // An enabled destination whose configuration or credential can no
                 // longer be rebuilt is not exporting, and saying nothing would let
-                // the other destinations' success stand in for it.
-                unreconstructed[destinationID] =
-                    (error as? DestinationSendError)?.errorClass ?? .internalFault
+                // the other destinations' success stand in for it. A keychain the lock
+                // keeps closed is the lock, not a fault (#278).
+                unreconstructed[destinationID] = LaunchFailureRecorder.errorClass(for: error)
             }
         }
         for (destinationID, errorClass) in unreconstructed.sorted(by: { $0.key < $1.key }) {

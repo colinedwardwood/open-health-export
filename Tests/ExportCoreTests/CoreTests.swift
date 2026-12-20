@@ -6936,3 +6936,68 @@ private struct SilentDiscardSink: DestinationSink {
 func declaredSensors(_ components: [String: Any]) -> [String: Any] {
     components.filter { (($0.value as? [String: Any])?.count ?? 0) > 1 }
 }
+
+/// #278: every sink held back by the lock records `blockedDeviceLocked` as its own
+/// row, not a bare "failed", so a caller can tell "the lock held everything back".
+@Test func destinationsAllHeldBackByTheLockRecordLockedRows() async throws {
+    let metric = MetricID(rawValue: "heartRate")
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-locked-rows-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = MemoryStateStore()
+    let locked = VerifiedDestination.testing(ThrowingSink(error: .deviceLocked))
+    let run = ExportRun(
+        source: FixtureSource(pages: [
+            SamplePage(
+                samples: [heartSample("dddddddd-dddd-dddd-dddd-dddddddddddd")],
+                tombstones: [],
+                metric: metric,
+                anchorBlob: Data([0xD1]),
+                observedThrough: Date(timeIntervalSince1970: 0)
+            ),
+        ]),
+        destination: locked,
+        store: store,
+        metric: metric,
+        scratchDirectory: root.appendingPathComponent("scratch"),
+        destinationName: "https",
+        envelope: testEnvelope(),
+        destinations: ["https", "mqtt", "home-assistant"].map {
+            RunDestination(id: $0, destination: locked)
+        }
+    )
+    let result = try await run.runFanout()
+
+    #expect(result.outcome.kind == .blockedDeviceLocked)
+    #expect(result.destinations.count == 3)
+    for row in result.destinations {
+        #expect(row.outcomeKind == RunOutcome.Kind.blockedDeviceLocked.rawValue, "\(row.destinationID)")
+        #expect(row.errorClass == ErrorClass.deviceLocked.rawValue)
+    }
+    #expect(result.kind(for: "mqtt") == .blockedDeviceLocked)
+}
+
+private struct LockedKeychainSource: SampleSource {
+    func page(metric: MetricID, afterAnchor: Data?) async throws -> SamplePage {
+        throw SecretStoreError.locked
+    }
+}
+
+/// #278: a read the lock stops through a sealed keychain is the same deferral as a
+/// locked Health store: recorded as locked and ended quietly, not thrown as a fault.
+@Test func aReadStoppedByASealedKeychainIsALockedDeferral() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-locked-keychain-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = MemoryStateStore()
+    let outcome = try await ExportRun(
+        source: LockedKeychainSource(),
+        destination: .testing(ThrowingSink(error: .deviceLocked)),
+        store: store,
+        metric: MetricID(rawValue: "heartRate"),
+        scratchDirectory: root,
+        envelope: testEnvelope()
+    ).run()
+    #expect(outcome.kind == .blockedDeviceLocked)
+}
+
