@@ -15,6 +15,14 @@ public enum AddressClass: String, Sendable, Equatable {
     case linkLocal
     case publicUnicast
     case unknown
+
+    /// The classes a local-only connection may reach. The one place that rule lives.
+    public var isLocal: Bool {
+        switch self {
+        case .loopback, .privateRFC1918, .linkLocal: true
+        case .publicUnicast, .unknown: false
+        }
+    }
 }
 
 public struct TLSIdentity: Sendable, Equatable {
@@ -87,29 +95,44 @@ public enum AddressClassifying {
         host.lowercased().hasSuffix(".local") || host.lowercased().hasSuffix(".local.")
     }
 
+    /// SEC-14 (#116), decided per range:
+    /// - `0.0.0.0/8` and `::` are "this host" placeholders, not destinations: `.unknown`,
+    ///   so a local-only connection refuses them.
+    /// - `100.64.0.0/10` (carrier-grade NAT, and Tailscale's tailnet) stays public. It
+    ///   is shared address space that can span networks; treating it as local would
+    ///   let plaintext cross them. Opting a tailnet in is separate work.
+    /// - `::ffff:a.b.c.d` is the IPv4 address written as IPv6, so it takes that class.
+    /// - `64:ff9b::/96` (NAT64 well-known prefix) stays public: RFC 6052 forbids it for
+    ///   non-global IPv4, and the translator that carries it is off-device.
     public static func classify(_ address: String) -> AddressClass {
-        let fields = address.split(separator: ".")
+        let fields = address.split(separator: ".", omittingEmptySubsequences: false)
         if fields.count == 4, fields.allSatisfy({ UInt8($0) != nil }) {
-            let parts = fields.map { UInt8($0)! }
-            if parts[0] == 127 { return .loopback }
-            if parts[0] == 10 { return .privateRFC1918 }
-            if parts[0] == 192, parts[1] == 168 { return .privateRFC1918 }
-            if parts[0] == 172, parts[1] >= 16, parts[1] <= 31 { return .privateRFC1918 }
-            if parts[0] == 169, parts[1] == 254 { return .linkLocal }
-            return .publicUnicast
+            return classifyIPv4(fields.map { UInt8($0)! })
         }
 
         var ipv6 = in6_addr()
         let parsed = address.withCString { inet_pton(AF_INET6, $0, &ipv6) }
         guard parsed == 1 else { return .unknown }
-        return withUnsafeBytes(of: ipv6) { bytes in
-            let octets = bytes.bindMemory(to: UInt8.self)
-            if octets.dropLast().allSatisfy({ $0 == 0 }), octets[15] == 1 {
-                return .loopback
-            }
-            if octets[0] & 0xFE == 0xFC { return .privateRFC1918 }
-            if octets[0] == 0xFE, octets[1] & 0xC0 == 0x80 { return .linkLocal }
-            return .publicUnicast
+        let octets = withUnsafeBytes(of: ipv6) { Array($0) }
+        if octets.allSatisfy({ $0 == 0 }) { return .unknown }
+        if octets.dropLast().allSatisfy({ $0 == 0 }), octets[15] == 1 {
+            return .loopback
         }
+        if octets[0..<10].allSatisfy({ $0 == 0 }), octets[10] == 0xFF, octets[11] == 0xFF {
+            return classifyIPv4(Array(octets[12...]))
+        }
+        if octets[0] & 0xFE == 0xFC { return .privateRFC1918 }
+        if octets[0] == 0xFE, octets[1] & 0xC0 == 0x80 { return .linkLocal }
+        return .publicUnicast
+    }
+
+    private static func classifyIPv4(_ parts: [UInt8]) -> AddressClass {
+        if parts[0] == 0 { return .unknown }
+        if parts[0] == 127 { return .loopback }
+        if parts[0] == 10 { return .privateRFC1918 }
+        if parts[0] == 192, parts[1] == 168 { return .privateRFC1918 }
+        if parts[0] == 172, parts[1] >= 16, parts[1] <= 31 { return .privateRFC1918 }
+        if parts[0] == 169, parts[1] == 254 { return .linkLocal }
+        return .publicUnicast
     }
 }
