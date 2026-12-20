@@ -4157,7 +4157,7 @@ private func anchorHoldFixture(
         byteCount: 8
     )
     let victims = try await store.transact { tx in
-        let evicted = try QueueAdmission.makeRoom(for: incoming.byteCount, on: tx, policy: policy)
+        let evicted = try QueueAdmission.makeRoom(for: incoming.byteCount, on: tx, atEpoch: 0, policy: policy)
         try tx.commitBatch(incoming, advancing: CursorAdvance(page: page, epoch: 2))
         return evicted
     }
@@ -4173,6 +4173,7 @@ private func anchorHoldFixture(
             _ = try QueueAdmission.makeRoom(
                 for: 100,
                 on: tx,
+                atEpoch: 0,
                 policy: policy
             )
         }
@@ -4223,7 +4224,7 @@ private func anchorHoldFixture(
         byteCount: 8
     )
     let victims = try await store.transact { tx in
-        let evicted = try QueueAdmission.makeRoom(for: incoming.byteCount, on: tx, policy: policy)
+        let evicted = try QueueAdmission.makeRoom(for: incoming.byteCount, on: tx, atEpoch: 0, policy: policy)
         try tx.commitBatch(incoming, advancing: CursorAdvance(page: page, epoch: 2))
         return evicted
     }
@@ -4234,7 +4235,7 @@ private func anchorHoldFixture(
     )
     await #expect(throws: QueueAdmissionError.blocked) {
         try await store.transact { tx in
-            _ = try QueueAdmission.makeRoom(for: 21, on: tx, policy: policy)
+            _ = try QueueAdmission.makeRoom(for: 21, on: tx, atEpoch: 0, policy: policy)
         }
     }
     #expect(try store.transaction.pendingBatches().map(\.id.rawValue)

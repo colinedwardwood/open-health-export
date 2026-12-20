@@ -17,6 +17,8 @@ public struct DiagnosticsReport: Sendable, Equatable {
     public var launchLines: [String]
     /// #208: observer exports that ran past HealthKit's acknowledgement budget.
     public var wakeLines: [String]
+    /// #120: each destination's sends and losses over the last seven days.
+    public var deliveryLines: [String]
     public var networkLines: [String]
 
     public static let title = "KeepMyMetrics diagnostics"
@@ -31,6 +33,7 @@ public struct DiagnosticsReport: Sendable, Equatable {
             ("Last exports", exportLines),
             ("Launch failures", launchLines),
             ("Background wakes", wakeLines),
+            ("Delivery, last 7 days", deliveryLines),
             ("Network activity (hosts withheld)", networkLines),
         ]
         return ([Self.title] + sections.map { title, lines in
@@ -43,7 +46,8 @@ public struct DiagnosticsReport: Sendable, Equatable {
         bundlePayload: Data,
         launchIssues: [LaunchIssue],
         network: [NetworkActivityRow],
-        wakeBudgetOverruns: [WakeRecord] = []
+        wakeBudgetOverruns: [WakeRecord] = [],
+        deliveries: [DeliveryAccount] = []
     ) -> DiagnosticsReport {
         let document = (try? JSONSerialization.jsonObject(with: bundlePayload)) as? [String: Any] ?? [:]
         let header = document["header"] as? [String: Any] ?? [:]
@@ -82,6 +86,7 @@ public struct DiagnosticsReport: Sendable, Equatable {
             exportLines: exportLines.isEmpty ? [noneLine] : exportLines,
             launchLines: launchLines.isEmpty ? [noneLine] : launchLines,
             wakeLines: wakeLines.isEmpty ? [noneLine] : wakeLines,
+            deliveryLines: deliveries.isEmpty ? [noneLine] : deliveries.map(\.line),
             networkLines: networkLines.isEmpty ? [noneLine] : networkLines
         )
     }
@@ -91,14 +96,16 @@ extension TransparencyService {
     public func diagnosticsReport(
         environment: DiagnosticEnvironment,
         launchIssues: [LaunchIssue],
-        wakeBudgetOverruns: [WakeRecord]
-    ) throws -> DiagnosticsReport {
+        wakeBudgetOverruns: [WakeRecord],
+        destinations: [String]
+    ) async throws -> DiagnosticsReport {
         attachNetworkActivityLedger()
         return DiagnosticsReport.make(
             bundlePayload: try diagnosticBundle(environment: environment).payload,
             launchIssues: launchIssues,
             network: EgressAttemptLog.persistentSnapshot(),
-            wakeBudgetOverruns: wakeBudgetOverruns
+            wakeBudgetOverruns: wakeBudgetOverruns,
+            deliveries: try await deliveryAccounts(destinations: destinations)
         )
     }
 }

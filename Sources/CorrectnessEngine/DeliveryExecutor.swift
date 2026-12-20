@@ -96,7 +96,7 @@ enum DeliveryExecutor {
         }
         let attemptID = UUID().uuidString.lowercased()
         try await append(
-            phase: "attempt",
+            phase: .attempt,
             attemptID: attemptID,
             batch: batch,
             destinationName: destinationName,
@@ -121,16 +121,16 @@ enum DeliveryExecutor {
                 }
             }
             try beforeAckObservation()
-            let phase: String
+            let phase: DeliveryPhase
             let result: DeliveryAttemptResult
             if receipt.unconfirmed > 0 {
-                phase = "unknown_ack"
+                phase = .unknownAck
                 result = .unknownAck
             } else if receipt.accepted < batch.expectedRecords {
-                phase = "partial"
+                phase = .partial
                 result = .failed(.transientServer)
             } else {
-                phase = "acknowledged"
+                phase = .acknowledged
                 result = .acknowledged
             }
             try await append(
@@ -145,7 +145,7 @@ enum DeliveryExecutor {
             return receipt
         } catch {
             try await append(
-                phase: "failed",
+                phase: .failed,
                 attemptID: attemptID,
                 batch: batch,
                 destinationName: destinationName,
@@ -200,7 +200,7 @@ enum DeliveryExecutor {
     }
 
     private static func append(
-        phase: String,
+        phase: DeliveryPhase,
         attemptID: String,
         batch: PendingBatch,
         destinationName: String,
@@ -212,11 +212,30 @@ enum DeliveryExecutor {
                 EgressEntry(
                     destination: destinationName,
                     sampleCount: batch.expectedRecords,
-                    outcomeKind: "\(attemptID):\(phase)",
+                    outcomeKind: phase.outcomeKind(attemptID: attemptID),
                     byteCount: batch.byteCount,
                     wallTimeEpoch: atEpoch
                 )
             )
         }
+    }
+}
+
+/// The ledger row a delivery attempt writes, as `<attempt UUID>:<phase>`: one
+/// `attempt` row when it starts and one outcome row when it ends (#120 counts them).
+public enum DeliveryPhase: String, Sendable {
+    case attempt
+    case acknowledged
+    case unknownAck = "unknown_ack"
+    case partial
+    case failed
+
+    func outcomeKind(attemptID: String) -> String { "\(attemptID):\(rawValue)" }
+
+    /// The phase of a delivery row; nil for any other row, such as `run:failed`.
+    public init?(outcomeKind: String) {
+        let parts = outcomeKind.split(separator: ":")
+        guard parts.count == 2, UUID(uuidString: String(parts[0])) != nil else { return nil }
+        self.init(rawValue: String(parts[1]))
     }
 }

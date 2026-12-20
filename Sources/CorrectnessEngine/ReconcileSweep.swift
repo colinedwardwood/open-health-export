@@ -413,7 +413,11 @@ public struct ReconcileSweep: Sendable {
             }
         )
         let victims = try await store.transact { tx in
-            let evicted = try QueueAdmission.makeRoom(for: pending.byteCount, on: tx)
+            let evicted = try QueueAdmission.makeRoom(
+                for: pending.byteCount,
+                on: tx,
+                atEpoch: pending.createdAtEpoch ?? 0
+            )
             try tx.enqueueFanout(
                 pending,
                 destinations: try owed.map {

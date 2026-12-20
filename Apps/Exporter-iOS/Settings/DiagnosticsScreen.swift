@@ -22,6 +22,7 @@ struct DiagnosticsScreen: View {
                 DiagnosticsSection(title: "Last exports", lines: report.exportLines, id: "diagnostics-exports")
                 DiagnosticsSection(title: "Launch failures", lines: report.launchLines, id: "diagnostics-launch")
                 DiagnosticsSection(title: "Background wakes", lines: report.wakeLines, id: "diagnostics-wakes")
+                DiagnosticsSection(title: "Delivery, last 7 days", lines: report.deliveryLines, id: "diagnostics-delivery")
                 DiagnosticsSection(title: "Network activity", lines: report.networkLines, id: "diagnostics-network")
                 Section {
                     Button {
@@ -69,10 +70,12 @@ struct DiagnosticsScreen: View {
     /// Reads the run bundle, ledgers and launch failures off the main actor.
     @concurrent
     private static func build(_ environment: DiagnosticEnvironment) async throws -> DiagnosticsReport {
-        try AppStatus.transparency.diagnosticsReport(
+        try await AppStatus.transparency.diagnosticsReport(
             environment: environment,
             launchIssues: AppStatus.launchFailures.issues(),
-            wakeBudgetOverruns: (try? AppHealth.service.wakeBudgetOverruns().records()) ?? []
+            wakeBudgetOverruns: (try? AppHealth.service.wakeBudgetOverruns().records()) ?? [],
+            // Every destination, so one turned off after losing data still shows it.
+            destinations: DestinationRepository.healthDestinationIDs
         )
     }
 }

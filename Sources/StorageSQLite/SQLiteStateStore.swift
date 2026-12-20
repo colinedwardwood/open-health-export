@@ -784,6 +784,24 @@ private final class SQLiteTransaction: StateTransaction {
         return sqlite3_column_int64(stmt, 0) > 0
     }
 
+    func outstandingDestinations(batchID: BatchID) throws -> [String]? {
+        let stmt = try store.prepare(
+            "SELECT destination_id, state FROM delivery_obligations WHERE batch_id = ? ORDER BY destination_id;"
+        )
+        defer { sqlite3_finalize(stmt) }
+        bindText(stmt, 1, batchID.rawValue)
+        var any = false
+        var destinations: [String] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            any = true
+            guard let id = sqlite3_column_text(stmt, 0), let state = sqlite3_column_text(stmt, 1),
+                  DeliveryState(rawValue: String(cString: state))?.releasesObligation == false
+            else { continue }
+            destinations.append(String(cString: id))
+        }
+        return any ? destinations : nil
+    }
+
     func settleDelivery(
         _ receipt: DestinationDeliveryReceipt
     ) throws -> DeliverySettlement {
