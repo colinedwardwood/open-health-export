@@ -142,7 +142,9 @@ jobs:
           case=testMQTTShowsTheEntitiesItWillCreateAndNamesTheFailedStep
           grep -q "func ${case}()" Tests/ExporterUITests/ExporterUITests.swift \
             || { echo "::error::${case} is gone; update the MQTT broker steps"; exit 1; }
-          if bash scripts/ui-test-shard.sh ${{ matrix.shard }} 3 | grep -q "$case"; then
+          # Captured first: under pipefail, grep -q exiting early can SIGPIPE the script.
+          shard="$(bash scripts/ui-test-shard.sh ${{ matrix.shard }} 3)"
+          if [[ "$shard" == *"$case"* ]]; then
             echo "here=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Start Mosquitto for the MQTT success path
