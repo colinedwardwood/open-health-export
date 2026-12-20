@@ -25,11 +25,14 @@ import WireFormat
 /// The automatic fan-out: one page per type to every destination the trigger allows,
 /// the scheduled full reconcile, and the queue and trailing-reconcile follow-ups.
 extension ExportService {
-    /// One pass's lines, and each destination's own outcome per type (#218), which the
-    /// combined per-type outcome in the lines folds together.
+    /// One pass's lines, plus what the Shortcut needs to tell a
+    /// locked device from a partial delivery (#218): the outcomes each destination
+    /// produced itself (never the combined fallback) and the destinations that could
+    /// not be rebuilt, with why.
     struct OnePagePass {
         var lines: [String]
-        var kindsByDestination: [String: [RunOutcome.Kind]] = [:]
+        var attemptedKindsByDestination: [String: [RunOutcome.Kind]] = [:]
+        var unreconstructed: [String: ErrorClass] = [:]
     }
 
     func runOnePageEachMetric(
@@ -93,7 +96,10 @@ extension ExportService {
             )
         }
         guard !destinations.isEmpty else {
-            return OnePagePass(lines: ["blocked: No destination could be reconstructed for this export."])
+            return OnePagePass(
+                lines: ["blocked: No destination could be reconstructed for this export."],
+                unreconstructed: unreconstructed
+            )
         }
         let scopes = destinations.compactMap(\.scope)
         for scope in scopes {
@@ -149,6 +155,7 @@ extension ExportService {
         var lines: [String] = []
         var kinds: [RunOutcome.Kind] = []
         var kindsByDestination: [String: [RunOutcome.Kind]] = [:]
+        var attemptedKindsByDestination: [String: [RunOutcome.Kind]] = [:]
         for (index, metric) in metrics.enumerated() {
             await onProgress?(index + 1, metrics.count)
             let primary = destinations[0]
@@ -186,7 +193,11 @@ extension ExportService {
                 // A destination answers for itself. Reporting the combined outcome
                 // against every sink told people a working archive folder had
                 // failed because an unrelated server was unreachable.
-                let own = result.kind(for: destination.id) ?? outcome.kind
+                let attempted = result.kind(for: destination.id)
+                if let attempted {
+                    attemptedKindsByDestination[destination.id, default: []].append(attempted)
+                }
+                let own = attempted ?? outcome.kind
                 kindsByDestination[destination.id, default: []].append(own)
                 await notifyIfFailed(
                     own,
@@ -268,7 +279,11 @@ extension ExportService {
         reloadStatusWidget()
         lines.insert(CombinedExportSummary.copy(kinds), at: 0)
         lines.append("Files: \(dest?.path ?? scratch.path)")
-        return OnePagePass(lines: lines, kindsByDestination: kindsByDestination)
+        return OnePagePass(
+            lines: lines,
+            attemptedKindsByDestination: attemptedKindsByDestination,
+            unreconstructed: unreconstructed
+        )
     }
 
     /// O-9: a low-priority full reconcile on a daily cadence, skipped when the

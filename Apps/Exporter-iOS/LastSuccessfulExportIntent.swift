@@ -179,7 +179,10 @@ enum ShortcutExport {
         } catch where LaunchFailureRecorder.errorClass(for: error) == .deviceLocked {
             throw ShortcutExportError.deviceLocked
         }
-        if CombinedExportSummary.everyDestinationLocked(pass.kindsByDestination) {
+        if CombinedExportSummary.everyDestinationLocked(
+            attempted: pass.attemptedKindsByDestination,
+            unreconstructed: pass.unreconstructed
+        ) {
             throw ShortcutExportError.deviceLocked
         }
         return ShortcutExportKind.summarizing(ShortcutExportKind.kinds(fromExportLines: pass.lines))

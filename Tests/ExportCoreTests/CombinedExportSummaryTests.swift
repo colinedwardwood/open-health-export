@@ -70,14 +70,47 @@ import Watchdog
 /// locked device for the Shortcut, though each type's combined outcome reads locked.
 @Test func aShortcutReportsALockedDeviceOnlyWhenEveryDestinationWasLocked() {
     #expect(CombinedExportSummary.kind([.blockedDeviceLocked, .success]) == .blockedDeviceLocked)
-    #expect(!CombinedExportSummary.everyDestinationLocked([
+    #expect(!CombinedExportSummary.everyDestinationLocked(attempted: [
         "local-file": [.success, .success],
         "mqtt": [.blockedDeviceLocked, .blockedDeviceLocked],
     ]))
-    #expect(CombinedExportSummary.everyDestinationLocked([
+    #expect(CombinedExportSummary.everyDestinationLocked(attempted: [
         "local-file": [.blockedDeviceLocked],
         "mqtt": [.blockedDeviceLocked],
     ]))
-    #expect(!CombinedExportSummary.everyDestinationLocked([:]))
-    #expect(!CombinedExportSummary.everyDestinationLocked(["mqtt": []]))
+    #expect(!CombinedExportSummary.everyDestinationLocked(attempted: [:]))
+    #expect(!CombinedExportSummary.everyDestinationLocked(attempted: ["mqtt": []]))
+}
+
+/// Disjoint scopes and queue-only delivery: a destination with no outcome of its own
+/// for a type has no entry, so it neither makes the run locked nor hides the lock.
+@Test func aDestinationThatWasNotAttemptedSaysNothingAboutTheLock() {
+    // mqtt covers only this type and was locked; local-file had no type in common.
+    #expect(CombinedExportSummary.everyDestinationLocked(attempted: [
+        "mqtt": [.blockedDeviceLocked],
+    ]))
+    // The companion only queued; local-file delivered.
+    #expect(!CombinedExportSummary.everyDestinationLocked(attempted: [
+        "local-file": [.success],
+    ]))
+}
+
+/// Destinations that could not be rebuilt count by why: the lock, or anything else.
+@Test func unreconstructedDestinationsCountAsLockedOnlyForTheLock() {
+    #expect(CombinedExportSummary.everyDestinationLocked(
+        attempted: [:],
+        unreconstructed: ["https": .deviceLocked, "mqtt": .deviceLocked]
+    ))
+    #expect(!CombinedExportSummary.everyDestinationLocked(
+        attempted: [:],
+        unreconstructed: ["https": .deviceLocked, "mqtt": .internalFault]
+    ))
+    #expect(CombinedExportSummary.everyDestinationLocked(
+        attempted: ["local-file": [.blockedDeviceLocked]],
+        unreconstructed: ["https": .deviceLocked]
+    ))
+    #expect(!CombinedExportSummary.everyDestinationLocked(
+        attempted: ["local-file": [.success]],
+        unreconstructed: ["https": .deviceLocked]
+    ))
 }

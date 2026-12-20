@@ -32,13 +32,22 @@ public enum CombinedExportSummary {
         return .successNothingDue
     }
 
-    /// #218: a Shortcut reports a locked device only when every destination was held
-    /// back by the lock. Each type's combined outcome is locked as soon as any one
-    /// destination is, so it can't tell this apart from a run where another
+    /// #218: a Shortcut reports a locked device only when every destination that took
+    /// part was held back by the lock. Each type's combined outcome is locked as soon as
+    /// any one destination is, so it can't tell this apart from a run where another
     /// destination delivered.
-    public static func everyDestinationLocked(_ kindsByDestination: [String: [RunOutcome.Kind]]) -> Bool {
-        let all = kindsByDestination.values.flatMap { $0 }
-        return !all.isEmpty && all.allSatisfy { $0 == .blockedDeviceLocked }
+    /// - `attempted`: the outcomes each destination produced itself. A destination that
+    ///   didn't cover a type or only queued it has no entry and says nothing either way.
+    /// - `unreconstructed`: destinations that could not be rebuilt, with why. One that
+    ///   failed for the lock counts as locked; one that failed for anything else doesn't.
+    public static func everyDestinationLocked(
+        attempted: [String: [RunOutcome.Kind]],
+        unreconstructed: [String: ErrorClass] = [:]
+    ) -> Bool {
+        let kinds = attempted.values.flatMap { $0 }
+        guard !kinds.isEmpty || !unreconstructed.isEmpty else { return false }
+        return kinds.allSatisfy { $0 == .blockedDeviceLocked }
+            && unreconstructed.values.allSatisfy { $0 == .deviceLocked }
     }
 
     /// UX-38: Shortcut and Control Centre branches. Distinct from snapshot `kind`
