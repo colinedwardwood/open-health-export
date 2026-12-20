@@ -1320,7 +1320,10 @@ single most important mechanical property in this section: it converts "did anyo
 4. **Egress inventory.** A string scan over the built product asserting no
    maintainer-controlled hostname and no ingest credential exists anywhere (R-55), plus a
    `PrivacyInfo.xcprivacy` check asserting `NSPrivacyTracking = false` and no
-   `NSPrivacyTrackingDomains` (R-52).
+   `NSPrivacyTrackingDomains` (R-52). `swift run policycheck` runs it on every CI run
+   (`linux-core`, `spec-freeze`). It reads the three shipping manifests (app, widget,
+   companion) and also requires empty `NSPrivacyCollectedDataTypes` and a declared
+   reason for each required-reason API the bundle's sources use.
 
 ### The diagnostic bundle (R-26)
 
