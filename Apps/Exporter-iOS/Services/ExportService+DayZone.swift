@@ -3,6 +3,7 @@
 
 import AppServices
 import CorrectnessEngine
+import CoreTemporal
 import Foundation
 
 extension ExportService {
@@ -19,17 +20,22 @@ extension ExportService {
     func useCurrentZoneForDailyTotals() async throws {
         let root = try AppFiles.applicationSupportRoot()
         let store = try stateStore(root)
-        // The checkpoint files go while the re-pin still holds every gate, so a backfill
+        guard try await DayZone.context(store: store).timeZoneIdentifier != TemporalContext.currentZoneIdentifier
+        else { return }
+        // Every step before the re-pin's own store change is safe to repeat, so a failure
+        // anywhere leaves the old zone pinned and the action can simply be tried again.
+        // Owing the history first means a failure later only costs a resend, which
+        // receivers absorb, never a history nobody is owed.
+        try await AppDestinations.repository.recordFullBackfillOwed()
+        // The checkpoint files go while the re-pin holds every gate, so a backfill
         // already running cannot write its old-zone checkpoint back after them.
-        let changed = try await DayZone.repin(store: store, atEpoch: Date().timeIntervalSince1970) {
+        try await DayZone.repin(store: store, atEpoch: Date().timeIntervalSince1970) {
             for mode in [BackfillMode.raw, .aggregateOnly] {
                 let checkpoint = root.appendingPathComponent(Self.backfillCheckpointName(mode))
                 try removeIfPresent(checkpoint)
                 try removeIfPresent(ArchiveCompletionManifest.url(adjacentToCheckpoint: checkpoint))
             }
         }
-        guard changed else { return }
-        try await AppDestinations.repository.recordFullBackfillOwed()
         reloadStatusWidget()
     }
 }

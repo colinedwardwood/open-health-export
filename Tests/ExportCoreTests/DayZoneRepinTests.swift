@@ -270,3 +270,26 @@ private actor RepinningProcessor: BackfillChunkProcessor {
         #expect(try store.transaction.loadBackfillCheckpoint(jobID: "repin-overtakes-backfill") == nil)
     }
 }
+
+private struct ClearingFailed: Error {}
+
+/// #241: the store change is the re-pin's last step, so a failure before it leaves the
+/// old zone pinned and every label in place, and trying again does the whole re-pin.
+@Test func aRepinThatFailsBeforeItsStoreChangeCanBeRetried() async throws {
+    let store = MemoryStateStore()
+    _ = try await DayZone.context(store: store, current: "America/Los_Angeles")
+    try await store.transact {
+        try $0.upsertCensus(CensusRow(metric: steps, day: "2026-01-15", sampleCount: 1, digest: "d"))
+    }
+    await #expect(throws: ClearingFailed.self) {
+        try await DayZone.repin(store: store, to: "Asia/Tokyo", metrics: [steps], atEpoch: 1) {
+            throw ClearingFailed()
+        }
+    }
+    #expect(try store.transaction.pinDayZone("UTC") == "America/Los_Angeles")
+    #expect(try store.transaction.loadCensusDays(metric: steps) == ["2026-01-15"])
+
+    #expect(try await DayZone.repin(store: store, to: "Asia/Tokyo", metrics: [steps], atEpoch: 2))
+    #expect(try store.transaction.pinDayZone("UTC") == "Asia/Tokyo")
+    #expect(try store.transaction.loadCensusDays(metric: steps).isEmpty)
+}

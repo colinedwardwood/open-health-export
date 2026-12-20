@@ -52,8 +52,10 @@ public enum DayZone {
     /// before keep their old zone (wire spec, "Time zone change mid-window"); nothing
     /// is tombstoned, because the emitted index that tombstones come from is empty.
     /// Returns false, changing nothing, when `zone` is already pinned.
-    /// `alsoClearing` runs while every gate is still held, for day-labelled state kept
-    /// outside the store, such as backfill checkpoint files.
+    /// `alsoClearing` runs while every gate is held, for day-labelled state kept outside
+    /// the store, such as backfill checkpoint files. It runs before the store changes,
+    /// and the store change is the last step: if anything fails, the old zone is still
+    /// pinned and a retry does all of it again.
     @discardableResult
     public static func repin(
         store: any StateStore,
@@ -66,8 +68,9 @@ public enum DayZone {
             throw DayZoneError.unknownZone
         }
         return try await MetricRunGate.shared.holdingAll(metrics.union([checkpointGate])) {
-            let changed = try await store.transact { tx in
-                guard try tx.pinDayZone(zone) != zone else { return false }
+            guard try await store.transact({ try $0.pinDayZone(zone) }) != zone else { return false }
+            try alsoClearing()
+            try await store.transact { tx in
                 try tx.repinDayZone(zone)
                 try tx.appendLedger(
                     EgressEntry(
@@ -77,10 +80,8 @@ public enum DayZone {
                         wallTimeEpoch: atEpoch
                     )
                 )
-                return true
             }
-            if changed { try alsoClearing() }
-            return changed
+            return true
         }
     }
 
