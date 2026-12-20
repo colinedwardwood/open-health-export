@@ -374,10 +374,14 @@ public struct BackfillJob: Sendable {
         }
         checkpoint.progress.cursor = nil
         checkpoint.progress.pausedReason = nil
-        try await persist(&checkpoint)
-        try ArchiveCompletionManifest.make(from: checkpoint).write(
-            to: ArchiveCompletionManifest.url(adjacentToCheckpoint: checkpointURL)
-        )
+        // The completed checkpoint and its manifest land together, both before a re-pin
+        // or neither (#241).
+        try await whileZonePinned {
+            try await persist(&checkpoint)
+            try ArchiveCompletionManifest.make(from: checkpoint).write(
+                to: ArchiveCompletionManifest.url(adjacentToCheckpoint: checkpointURL)
+            )
+        }
         return checkpoint
     }
 
@@ -390,8 +394,7 @@ public struct BackfillJob: Sendable {
     /// Under the same zone check as a write: a re-pin between `create` and `run` has
     /// removed the checkpoint, and that is a zone change to report, not a missing file.
     private func load() async throws -> BackfillCheckpoint {
-        guard let store, let dayZone else { return try await read() }
-        return try await DayZone.whilePinned(dayZone, in: store) { try await read() }
+        try await whileZonePinned { try await read() }
     }
 
     private func read() async throws -> BackfillCheckpoint {
@@ -418,8 +421,13 @@ public struct BackfillJob: Sendable {
     }
 
     private func persist(_ checkpoint: BackfillCheckpoint) async throws {
-        guard let store, let dayZone else { return try await write(checkpoint) }
-        try await DayZone.whilePinned(dayZone, in: store) { try await write(checkpoint) }
+        try await whileZonePinned { try await write(checkpoint) }
+    }
+
+    /// `body` under `DayZone.whilePinned` when this job knows its zone and store.
+    private func whileZonePinned<T: Sendable>(_ body: () async throws -> T) async throws -> T {
+        guard let store, let dayZone else { return try await body() }
+        return try await DayZone.whilePinned(dayZone, in: store, body)
     }
 
     private func write(_ checkpoint: BackfillCheckpoint) async throws {

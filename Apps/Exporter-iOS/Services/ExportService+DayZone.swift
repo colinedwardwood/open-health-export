@@ -22,14 +22,13 @@ extension ExportService {
         let store = try stateStore(root)
         guard try await DayZone.context(store: store).timeZoneIdentifier != TemporalContext.currentZoneIdentifier
         else { return }
-        // Every step before the re-pin's own store change is safe to repeat, so a failure
-        // anywhere leaves the old zone pinned and the action can simply be tried again.
-        // Owing the history first means a failure later only costs a resend, which
-        // receivers absorb, never a history nobody is owed.
-        try await AppDestinations.repository.recordFullBackfillOwed()
-        // The checkpoint files go while the re-pin holds every gate, so a backfill
-        // already running cannot write its old-zone checkpoint back after them.
+        // Everything here runs while the re-pin holds every gate, before its own store
+        // change, so a backfill finishing at the same moment cannot clear the history
+        // owed below or write its old-zone checkpoint back. Each step is safe to repeat:
+        // a failure leaves the old zone pinned and the action can simply be tried again,
+        // and owing the history first means a failure later only costs a resend.
         try await DayZone.repin(store: store, atEpoch: Date().timeIntervalSince1970) {
+            try await AppDestinations.repository.recordFullBackfillOwed()
             for mode in [BackfillMode.raw, .aggregateOnly] {
                 let checkpoint = root.appendingPathComponent(Self.backfillCheckpointName(mode))
                 try removeIfPresent(checkpoint)

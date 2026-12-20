@@ -376,15 +376,23 @@ extension ExportService {
                 "Checkpoint: \(checkpointURL.path)",
             ]
         }
-        // A narrower range leaves earlier owed history owed.
-        try AppDestinations.repository.backfillCompleted(
-            for: ScopeWidening.settled(
-                destinations: destinations.map(\.id),
-                owed: AppDestinations.repository.pendingBackfills(),
-                firstDay: completed.plan.windowStartDay,
-                context: context
-            )
-        )
+        // A narrower range leaves earlier owed history owed. Settled only while this
+        // backfill's zone is still pinned: a re-pin since then owes the history again,
+        // and settling now would clear that (#241).
+        do {
+            try await DayZone.whilePinned(context.timeZoneIdentifier, in: store) {
+                try AppDestinations.repository.backfillCompleted(
+                    for: ScopeWidening.settled(
+                        destinations: destinations.map(\.id),
+                        owed: AppDestinations.repository.pendingBackfills(),
+                        firstDay: completed.plan.windowStartDay,
+                        context: context
+                    )
+                )
+            }
+        } catch DayZoneError.movedSinceStart {
+            return ["\(mode.rawValue) backfill stopped: daily totals now use a new time zone. Send earlier history again to restart it."]
+        }
         var lines = [
             "\(mode.rawValue) backfill complete",
             "Destinations: \(destinations.map(\.id).joined(separator: ", "))",

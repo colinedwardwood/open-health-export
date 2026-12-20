@@ -52,8 +52,9 @@ public enum DayZone {
     /// before keep their old zone (wire spec, "Time zone change mid-window"); nothing
     /// is tombstoned, because the emitted index that tombstones come from is empty.
     /// Returns false, changing nothing, when `zone` is already pinned.
-    /// `alsoClearing` runs while every gate is held, for day-labelled state kept outside
-    /// the store, such as backfill checkpoint files. It runs before the store changes,
+    /// `alsoClearing` runs while every gate is held, for state kept outside the store
+    /// that must change with the pin: backfill checkpoint files, and the record that
+    /// every destination is owed its history again. It runs before the store changes,
     /// and the store change is the last step: if anything fails, the old zone is still
     /// pinned and a retry does all of it again.
     @discardableResult
@@ -62,7 +63,7 @@ public enum DayZone {
         to zone: String = TemporalContext.currentZoneIdentifier,
         metrics: Set<MetricID> = Set(MetricCatalog.selectable.map(\.id)),
         atEpoch: TimeInterval,
-        alsoClearing: @Sendable () throws -> Void = {}
+        alsoClearing: @Sendable () async throws -> Void = {}
     ) async throws -> Bool {
         guard TemporalContext(recordedZone: zone) != nil else {
             throw DayZoneError.unknownZone
@@ -73,7 +74,7 @@ public enum DayZone {
             // when there is nothing to clear. Either way the pin still matches the labels
             // if a step below fails.
             guard try await store.transact({ try $0.pinDayZone(zone) }) != zone else { return false }
-            try alsoClearing()
+            try await alsoClearing()
             try await store.transact { tx in
                 try tx.repinDayZone(zone)
                 try tx.appendLedger(
