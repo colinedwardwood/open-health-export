@@ -412,11 +412,12 @@ public struct ReconcileSweep: Sendable {
                 )
             }
         )
+        let evictedAt = clock.now().timeIntervalSince1970
         let victims = try await store.transact { tx in
             let evicted = try QueueAdmission.makeRoom(
                 for: pending.byteCount,
                 on: tx,
-                atEpoch: pending.createdAtEpoch ?? 0
+                atEpoch: evictedAt
             )
             try tx.enqueueFanout(
                 pending,
