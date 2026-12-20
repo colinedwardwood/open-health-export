@@ -215,6 +215,15 @@ private func snapshot(
     #expect(harness.snapshots.read(destinationID: "missing") == nil)
 }
 
+@Test func aDestinationTheLockKeptClosedIsRecordedAsTheLock() throws {
+    let harness = Harness([snapshot("https")])
+    let kind = harness.service.recordDestinationFailureSnapshot("https", errorClass: .deviceLocked)
+    #expect(kind == .blockedDeviceLocked)
+    let https = try #require(harness.snapshots.read(destinationID: "https"))
+    #expect(https.lastOutcome == RunOutcome.Kind.blockedDeviceLocked.rawValue)
+    #expect(https.errorClass == ErrorClass.deviceLocked.rawValue)
+}
+
 @Test func overdueReminderIsRescheduledForAKnownDestination() async {
     let harness = Harness([snapshot("https")])
     await harness.service.rescheduleOverdueNotification(destinationID: "https")

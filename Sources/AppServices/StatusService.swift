@@ -242,18 +242,22 @@ public struct StatusService: Sendable {
         )
     }
 
-    /// Marks one destination's own status as failed, for the case where the run
-    /// never reached it: its last outcome must not inherit the combined result of
-    /// the destinations that did run.
+    /// Records one destination's own outcome, for the case where the run never
+    /// reached it: its last outcome must not inherit the combined result of the
+    /// destinations that did run. Returns the kind recorded, which is the lock rather
+    /// than a failure when the lock kept its credential closed (#278).
+    @discardableResult
     public func recordDestinationFailureSnapshot(
         _ destinationID: String,
         errorClass: ErrorClass
-    ) {
-        guard var snapshot = snapshots.read(destinationID: destinationID) else { return }
-        snapshot.applyLastOutcome(RunOutcome.Kind.failed.rawValue)
+    ) -> RunOutcome.Kind {
+        let kind = RunOutcome.kind(ofFailure: errorClass)
+        guard var snapshot = snapshots.read(destinationID: destinationID) else { return kind }
+        snapshot.applyLastOutcome(kind.rawValue)
         snapshot.errorClass = errorClass.rawValue
         snapshot.writtenAtEpoch = now().timeIntervalSince1970
         try? snapshots.write(snapshot)
+        return kind
     }
 
     /// When notifications become denied, the watchdog can no longer escalate: record

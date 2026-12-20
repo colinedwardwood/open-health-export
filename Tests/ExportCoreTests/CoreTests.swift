@@ -5041,14 +5041,20 @@ private func anchorHoldFixture(
                 id: "unreachable",
                 destination: .testing(ThrowingSink(error: .destinationUnreachable))
             ),
+            RunDestination(
+                id: "locked",
+                destination: .testing(ThrowingSink(error: .deviceLocked))
+            ),
         ]
     )
     sweep.rowCollector = rows
     _ = try await sweep.runFullHistory(throughDay: "2024-01-02")
     let reported = await rows.rows()
-    #expect(reported.count == 2)
+    #expect(reported.count == 3)
     #expect(DestinationRunRow.kind(for: "good", in: reported) == RunOutcome.Kind.success)
     #expect(DestinationRunRow.kind(for: "unreachable", in: reported) == RunOutcome.Kind.failed)
+    // #278: a sink the lock held back is the lock, not a failure.
+    #expect(DestinationRunRow.kind(for: "locked", in: reported) == RunOutcome.Kind.blockedDeviceLocked)
     #expect(reported.first { $0.destinationID == "unreachable" }?.errorClass != nil)
 }
 

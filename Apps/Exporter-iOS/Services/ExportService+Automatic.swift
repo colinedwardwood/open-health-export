@@ -70,8 +70,9 @@ extension ExportService {
             }
         }
         for (destinationID, errorClass) in unreconstructed.sorted(by: { $0.key < $1.key }) {
-            status.recordDestinationFailureSnapshot(destinationID, errorClass: errorClass)
-            await status.notifyDestinationFailure(
+            let kind = status.recordDestinationFailureSnapshot(destinationID, errorClass: errorClass)
+            await status.notifyIfFailed(
+                kind,
                 destinationID: destinationID,
                 destinationLabel: destinationLabel(destinationID)
             )

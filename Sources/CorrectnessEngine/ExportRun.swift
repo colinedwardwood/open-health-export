@@ -651,14 +651,9 @@ public struct ExportRun: Sendable {
                 )
             }
             if let error = failures[dest.id] {
-                // The kind the error derives, not a bare "failed": a sink held back by
-                // the lock reads as `blockedDeviceLocked`, as a one-sink run does (#278).
-                let kind = RunOutcome.derive(
-                    from: RunTally(failed: 1, terminalError: error.errorClass)
-                ).kind
                 return DestinationRunRow(
                     destinationID: dest.id,
-                    outcomeKind: kind.rawValue,
+                    outcomeKind: RunOutcome.kind(ofFailure: error.errorClass).rawValue,
                     detail: error.errorClass.rawValue,
                     expectedRecords: expected,
                     acceptedRecords: 0,
