@@ -51,11 +51,19 @@ enum UITestFixtures {
     /// The sample dataset's quantity samples, stamped now, so they fall inside the scope
     /// of a destination added moments ago. The dataset spreads them over 30 days, which a
     /// new destination's scope refuses. Other record kinds and deletions are left out.
+    /// Its anchors carry a per-launch token: a cursor left in `state.sqlite` by an
+    /// earlier launch or test reads as a fresh start, so the dataset is sent again,
+    /// while a second export in the same launch finds nothing new.
     struct SyntheticRecentSource: SampleSource {
+        private static let launchAnchor = Data("ohe-ui-synthetic:\(UUID().uuidString)".utf8)
         private let dataset = DemoSampleSource(now: Date())
 
         func page(metric: MetricID, afterAnchor: Data?) async throws -> SamplePage {
-            let page = try await dataset.page(metric: metric, afterAnchor: afterAnchor)
+            let fromThisLaunch = afterAnchor == Self.launchAnchor
+            let page = try await dataset.page(
+                metric: metric,
+                afterAnchor: fromThisLaunch ? afterAnchor : nil
+            )
             let now = Date()
             let stamp = now.ISO8601Format()
             let samples = page.samples.map { sample -> SampleRecord in
@@ -67,7 +75,7 @@ enum UITestFixtures {
             }
             return SamplePage(
                 samples: samples, tombstones: [], metric: page.metric,
-                anchorBlob: page.anchorBlob, observedThrough: now
+                anchorBlob: Self.launchAnchor, observedThrough: now
             )
         }
     }
