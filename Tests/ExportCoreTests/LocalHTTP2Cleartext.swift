@@ -64,14 +64,7 @@ final class LocalHTTP2CleartextServer: @unchecked Sendable {
 
     private func acceptLoop() {
         while listenFD >= 0 {
-            var addr = sockaddr_in()
-            var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-            let client = withUnsafeMutablePointer(to: &addr) { pointer in
-                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    accept(listenFD, $0, &len)
-                }
-            }
-            if client < 0 {
+            guard let client = LoopbackListener.accept(listenFD) else {
                 if listenFD < 0 { return }
                 continue
             }
@@ -108,20 +101,20 @@ final class LocalHTTP2CleartextServer: @unchecked Sendable {
                 lock.lock()
                 sawPreface = true
                 lock.unlock()
-                _ = sendAll(fd, HTTP2Frame.settings([]))
+                _ = LoopbackListener.sendAll(fd, HTTP2Frame.settings([]))
             }
             while let frame = HTTP2Frame.pop(from: &inbound) {
                 switch frame.type {
                 case 0x4 where frame.flags & 0x1 == 0:
-                    _ = sendAll(fd, HTTP2Frame.settingsAck())
+                    _ = LoopbackListener.sendAll(fd, HTTP2Frame.settingsAck())
                 case 0x6:
-                    _ = sendAll(fd, HTTP2Frame.pingAck(frame.payload))
+                    _ = LoopbackListener.sendAll(fd, HTTP2Frame.pingAck(frame.payload))
                 case 0x1, 0x0:
                     if frame.flags & 0x1 == 0x1 {
                         lock.lock()
                         requests += 1
                         lock.unlock()
-                        _ = sendAll(fd, HTTP2Frame.status204(streamID: frame.streamID))
+                        _ = LoopbackListener.sendAll(fd, HTTP2Frame.status204(streamID: frame.streamID))
                         return
                     }
                 default:
@@ -131,24 +124,6 @@ final class LocalHTTP2CleartextServer: @unchecked Sendable {
         }
     }
 
-    private func sendAll(_ fd: Int32, _ data: Data) -> Bool {
-        data.withUnsafeBytes { raw in
-            var sent = 0
-            let total = raw.count
-            let base = raw.bindMemory(to: UInt8.self).baseAddress!
-            while sent < total {
-                let n: Int
-                #if canImport(Darwin)
-                n = Darwin.send(fd, base + sent, total - sent, 0)
-                #else
-                n = Glibc.send(fd, base + sent, total - sent, 0)
-                #endif
-                if n <= 0 { return false }
-                sent += n
-            }
-            return true
-        }
-    }
 }
 
 enum HTTP2CleartextClient {
