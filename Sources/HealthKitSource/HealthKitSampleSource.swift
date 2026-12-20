@@ -896,6 +896,8 @@ public final class HealthKitAnchoredSource: SampleSource, @unchecked Sendable {
     }
 }
 
+/// Unchecked because `HKHealthStore` is not marked `Sendable`; Apple documents it as
+/// thread-safe, and every other property is an immutable value.
 public final class HealthKitStructuredSource: SampleSource, @unchecked Sendable {
     private let store: HKHealthStore
     private let context: TemporalContext
@@ -1001,6 +1003,8 @@ public final class HealthKitStructuredSource: SampleSource, @unchecked Sendable 
     }
 }
 
+/// Unchecked because `HKHealthStore` is not marked `Sendable`; Apple documents it as
+/// thread-safe, and every other property is an immutable value.
 public final class HealthKitSampleSource: SampleSource, @unchecked Sendable {
     private let store: HKHealthStore
     private let context: TemporalContext
@@ -1143,6 +1147,8 @@ public final class HealthKitSampleSource: SampleSource, @unchecked Sendable {
     }
 }
 
+/// Unchecked because `HKHealthStore` is not marked `Sendable`; Apple documents it as
+/// thread-safe, and every other property is an immutable value.
 public final class HealthKitCategorySource: SampleSource, @unchecked Sendable {
     private let store: HKHealthStore
     private let context: TemporalContext

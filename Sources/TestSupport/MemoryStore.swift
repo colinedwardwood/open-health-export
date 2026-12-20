@@ -557,6 +557,7 @@ public final class MemoryTransaction: StateTransaction {
     }
 }
 
+/// The in-memory store. Its mutable transaction is only touched under `lock`.
 public final class MemoryStateStore: StateStore, @unchecked Sendable {
     public let transaction = MemoryTransaction()
     /// One transaction at a time, as `SQLiteStateStore.transactionLock` does. Without it
@@ -653,7 +654,7 @@ private actor ReadCounter {
 
 /// Counts day reads so a fan-out repair can prove it read the history once for
 /// all of its destinations rather than once per destination.
-public final class CountingFixtureDays: BoundedDayObservationSource, @unchecked Sendable {
+public final class CountingFixtureDays: BoundedDayObservationSource, Sendable {
     public let base: FixtureDays
     private let counter = ReadCounter()
 

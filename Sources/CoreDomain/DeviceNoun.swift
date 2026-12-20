@@ -20,6 +20,7 @@ public enum DeviceNoun: Sendable {
     /// installs are, and what every string said before this existed.
     private static let state = Storage()
 
+    /// `isPad` is only touched under `lock`.
     private final class Storage: @unchecked Sendable {
         private let lock = NSLock()
         private var isPad = false

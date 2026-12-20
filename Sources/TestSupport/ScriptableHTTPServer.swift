@@ -94,9 +94,11 @@ public final class ScriptableHTTPServer: @unchecked Sendable {
     public func start() throws {
         guard let (fd, bound) = LoopbackListener.open() else { throw ScriptableHTTPError.bind }
         port = bound
+        lock.lock()
         listenFD = fd
+        lock.unlock()
         let thread = Thread { [weak self] in
-            self?.acceptLoop()
+            self?.acceptLoop(fd)
         }
         thread.name = "ohe.scriptable-http"
         acceptThread = thread
@@ -104,8 +106,10 @@ public final class ScriptableHTTPServer: @unchecked Sendable {
     }
 
     public func stop() {
+        lock.lock()
         let fd = listenFD
         listenFD = -1
+        lock.unlock()
         if fd >= 0 {
             POSIXSockets.shutdown(fd)
             POSIXSockets.close(fd)
@@ -132,17 +136,27 @@ public final class ScriptableHTTPServer: @unchecked Sendable {
         lock.unlock()
     }
 
-    private func acceptLoop() {
-        while listenFD >= 0 {
+    /// Whether `stop` has not yet run. The accept thread reads it while `stop` writes
+    /// it from the test's thread, so both go through `lock`.
+    private var isListening: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return listenFD >= 0
+    }
+
+    /// `fd` is the socket `start` opened, passed in so this thread never reads
+    /// `listenFD` itself.
+    private func acceptLoop(_ fd: Int32) {
+        while isListening {
             var addr = sockaddr_in()
             var len = socklen_t(MemoryLayout<sockaddr_in>.size)
             let client = withUnsafeMutablePointer(to: &addr) { pointer in
                 pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    accept(listenFD, $0, &len)
+                    accept(fd, $0, &len)
                 }
             }
             if client < 0 {
-                if listenFD < 0 { return }
+                if !isListening { return }
                 continue
             }
             var timeout = timeval(tv_sec: 15, tv_usec: 0)
