@@ -226,7 +226,8 @@ public enum StatusNotices {
             ))
         }
         for issue in issues.sorted(by: { $0.atEpoch > $1.atEpoch }) {
-            let reason = StatusDashboard.humanReason(issue.errorClass)
+            // A launch stage belongs to no destination, so the reason is the generic one.
+            let reason = StatusDashboard.humanReason(issue.errorClass, destinationID: nil)
                 ?? "Open History for the recorded error."
             notices.append(StatusNotice(
                 id: "launch-\(issue.stage.rawValue)",

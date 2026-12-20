@@ -79,7 +79,7 @@ public enum HistoryPresentation {
             destination: destinationID.map(DestinationRepository.label) ?? "All destinations",
             typeName: typeName,
             trigger: trigger(event.trigger),
-            result: result(kind, records: event.samplesCommitted, errorClass: event.errorClass),
+            result: result(kind, records: event.samplesCommitted, errorClass: event.errorClass, destinationID: destinationID),
             isProblem: isProblem(kind),
             state: state(kind),
             event: event
@@ -105,8 +105,10 @@ public enum HistoryPresentation {
         }
     }
 
-    static func result(_ kind: RunOutcome.Kind?, records: Int, errorClass: String?) -> LocalizedCopy {
-        let reason = StatusDashboard.humanReason(errorClass)
+    static func result(
+        _ kind: RunOutcome.Kind?, records: Int, errorClass: String?, destinationID: String?
+    ) -> LocalizedCopy {
+        let reason = StatusDashboard.humanReason(errorClass, destinationID: destinationID)
         let count = LocalizedCopy.Argument.number(records)
         switch kind {
         case .success:

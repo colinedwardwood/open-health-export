@@ -26,8 +26,10 @@ public enum DestinationStatusLine {
         }
         if let reason = reasonCode(snapshot) {
             line += " · \(reason)"
-            if let phrase = ErrorClassManifest.userFacingReason(forRaw: snapshot.errorClass),
-               phrase != reason {
+            let phrase = ErrorClassManifest.userFacingReason(
+                forRaw: snapshot.errorClass, destinationID: snapshot.destinationID
+            )
+            if let phrase, phrase != reason {
                 line += " · \(phrase)"
             }
         }
