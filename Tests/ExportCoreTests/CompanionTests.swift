@@ -114,6 +114,45 @@ import WireFormat
     #expect(second.accepted == 1)
 }
 
+/// Answers the first hello with a reject, then hands over to `broker`; counts closes.
+private actor RejectsFirstHello: CompanionBytePipe {
+    let broker = LoopbackCompanionBroker()
+    private var rejected = false
+    private var pending = Data()
+    private(set) var closes = 0
+
+    func send(_ data: Data) async throws {
+        if rejected { return try await broker.send(data) }
+        rejected = true
+        pending = try CompanionMessage.reject(errorClass: "busy", detail: "busy", retryable: true).encodedFrame()
+    }
+
+    func receive(max: Int) async throws -> Data {
+        if !pending.isEmpty {
+            defer { pending = Data() }
+            return pending
+        }
+        return try await broker.receive(max: max)
+    }
+
+    func close() async { closes += 1 }
+}
+
+/// A delivery that fails part-way closes its connection, so the next batch starts a fresh
+/// exchange instead of reading what the Mac had left; one that succeeds keeps it.
+@Test func aFailedCompanionDeliveryClosesItsConnection() async throws {
+    let (file, batchID, _) = try writeCompanionPayload()
+    let pipe = RejectsFirstHello()
+    let sink = CompanionSink(pipe: pipe, installationID: "phone", chunkSize: 32)
+    await #expect(throws: CompanionError.self) {
+        _ = try await sink.send(fileHandle: file.path, idempotencyKey: batchID)
+    }
+    #expect(await pipe.closes == 1)
+    let receipt = try await sink.send(fileHandle: file.path, idempotencyKey: batchID)
+    #expect(receipt.accepted == 1)
+    #expect(await pipe.closes == 1)
+}
+
 @Test func companionSinkRefusesMeteredPathBeforeAnyByte() async throws {
     let (file, batchID, _) = try writeCompanionPayload()
     let broker = LoopbackCompanionBroker()

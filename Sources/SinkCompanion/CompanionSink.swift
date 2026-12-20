@@ -54,6 +54,17 @@ public struct CompanionSink: DestinationSink, Sendable {
         try MeteredNetworkGate.require(path: pathConditions, policy: meteredPolicy)
         let file = URL(fileURLWithPath: fileHandle)
         let payload = try Data(contentsOf: file)
+        do {
+            return try await exchange(payload: payload, idempotencyKey: idempotencyKey)
+        } catch {
+            // A delivery that fails part-way leaves the Mac mid-exchange; its next frame
+            // would be read as the reply to the next batch's hello. Start that one afresh.
+            await pipe.close()
+            throw error
+        }
+    }
+
+    private func exchange(payload: Data, idempotencyKey: BatchID) async throws -> DeliveryReceipt {
         let count = NativeWire.countRecords(in: String(decoding: payload, as: UTF8.self))
         let digest = ContentSHA256.digest(payload)
         let offer = CompanionOffer(
