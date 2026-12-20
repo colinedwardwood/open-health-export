@@ -75,7 +75,7 @@ public actor POSIXByteStream: ByteStream {
         let port = endpoint.port
         let policy = endpoint.addressPolicy
         let resolver = self.resolver
-        let socket = try await Self.offPool {
+        let socket = try await OffPool.run {
             let address = try ConnectTimeAddressGate.connectionAddress(
                 host: host,
                 policy: policy,
@@ -159,7 +159,7 @@ public actor POSIXByteStream: ByteStream {
         inFlight[socket, default: 0] += 1
         let result: Result<T, Error>
         do {
-            result = .success(try await Self.offPool(work))
+            result = .success(try await OffPool.run(work))
         } catch {
             result = .failure(error)
         }
@@ -176,20 +176,6 @@ public actor POSIXByteStream: ByteStream {
         }
         inFlight[socket] = nil
         if retiring.remove(socket) != nil { DarwinOrGlibc.closeSocket(socket) }
-    }
-
-    private static func offPool<T: Sendable>(
-        _ work: @escaping @Sendable () throws -> T
-    ) async throws -> T {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                do {
-                    continuation.resume(returning: try work())
-                } catch {
-                    continuation.resume(throwing: error)
-                }
-            }
-        }
     }
 
     private static func wait(fd: Int32, events: Int16, milliseconds: Int32 = 10_000) throws {

@@ -173,13 +173,11 @@ public actor NWByteStream: ByteStream {
         case .hostPort(let endpoint):
             guard let port = NWEndpoint.Port(rawValue: endpoint.port) else { throw StreamError.badPort }
             let resolver = self.resolver
-            let connectionHost = try await Task.detached {
-                try ConnectTimeAddressGate.connectionAddress(
-                    host: endpoint.host,
-                    policy: endpoint.addressPolicy,
-                    resolver: resolver
-                )
-            }.value
+            let connectionHost = try await ConnectTimeAddressGate.connectionAddress(
+                host: endpoint.host,
+                policy: endpoint.addressPolicy,
+                resolver: resolver
+            )
             connection = NWConnection(
                 // For local-only policy this is numeric, binding the checked resolution to
                 // the connection and eliminating a second, rebindable DNS lookup.

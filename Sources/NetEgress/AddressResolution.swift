@@ -70,6 +70,20 @@ public struct SystemAddressResolver: AddressResolver {
 }
 
 public enum ConnectTimeAddressGate {
+    /// The same check from async code. A local-only policy resolves with a blocking
+    /// lookup, so it runs on a Dispatch thread rather than a Swift concurrency thread,
+    /// which it would hold for as long as DNS takes (#262).
+    public static func connectionAddress(
+        host: String,
+        policy: ConnectTimeAddressPolicy,
+        resolver: any AddressResolver
+    ) async throws -> String {
+        guard policy == .requireLocal else { return host }
+        return try await OffPool.run {
+            try connectionAddress(host: host, policy: policy, resolver: resolver) as String
+        }
+    }
+
     /// Resolves immediately before connection and returns a numeric address. Returning a
     /// numeric address is important: the connector must not perform a second DNS lookup.
     public static func connectionAddress(

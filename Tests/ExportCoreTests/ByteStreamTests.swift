@@ -495,6 +495,61 @@ private func expectCloseDuringResolutionKeepsNoConnection(
     }
 }
 
+/// Records the Dispatch queue its lookup ran on, and answers with loopback.
+private final class QueueRecordingResolver: AddressResolver, @unchecked Sendable {
+    private let lock = NSLock()
+    private var label: String?
+    var queue: String? { lock.withLock { label } }
+
+    func resolve(host: String) throws -> [String] {
+        let current = String(cString: __dispatch_queue_get_label(nil))
+        lock.withLock { label = current }
+        return ["127.0.0.1"]
+    }
+}
+
+/// #262: both streams resolve a local-only host on a Dispatch thread. The lookup blocks
+/// for as long as DNS takes; on a Swift concurrency thread it stalls unrelated work.
+private func expectResolutionOffTheConcurrencyPool(
+    _ makeStream: (StreamEndpoint, QueueRecordingResolver) -> any ByteStream
+) async throws {
+    let (listener, port) = try #require(LoopbackListener.open())
+    defer { close(listener) }
+    var endpoint = try loopbackEndpoint(port)
+    endpoint.addressPolicy = .requireLocal
+    let resolver = QueueRecordingResolver()
+    let stream = makeStream(endpoint, resolver)
+    try await stream.open()
+    if let peer = await acceptWithin(listener, seconds: 20) { close(peer) }
+    await stream.close()
+    let queue = try #require(resolver.queue)
+    #expect(!queue.contains("cooperative"), "resolved on \(queue)")
+}
+
+/// #262: the async address check, which the Network stream and the HTTP transport use,
+/// resolves on a Dispatch thread.
+@Test func theAsyncAddressCheckResolvesOffTheConcurrencyPool() async throws {
+    let resolver = QueueRecordingResolver()
+    let address = try await ConnectTimeAddressGate.connectionAddress(
+        host: "printer.local",
+        policy: .requireLocal,
+        resolver: resolver
+    )
+    #expect(address == "127.0.0.1")
+    let queue = try #require(resolver.queue)
+    #expect(!queue.contains("cooperative"), "resolved on \(queue)")
+}
+
+@Test func aPOSIXStreamResolvesOffTheConcurrencyPool() async throws {
+    try await expectResolutionOffTheConcurrencyPool { POSIXByteStream(endpoint: $0, resolver: $1) }
+}
+
+@Test func aNetworkStreamResolvesOffTheConcurrencyPool() async throws {
+    try await expectResolutionOffTheConcurrencyPool {
+        NWByteStream(endpoint: $0, options: NWByteStream.Options(connectTimeout: .seconds(5)), resolver: $1)
+    }
+}
+
 /// An open's connect timer belongs to that open. The first open here is closed early;
 /// its timer, still running, must not cut the second open short.
 @Test(.timeLimit(.minutes(1))) func anEarlierOpensTimerLeavesALaterOpenItsFullTime() async throws {
