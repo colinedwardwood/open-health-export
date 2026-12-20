@@ -189,6 +189,18 @@ public struct StatusService: Sendable {
         await notifier.rescheduleOverdue(for: snapshot)
     }
 
+    /// A destination that could not be rebuilt for this run. Its credential sealed by the
+    /// lock is a deferral that ends when the phone is unlocked, so it stays quiet; every
+    /// other cause still notifies, as it did before #278.
+    public func notifyUnrebuiltDestination(
+        _ kind: RunOutcome.Kind,
+        destinationID: String,
+        destinationLabel: String
+    ) async {
+        guard kind != .blockedDeviceLocked else { return }
+        await notifyDestinationFailure(destinationID: destinationID, destinationLabel: destinationLabel)
+    }
+
     public func notifyIfFailed(
         _ kind: RunOutcome.Kind,
         destinationID: String,

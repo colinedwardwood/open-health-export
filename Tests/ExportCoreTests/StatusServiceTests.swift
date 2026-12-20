@@ -224,6 +224,19 @@ private func snapshot(
     #expect(https.errorClass == ErrorClass.deviceLocked.rawValue)
 }
 
+/// Only the lock keeps an unrebuilt destination quiet; every other cause still notifies.
+@Test func anUnrebuiltDestinationNotifiesUnlessTheLockHeldItBack() async {
+    let harness = Harness([snapshot("https")])
+    await harness.service.notifyUnrebuiltDestination(
+        .blockedDeviceLocked, destinationID: "https", destinationLabel: "Server"
+    )
+    #expect(harness.notifier.notices.isEmpty)
+    for kind in [RunOutcome.Kind.failed, .localNetworkDenied, .blockedLowPower, .blockedUnmetered] {
+        await harness.service.notifyUnrebuiltDestination(kind, destinationID: "https", destinationLabel: "Server")
+    }
+    #expect(harness.notifier.notices.count == 4)
+}
+
 @Test func overdueReminderIsRescheduledForAKnownDestination() async {
     let harness = Harness([snapshot("https")])
     await harness.service.rescheduleOverdueNotification(destinationID: "https")
