@@ -5,6 +5,7 @@ import AppServices
 import CoreDomain
 import CoreTemporal
 import CorrectnessEngine
+import DestinationTrust
 import EnginePorts
 import Foundation
 import MetricCatalog
@@ -360,4 +361,87 @@ private func checkpoint(
         try NoPendingBackfill().record(owed[0])
         try NoPendingBackfill().clear(destinationIDs: planned)
     }
+}
+
+/// #216: a backfill that starts while a live run of the metric is still reading must
+/// wait for it. Overlapping, both see the day as unsent and both deliver it.
+@Test func aBackfillDuringALiveRunSendsEachSampleOnce() async throws {
+    let (old, recent) = fixtures()
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-overlap-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let out = root.appendingPathComponent("out")
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    let store = MemoryStateStore()
+    let whole = try scope(from: "2024-01-01")
+    let run = ExportRun(
+        source: SlowOnePageSource(page: SamplePage(
+            samples: [recent], tombstones: [], metric: heart,
+            anchorBlob: Data([0x01]), observedThrough: Date(timeIntervalSince1970: 0)
+        ), delay: .milliseconds(300)),
+        destination: .testing(LocalFileSink(directory: out)),
+        store: store,
+        metric: heart,
+        scratchDirectory: root.appendingPathComponent("scratch"),
+        envelope: testEnvelope(),
+        scope: whole
+    )
+    let sweep = ReconcileSweep(
+        observations: FixtureDays(byDay: ["2024-01-03": [old], "2024-01-12": [recent]]),
+        destination: .testing(LocalFileSink(directory: out)),
+        store: store,
+        metric: heart,
+        scratchDirectory: root.appendingPathComponent("scratch-backfill"),
+        envelope: testEnvelope(),
+        scope: whole
+    )
+    async let live = run.run()
+    try await Task.sleep(for: .milliseconds(50))
+    _ = try await sweep.runBackfill(days: try backfillDays(), mode: .raw)
+    _ = try await live
+
+    let text = try delivered(out)
+    #expect(occurrences(of: oldID, in: text) == 1)
+    #expect(occurrences(of: recentID, in: text) == 1)
+}
+
+/// Takes a while to accept a batch, so a drain can start while a run is sending.
+private struct SlowSink: DestinationSink {
+    var inner: LocalFileSink
+
+    func send(fileHandle: String, idempotencyKey: BatchID) async throws -> DeliveryReceipt {
+        try await Task.sleep(for: .milliseconds(300))
+        return try await inner.send(fileHandle: fileHandle, idempotencyKey: idempotencyKey)
+    }
+}
+
+/// #216: the batch a live run has committed and is still sending is owed until it
+/// settles. A drain that starts then must wait for the run, not send it a second time.
+@Test func aDrainDuringALiveRunDoesNotResendItsBatch() async throws {
+    let (_, recent) = fixtures()
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-drain-overlap-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let out = root.appendingPathComponent("out")
+    try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    let store = MemoryStateStore()
+    let sink = VerifiedDestination.testing(SlowSink(inner: LocalFileSink(directory: out)))
+    let run = ExportRun(
+        source: FixtureSource(pages: [SamplePage(
+            samples: [recent], tombstones: [], metric: heart,
+            anchorBlob: Data([0x01]), observedThrough: Date(timeIntervalSince1970: 0)
+        )]),
+        destination: sink,
+        store: store,
+        metric: heart,
+        scratchDirectory: root.appendingPathComponent("scratch"),
+        envelope: testEnvelope()
+    )
+    async let live = run.run()
+    try await Task.sleep(for: .milliseconds(150))
+    let drained = try await PendingDeliveryRunner(destination: sink, store: store).runOnce()
+    _ = try await live
+
+    #expect(drained.isEmpty)
+    #expect(occurrences(of: recentID, in: try delivered(out)) == 1)
 }

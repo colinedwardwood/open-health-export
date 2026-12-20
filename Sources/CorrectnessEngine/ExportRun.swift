@@ -204,15 +204,7 @@ public struct ExportRun: Sendable {
 
     /// Waits for any other run of this metric in the process to finish first (#31).
     public func run() async throws -> RunOutcome {
-        await MetricRunGate.shared.acquire(metric)
-        do {
-            let outcome = try await runHoldingGate()
-            await MetricRunGate.shared.release(metric)
-            return outcome
-        } catch {
-            await MetricRunGate.shared.release(metric)
-            throw error
-        }
+        try await MetricRunGate.shared.holding(metric) { try await runHoldingGate() }
     }
 
     private func runHoldingGate() async throws -> RunOutcome {
