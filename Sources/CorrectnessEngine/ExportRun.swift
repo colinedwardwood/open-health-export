@@ -319,7 +319,7 @@ public struct ExportRun: Sendable {
         do {
             page = try await source.page(metric: metric, afterAnchor: prior?.anchorBlob)
         } catch {
-            return try await recordReadFailure(error, startedAt: startedAt)
+            return try await recordReadFailure(error, startedAt: startedAt, owed: owed)
         }
         mark("read")
         try await persistOpenRun(
@@ -848,7 +848,11 @@ public struct ExportRun: Sendable {
     /// waiting for Wi-Fi) ends the run quietly; anything else is rethrown. A failure the
     /// source didn't classify is journalled with the error it was, so a fault can be
     /// traced to its framework error instead of only "internalFault".
-    private func recordReadFailure(_ error: Error, startedAt: Date) async throws -> RunOutcome {
+    private func recordReadFailure(
+        _ error: Error,
+        startedAt: Date,
+        owed: [RunDestination] = []
+    ) async throws -> RunOutcome {
         let errorClass: ErrorClass
         let cause: String
         if let classified = ErrorClass.classifying(error) {
@@ -860,10 +864,11 @@ public struct ExportRun: Sendable {
         }
         let tally = RunTally(failed: 1, terminalError: errorClass, partialCause: cause)
         let outcome = RunOutcome.derive(from: tally)
-        // The one read held back every sink this run was for, so each gets its own row:
-        // without them only the primary destination's status moved (#278). A run for
-        // one sink has no children, as `destinationRows` has none: the parent is its row.
-        let children = destinations.count < 2 ? [] : destinations.map {
+        // The one read held back every sink this metric was owed to, so each gets its own
+        // row: without them only the primary destination's status moved (#278). A
+        // destination this metric is not owed to keeps its own status, and a run for one
+        // sink has no children, as `destinationRows` has none: the parent is its row.
+        let children = owed.count < 2 ? [] : owed.map {
             DestinationRunRow(
                 destinationID: $0.id,
                 outcomeKind: outcome.kind.rawValue,

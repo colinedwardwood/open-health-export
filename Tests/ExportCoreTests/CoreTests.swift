@@ -7022,7 +7022,18 @@ private struct LockedKeychainSource: SampleSource {
         scratchDirectory: root,
         destinationName: "https",
         envelope: testEnvelope(),
-        destinations: ["https", "mqtt"].map { RunDestination(id: $0, destination: sink) }
+        destinations: ["https", "mqtt"].map { RunDestination(id: $0, destination: sink) } + [
+            // Granted another type only: this read was never owed to it.
+            RunDestination(
+                id: "home-assistant",
+                destination: sink,
+                scope: try DestinationExportScope(
+                    destinationID: "home-assistant",
+                    metrics: [MetricCatalog.stepCount.id],
+                    startInclusive: Date(timeIntervalSince1970: 0)
+                )
+            ),
+        ]
     ).runFanout()
 
     #expect(result.outcome.kind == .blockedDeviceLocked)
