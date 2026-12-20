@@ -155,12 +155,6 @@ jobs:
           # `app.launch()` races the runtime coming up and reads as "Timed out
           # while launching application via Xcode" after 85s, which fails the
           # shard for a reason that has nothing to do with the app.
-          # Start from a clean device. The image's simulator keeps whatever state it was
-          # left in; on xcode-27 the Health permission sheet then never appeared, and
-          # reads failed as "authorization not determined" (#232). Erased, the same
-          # shards pass on 27.2.
-          xcrun simctl shutdown "$DESTINATION_ID" 2>/dev/null || true
-          xcrun simctl erase "$DESTINATION_ID"
           xcrun simctl boot "$DESTINATION_ID" || true
           xcrun simctl bootstatus "$DESTINATION_ID" -b
           # One simulator per runner. Three clones on a runner this size timed out
