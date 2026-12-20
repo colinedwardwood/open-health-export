@@ -144,8 +144,9 @@ public enum ErrorClassManifest {
     }
 
     /// Closed user-facing reason for a stored error-class token. Unknown tokens stay as
-    /// the raw code so a bug report still has something to paste.
-    public static func userFacingReason(forRaw errorClass: String?, destinationID: String?) -> String? {
+    /// the raw code so a bug report still has something to paste. `destinationID`
+    /// defaults to none, the generic copy, so existing package clients keep compiling.
+    public static func userFacingReason(forRaw errorClass: String?, destinationID: String? = nil) -> String? {
         guard let errorClass, !errorClass.isEmpty, errorClass != ErrorClass.none.rawValue else {
             return nil
         }

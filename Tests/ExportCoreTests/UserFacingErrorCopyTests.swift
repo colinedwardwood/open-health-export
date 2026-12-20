@@ -39,7 +39,7 @@ import Testing
             .contains("clinic.example") == false
     )
     #expect(ErrorClassManifest.userFacingReason(forRaw: "none", destinationID: nil) == nil)
-    #expect(ErrorClassManifest.userFacingReason(forRaw: "mystery", destinationID: nil) == "mystery")
+    #expect(ErrorClassManifest.userFacingReason(forRaw: "mystery") == "mystery")
     #expect(
         ErrorClassManifest.userFacingReason(forRaw: ErrorClass.destinationUnreachable.rawValue, destinationID: nil)
             == ErrorClassManifest.record(for: .destinationUnreachable).userFacingCopy
