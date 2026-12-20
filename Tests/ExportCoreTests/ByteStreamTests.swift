@@ -456,7 +456,9 @@ private final class HeldLoopbackResolver: AddressResolver, @unchecked Sendable {
 
     func resolve(host: String) throws -> [String] {
         lock.withLock { began = true }
-        _ = gate.wait(timeout: .now() + 20)
+        // Long past every bound that relies on it (`promptly` is 20 s); the test
+        // releases it as soon as it has checked the close.
+        _ = gate.wait(timeout: .now() + 100)
         return ["127.0.0.1"]
     }
 }
