@@ -293,3 +293,24 @@ private struct ClearingFailed: Error {}
     #expect(try store.transaction.pinDayZone("UTC") == "Asia/Tokyo")
     #expect(try store.transaction.loadCensusDays(metric: steps).isEmpty)
 }
+
+/// The same for a store that has labels but no pin yet, from before #240: checking the
+/// pin pins UTC, the zone those labels were written in, never the new zone, so a failed
+/// re-pin leaves labels and pin agreeing and the retry still does the whole re-pin.
+@Test func aFailedRepinOfAnUnpinnedStorePinsItsLabelsZoneAndCanBeRetried() async throws {
+    let store = MemoryStateStore()
+    try await store.transact {
+        try $0.upsertCensus(CensusRow(metric: steps, day: "2026-01-15", sampleCount: 1, digest: "d"))
+    }
+    await #expect(throws: ClearingFailed.self) {
+        try await DayZone.repin(store: store, to: "Asia/Tokyo", metrics: [steps], atEpoch: 1) {
+            throw ClearingFailed()
+        }
+    }
+    #expect(try store.transaction.pinDayZone("Asia/Tokyo") == "UTC")
+    #expect(try store.transaction.loadCensusDays(metric: steps) == ["2026-01-15"])
+
+    #expect(try await DayZone.repin(store: store, to: "Asia/Tokyo", metrics: [steps], atEpoch: 2))
+    #expect(try store.transaction.pinDayZone("UTC") == "Asia/Tokyo")
+    #expect(try store.transaction.loadCensusDays(metric: steps).isEmpty)
+}

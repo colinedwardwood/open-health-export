@@ -68,6 +68,10 @@ public enum DayZone {
             throw DayZoneError.unknownZone
         }
         return try await MetricRunGate.shared.holdingAll(metrics.union([checkpointGate])) {
+            // `pinDayZone` only writes when nothing is pinned yet, and then it pins UTC
+            // if day labels exist (the zone they were written in) or `zone` if none do,
+            // when there is nothing to clear. Either way the pin still matches the labels
+            // if a step below fails.
             guard try await store.transact({ try $0.pinDayZone(zone) }) != zone else { return false }
             try alsoClearing()
             try await store.transact { tx in
