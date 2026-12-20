@@ -299,6 +299,7 @@ private func browserSample(
     let joined = [
         HealthAuthorizationPriming.title,
         HealthAuthorizationPriming.sheetFollows,
+        HealthAuthorizationPriming.historyChoice,
         HealthAuthorizationPriming.invisibility,
         HealthAuthorizationPriming.continueTitle,
         HealthAuthorizationPriming.typeCountCopy(24),

@@ -12,6 +12,10 @@ public enum HealthAuthorizationPriming {
     public static let continueTitle: LocalizedCopy = "Continue"
     public static let sheetFollows: LocalizedCopy =
         "Apple's permission sheet is next. Turn on whatever you're comfortable with. You can change it any time in Health."
+    /// iOS 27 adds a page to the sheet that limits reads to the past 30 days (#254).
+    /// Taking it would make backfill and "Send earlier history" stop at 30 days.
+    public static let historyChoice: LocalizedCopy =
+        "If Apple asks how much data to share, choose All Recorded Data and Future Data to export your earlier history. Past 30 Days and Future Data gives this app only the last 30 days."
     public static var invisibility: LocalizedCopy {
         LocalizedCopy(
             "One thing worth knowing: %@ does not tell apps what you turned off. If a type is switched off, it looks to us exactly like a type you have no data for.",

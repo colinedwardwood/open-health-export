@@ -3908,6 +3908,18 @@
         }
       }
     },
+    "If Apple asks how much data to share, choose All Recorded Data and Future Data to export your earlier history. Past 30 Days and Future Data gives this app only the last 30 days.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If Apple asks how much data to share, choose All Recorded Data and Future Data to export your earlier history. Past 30 Days and Future Data gives this app only the last 30 days."
+          }
+        }
+      }
+    },
     "Background": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
