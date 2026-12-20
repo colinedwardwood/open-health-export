@@ -25,15 +25,30 @@ import WireFormat
 /// The automatic fan-out: one page per type to every destination the trigger allows,
 /// the scheduled full reconcile, and the queue and trailing-reconcile follow-ups.
 extension ExportService {
+    /// One pass's lines, and each destination's own outcome per type (#218), which the
+    /// combined per-type outcome in the lines folds together.
+    struct OnePagePass {
+        var lines: [String]
+        var kindsByDestination: [String: [RunOutcome.Kind]] = [:]
+    }
+
     func runOnePageEachMetric(
+        metrics: [MetricID]? = nil,
+        trigger: RunTrigger = .manual,
+        onProgress: (@Sendable (Int, Int) async -> Void)? = nil
+    ) async throws -> [String] {
+        try await runOnePagePass(metrics: metrics, trigger: trigger, onProgress: onProgress).lines
+    }
+
+    func runOnePagePass(
         metrics: [MetricID]? = nil,
         trigger: RunTrigger = .manual,
         windowHours: Int? = nil,
         onProgress: (@Sendable (Int, Int) async -> Void)? = nil
-    ) async throws -> [String] {
+    ) async throws -> OnePagePass {
         let plannedIDs = plannedDestinations(trigger: trigger)
         guard !plannedIDs.isEmpty else {
-            return [ExportPlan.manualOnlyExportLine]
+            return OnePagePass(lines: [ExportPlan.manualOnlyExportLine])
         }
         defer {
             for destinationID in plannedIDs {
@@ -78,7 +93,7 @@ extension ExportService {
             )
         }
         guard !destinations.isEmpty else {
-            return ["blocked: No destination could be reconstructed for this export."]
+            return OnePagePass(lines: ["blocked: No destination could be reconstructed for this export."])
         }
         let scopes = destinations.compactMap(\.scope)
         for scope in scopes {
@@ -253,7 +268,7 @@ extension ExportService {
         reloadStatusWidget()
         lines.insert(CombinedExportSummary.copy(kinds), at: 0)
         lines.append("Files: \(dest?.path ?? scratch.path)")
-        return lines
+        return OnePagePass(lines: lines, kindsByDestination: kindsByDestination)
     }
 
     /// O-9: a low-priority full reconcile on a daily cadence, skipped when the

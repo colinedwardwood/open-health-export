@@ -32,6 +32,15 @@ public enum CombinedExportSummary {
         return .successNothingDue
     }
 
+    /// #218: a Shortcut reports a locked device only when every destination was held
+    /// back by the lock. Each type's combined outcome is locked as soon as any one
+    /// destination is, so it can't tell this apart from a run where another
+    /// destination delivered.
+    public static func everyDestinationLocked(_ kindsByDestination: [String: [RunOutcome.Kind]]) -> Bool {
+        let all = kindsByDestination.values.flatMap { $0 }
+        return !all.isEmpty && all.allSatisfy { $0 == .blockedDeviceLocked }
+    }
+
     /// UX-38: Shortcut and Control Centre branches. Distinct from snapshot `kind`
     /// so a sent-unconfirmed ack does not collapse into Partial.
     public static func shortcutKind(_ outcomes: [RunOutcome.Kind]) -> String {

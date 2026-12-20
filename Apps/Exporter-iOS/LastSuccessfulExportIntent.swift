@@ -169,9 +169,9 @@ enum ShortcutExport {
         guard AppDestinations.repository.hasAutomaticExport(trigger: .shortcut) else {
             throw ShortcutExportError.destinationDisabled
         }
-        let lines: [String]
+        let pass: ExportService.OnePagePass
         do {
-            lines = try await AppExport.service.runOnePageEachMetric(
+            pass = try await AppExport.service.runOnePagePass(
                 metrics: metrics,
                 trigger: .shortcut,
                 windowHours: windowHours
@@ -179,13 +179,10 @@ enum ShortcutExport {
         } catch where LaunchFailureRecorder.errorClass(for: error) == .deviceLocked {
             throw ShortcutExportError.deviceLocked
         }
-        let outcomes = ShortcutExportKind.kinds(fromExportLines: lines)
-        // Only when nothing got through: one locked destination must not hide another's
-        // delivery from an automation that branches on the result.
-        if !outcomes.isEmpty, outcomes.allSatisfy({ $0 == .blockedDeviceLocked }) {
+        if CombinedExportSummary.everyDestinationLocked(pass.kindsByDestination) {
             throw ShortcutExportError.deviceLocked
         }
-        return ShortcutExportKind.summarizing(outcomes)
+        return ShortcutExportKind.summarizing(ShortcutExportKind.kinds(fromExportLines: pass.lines))
     }
 }
 

@@ -65,3 +65,19 @@ import Watchdog
     #expect(snapshot.lastOutcome == "partial")
     #expect(snapshot.state == .partial)
 }
+
+/// #218: one destination held back by the lock while another delivered is not a
+/// locked device for the Shortcut, though each type's combined outcome reads locked.
+@Test func aShortcutReportsALockedDeviceOnlyWhenEveryDestinationWasLocked() {
+    #expect(CombinedExportSummary.kind([.blockedDeviceLocked, .success]) == .blockedDeviceLocked)
+    #expect(!CombinedExportSummary.everyDestinationLocked([
+        "local-file": [.success, .success],
+        "mqtt": [.blockedDeviceLocked, .blockedDeviceLocked],
+    ]))
+    #expect(CombinedExportSummary.everyDestinationLocked([
+        "local-file": [.blockedDeviceLocked],
+        "mqtt": [.blockedDeviceLocked],
+    ]))
+    #expect(!CombinedExportSummary.everyDestinationLocked([:]))
+    #expect(!CombinedExportSummary.everyDestinationLocked(["mqtt": []]))
+}
