@@ -7031,3 +7031,26 @@ private struct LockedKeychainSource: SampleSource {
     #expect(result.destinations.allSatisfy { $0.errorClass == ErrorClass.deviceLocked.rawValue })
 }
 
+/// A locked read for one sink is one History row, not a parent and a copy of it.
+@Test func aLockedReadForOneDestinationIsOneHistoryRow() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-locked-read-one-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = MemoryStateStore()
+    let sink = VerifiedDestination.testing(ThrowingSink(error: .deviceLocked))
+    let result = try await ExportRun(
+        source: LockedKeychainSource(),
+        destination: sink,
+        store: store,
+        metric: MetricID(rawValue: "heartRate"),
+        scratchDirectory: root,
+        destinationName: "https",
+        envelope: testEnvelope(),
+        destinations: [RunDestination(id: "https", destination: sink)]
+    ).runFanout()
+
+    #expect(result.outcome.kind == .blockedDeviceLocked)
+    #expect(result.destinations.isEmpty)
+    #expect(try store.transaction.loadJournal().count == 1)
+}
+
