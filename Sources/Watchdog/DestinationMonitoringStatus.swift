@@ -36,7 +36,9 @@ public struct DestinationMonitoringStatus: Sendable, Equatable, Codable {
         attribution = snapshot.attribution
         attributionConfidence = snapshot.attributionConfidence
         errorClass = DestinationStatusLine.reasonCode(snapshot)
-        failureReason = ErrorClassManifest.userFacingReason(forRaw: errorClass)
+        failureReason = ErrorClassManifest.userFacingReason(
+            forRaw: errorClass, destinationID: snapshot.destinationID
+        )
         freshnessEstimates = snapshot.freshnessEstimates
     }
 }

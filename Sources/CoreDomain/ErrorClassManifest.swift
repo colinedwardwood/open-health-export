@@ -43,7 +43,7 @@ public enum ErrorClassManifest {
         case .localNetworkDenied:
             return ErrorClassRecord(
                 userCopyKey: "error.localNetworkDenied",
-                userFacingCopy: "Local Network access is off for this app, so it cannot find your Mac. That is different from the Mac being asleep or on another network. Allow Local Network in Settings, then test again.",
+                userFacingCopy: "Local Network access is off for this app, so it cannot reach this destination on your network. That is different from the destination being off or on another network. Allow Local Network in Settings, then test again.",
                 retryable: true,
                 blocksEnablement: false,
                 ledgerKind: "execute",
@@ -53,7 +53,7 @@ public enum ErrorClassManifest {
         case .destinationUnreachable:
             return ErrorClassRecord(
                 userCopyKey: "error.destinationUnreachable",
-                userFacingCopy: "Couldn't find your Mac on this network. Both devices need to be on the same network, the Mac needs to be awake, and the companion needs to be running on it.",
+                userFacingCopy: "Couldn't reach this destination. Check its address, that it's running, and that this device is on a network that can reach it.",
                 retryable: true,
                 blocksEnablement: false,
                 ledgerKind: "execute",
@@ -123,16 +123,37 @@ public enum ErrorClassManifest {
         }
     }
 
+    /// The sentence for `errorClass` on one destination. Only reaching the destination
+    /// depends on what it is: the Mac companion's copy sends someone with a broker or a
+    /// server looking for a Mac (#256). With no destination, the record's generic copy.
+    public static func userFacingCopy(for errorClass: ErrorClass, destinationID: String?) -> String {
+        switch (errorClass, destinationID) {
+        case (.destinationUnreachable, "companion"):
+            "Couldn't find your Mac on this network. Both devices need to be on the same network, the Mac needs to be awake, and the companion needs to be running on it."
+        case (.destinationUnreachable, "mqtt"):
+            "Couldn't reach the MQTT broker. Check its address, that it's running, and that this device is on a network that can reach it."
+        case (.destinationUnreachable, "https"):
+            "Couldn't reach the server. Check its address, that it's running, and that this device is on a network that can reach it."
+        case (.destinationUnreachable, "home-assistant"):
+            "Couldn't reach Home Assistant. Check its address, that it's running, and that this device is on a network that can reach it."
+        case (.localNetworkDenied, "companion"):
+            "Local Network access is off for this app, so it cannot find your Mac. That is different from the Mac being asleep or on another network. Allow Local Network in Settings, then test again."
+        default:
+            record(for: errorClass).userFacingCopy
+        }
+    }
+
     /// Closed user-facing reason for a stored error-class token. Unknown tokens stay as
-    /// the raw code so a bug report still has something to paste.
-    public static func userFacingReason(forRaw errorClass: String?) -> String? {
+    /// the raw code so a bug report still has something to paste. `destinationID`
+    /// defaults to none, the generic copy, so existing package clients keep compiling.
+    public static func userFacingReason(forRaw errorClass: String?, destinationID: String? = nil) -> String? {
         guard let errorClass, !errorClass.isEmpty, errorClass != ErrorClass.none.rawValue else {
             return nil
         }
         guard let classified = ErrorClass(rawValue: errorClass) else {
             return errorClass
         }
-        let copy = record(for: classified).userFacingCopy
+        let copy = userFacingCopy(for: classified, destinationID: destinationID)
         return copy.isEmpty ? errorClass : copy
     }
 }
