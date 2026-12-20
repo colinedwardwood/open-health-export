@@ -1894,7 +1894,7 @@ func diagnosticBundleDoesNotDependOnTheDegradedSubsystem(
     #expect(intents.contains("struct ExportTypeWindowIntent"))
     #expect(intents.contains("CombinedExportSummary.shortcutKind"))
     #expect(intents.contains("ReturnsValue<ShortcutExportKind>"))
-    #expect(intents.contains("ShortcutExport.run("))
+    #expect(intents.contains("windowHours: windowHours"))
     // #218: the window Shortcut applies its hours to one run, never to the setting.
     #expect(!intents.contains("SettingKey.exportWindowHours"))
     #expect(intents.contains("\"Export now with \\(.applicationName)\""))
