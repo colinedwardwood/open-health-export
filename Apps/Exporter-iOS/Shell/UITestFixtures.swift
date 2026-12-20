@@ -62,6 +62,7 @@ enum UITestFixtures {
                 var sample = sample
                 sample.start = stamp
                 sample.end = stamp
+                sample.observedAt = stamp
                 return sample
             }
             return SamplePage(

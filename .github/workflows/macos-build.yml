@@ -27,14 +27,7 @@ jobs:
         env:
           OHE_MQTT_BROKER: mqtt://127.0.0.1:1883
         run: |
-          mosquitto \
-            -c spec/v1.0.0/fixtures/mosquitto/mosquitto.conf \
-            -d
-          for i in $(seq 1 30); do
-            nc -z 127.0.0.1 1883 && break
-            test "$i" -lt 30 || exit 1
-            sleep 1
-          done
+          bash scripts/start-mosquitto.sh
           swift test --filter MosquittoExternalBrokerTests
 
   package-tests-ios:
@@ -142,24 +135,29 @@ jobs:
           name: ios-test-products
           path: ${{ runner.temp }}/products
       # #211: the MQTT case delivers to a real broker. The simulator shares the
-      # runner's network, so the app reaches it on loopback.
+      # runner's network, so the app reaches it on loopback. Only its shard needs one.
+      - name: Find the shard with the MQTT case
+        id: mqtt
+        run: |
+          case=testMQTTShowsTheEntitiesItWillCreateAndNamesTheFailedStep
+          grep -q "func ${case}()" Tests/ExporterUITests/ExporterUITests.swift \
+            || { echo "::error::${case} is gone; update the MQTT broker steps"; exit 1; }
+          if bash scripts/ui-test-shard.sh ${{ matrix.shard }} 3 | grep -q "$case"; then
+            echo "here=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Start Mosquitto for the MQTT success path
+        if: steps.mqtt.outputs.here == 'true'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
           brew install mosquitto
-          mosquitto -c spec/v1.0.0/fixtures/mosquitto/mosquitto.conf -d
-          for i in $(seq 1 30); do
-            nc -z 127.0.0.1 1883 && break
-            test "$i" -lt 30 || { echo "::error::Mosquitto did not start on 1883"; exit 1; }
-            sleep 1
-          done
-          # One line per message, and the payloads, where the canary says destinationTest.
-          nohup mosquitto_sub -h 127.0.0.1 -t '#' -q 1 -F '%t' > "$RUNNER_TEMP/mqtt-topics.txt" 2>&1 &
-          nohup mosquitto_sub -h 127.0.0.1 -t '#' -q 1 > "$RUNNER_TEMP/mqtt-payloads.txt" 2>&1 &
+          bash scripts/start-mosquitto.sh
+          # Each message as its topic, then its payload.
+          nohup mosquitto_sub -h 127.0.0.1 -t '#' -q 1 -F '%t %p' > "$RUNNER_TEMP/mqtt-messages.txt" 2>&1 &
+          echo "TEST_RUNNER_OHE_UI_MQTT_BROKER=mqtt://127.0.0.1:1883" >> "$GITHUB_ENV"
       - name: Test critical iOS UI paths on ${{ matrix.family }} (shard ${{ matrix.shard }} of 3)
         env:
           DEVICE_FAMILY: ${{ matrix.family }}
-          # xcodebuild hands TEST_RUNNER_-prefixed variables to the UI test process.
-          TEST_RUNNER_OHE_UI_MQTT_BROKER: mqtt://127.0.0.1:1883
         run: |
           DESTINATION_ID="$(bash scripts/ui-test-simulator.sh "$DEVICE_FAMILY")"
           # Boot before xcodebuild, not during it. Left to boot lazily, the first
@@ -185,14 +183,12 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/ohe-ui.xcresult" \
             $(bash scripts/ui-test-shard.sh ${{ matrix.shard }} 3)
       - name: Count the MQTT batches the broker received
+        if: steps.mqtt.outputs.here == 'true'
         run: |
-          if ! bash scripts/ui-test-shard.sh ${{ matrix.shard }} 3 | grep -q testMQTTShowsTheEntitiesItWillCreateAndNamesTheFailedStep; then
-            echo "The MQTT case is in another shard."
-            exit 0
-          fi
-          messages="$(wc -l < "$RUNNER_TEMP/mqtt-topics.txt" | tr -d ' ')"
-          canaries="$(grep -o '"reason":"destinationTest"' "$RUNNER_TEMP/mqtt-payloads.txt" | wc -l | tr -d ' ')"
-          batches=$((messages - canaries))
+          messages="$RUNNER_TEMP/mqtt-messages.txt"
+          canaries="$(grep -c '"reason":"destinationTest"' "$messages" || true)"
+          # A batch payload is NDJSON over several lines and ends in one footer line.
+          batches="$(grep -c '"kind":"batch.footer"' "$messages" || true)"
           echo "Broker received ${canaries} test canaries and ${batches} export batches."
           test "$canaries" -ge 1 || { echo "::error::MQTT step publishCanary: the broker never saw the connection test"; exit 1; }
           test "$batches" -ge 1 || { echo "::error::MQTT step export: the broker saw no export batch"; exit 1; }
