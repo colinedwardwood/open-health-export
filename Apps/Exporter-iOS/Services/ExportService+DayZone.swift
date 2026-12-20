@@ -19,12 +19,16 @@ extension ExportService {
     func useCurrentZoneForDailyTotals() async throws {
         let root = try AppFiles.applicationSupportRoot()
         let store = try stateStore(root)
-        guard try await DayZone.repin(store: store, atEpoch: Date().timeIntervalSince1970) else { return }
-        for mode in [BackfillMode.raw, .aggregateOnly] {
-            let checkpoint = root.appendingPathComponent(Self.backfillCheckpointName(mode))
-            try removeIfPresent(checkpoint)
-            try removeIfPresent(ArchiveCompletionManifest.url(adjacentToCheckpoint: checkpoint))
+        // The checkpoint files go while the re-pin still holds every gate, so a backfill
+        // already running cannot write its old-zone checkpoint back after them.
+        let changed = try await DayZone.repin(store: store, atEpoch: Date().timeIntervalSince1970) {
+            for mode in [BackfillMode.raw, .aggregateOnly] {
+                let checkpoint = root.appendingPathComponent(Self.backfillCheckpointName(mode))
+                try removeIfPresent(checkpoint)
+                try removeIfPresent(ArchiveCompletionManifest.url(adjacentToCheckpoint: checkpoint))
+            }
         }
+        guard changed else { return }
         try await AppDestinations.repository.recordFullBackfillOwed()
         reloadStatusWidget()
     }

@@ -338,26 +338,34 @@ extension ExportService {
             processor: processor,
             store: store,
             deferForLowPower: isLowPowerDeferred(),
-            deferForThermal: isThermalDeferred()
+            deferForThermal: isThermalDeferred(),
+            dayZone: context.timeZoneIdentifier
         )
-        if !FileManager.default.fileExists(atPath: checkpointURL.path) {
-            let hostModel = await UIDevice.current.model
-            try await job.create(
-                BackfillCheckpoint(
-                    jobID: UUID().uuidString,
-                    createdAt: Date().ISO8601Format(),
-                    hostModel: hostModel,
-                    plan: BackfillPlan(
-                        windowStartDay: window.firstDay,
-                        windowEndDay: window.lastDay,
-                        mode: mode,
-                        metrics: window.metrics,
-                        destinations: destinations.map(\.id)
+        let completed: BackfillCheckpoint
+        do {
+            if !FileManager.default.fileExists(atPath: checkpointURL.path) {
+                let hostModel = await UIDevice.current.model
+                try await job.create(
+                    BackfillCheckpoint(
+                        jobID: UUID().uuidString,
+                        createdAt: Date().ISO8601Format(),
+                        hostModel: hostModel,
+                        plan: BackfillPlan(
+                            windowStartDay: window.firstDay,
+                            windowEndDay: window.lastDay,
+                            mode: mode,
+                            metrics: window.metrics,
+                            destinations: destinations.map(\.id)
+                        )
                     )
                 )
-            )
+            }
+            completed = try await job.run(onProgress: onProgress)
+        } catch DayZoneError.movedSinceStart {
+            // Daily totals moved zone under this backfill (#241). The re-pin removed
+            // its checkpoint and owes every destination its history again.
+            return ["\(mode.rawValue) backfill stopped: daily totals now use a new time zone. Send earlier history again to restart it."]
         }
-        let completed = try await job.run(onProgress: onProgress)
         reloadStatusWidget()
         if let parked = completed.progress.pausedReason {
             return [

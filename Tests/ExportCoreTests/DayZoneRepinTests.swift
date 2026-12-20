@@ -213,3 +213,60 @@ func aRepinClearsEveryDayLabelAndKeepsTheQueue(kind: String) async throws {
     #expect(try store.transaction.loadCensusDays(metric: steps) == ["2026-01-15"])
     #expect(try store.transaction.pinDayZone("UTC") == "America/Los_Angeles")
 }
+
+/// Re-pins the store the first time it is asked for a day, as a person tapping the
+/// Settings action while a backfill runs would.
+private actor RepinningProcessor: BackfillChunkProcessor {
+    let store: any StateStore
+    let checkpointURL: URL
+    private var calls = 0
+
+    init(store: any StateStore, checkpointURL: URL) {
+        self.store = store
+        self.checkpointURL = checkpointURL
+    }
+
+    func process(metric: MetricID, days: [String], mode: BackfillMode) async throws -> BackfillChunkResult {
+        calls += 1
+        if calls == 1 {
+            let url = checkpointURL
+            try await DayZone.repin(store: store, to: "Asia/Tokyo", metrics: [steps], atEpoch: 1) {
+                try FileManager.default.removeItem(at: url)
+            }
+        }
+        return BackfillChunkResult(samplesRead: 1, batchesEnqueued: 1)
+    }
+}
+
+/// #241: a backfill a re-pin overtakes stops at its next checkpoint write, instead of
+/// writing its old-zone checkpoint back after the re-pin cleared it.
+@Test func aBackfillOvertakenByARepinStopsWithoutRestoringItsCheckpoint() async throws {
+    try await withTempRoot { root in
+        let url = root.appendingPathComponent("backfill-raw.json")
+        let store = MemoryStateStore()
+        _ = try await DayZone.context(store: store, current: "America/Los_Angeles")
+        let job = BackfillJob(
+            checkpointURL: url,
+            processor: RepinningProcessor(store: store, checkpointURL: url),
+            clock: FrozenClock(instant: Date(timeIntervalSince1970: 1)),
+            store: store,
+            dayZone: "America/Los_Angeles"
+        )
+        try await job.create(try BackfillCheckpoint(
+            jobID: "repin-overtakes-backfill",
+            createdAt: "2026-01-16T00:00:00Z",
+            hostModel: "test-host",
+            plan: BackfillPlan(
+                windowStartDay: "2026-01-14",
+                windowEndDay: "2026-01-15",
+                mode: .raw,
+                metrics: [steps],
+                destinations: ["local-file"]
+            )
+        ))
+
+        await #expect(throws: DayZoneError.movedSinceStart) { _ = try await job.run() }
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        #expect(try store.transaction.loadBackfillCheckpoint(jobID: "repin-overtakes-backfill") == nil)
+    }
+}

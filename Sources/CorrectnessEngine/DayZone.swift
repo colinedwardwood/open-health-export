@@ -52,18 +52,21 @@ public enum DayZone {
     /// before keep their old zone (wire spec, "Time zone change mid-window"); nothing
     /// is tombstoned, because the emitted index that tombstones come from is empty.
     /// Returns false, changing nothing, when `zone` is already pinned.
+    /// `alsoClearing` runs while every gate is still held, for day-labelled state kept
+    /// outside the store, such as backfill checkpoint files.
     @discardableResult
     public static func repin(
         store: any StateStore,
         to zone: String = TemporalContext.currentZoneIdentifier,
         metrics: Set<MetricID> = Set(MetricCatalog.selectable.map(\.id)),
-        atEpoch: TimeInterval
+        atEpoch: TimeInterval,
+        alsoClearing: @Sendable () throws -> Void = {}
     ) async throws -> Bool {
         guard TemporalContext(recordedZone: zone) != nil else {
             throw DayZoneError.unknownZone
         }
-        return try await MetricRunGate.shared.holdingAll(metrics) {
-            try await store.transact { tx in
+        return try await MetricRunGate.shared.holdingAll(metrics.union([checkpointGate])) {
+            let changed = try await store.transact { tx in
                 guard try tx.pinDayZone(zone) != zone else { return false }
                 try tx.repinDayZone(zone)
                 try tx.appendLedger(
@@ -76,6 +79,28 @@ public enum DayZone {
                 )
                 return true
             }
+            if changed { try alsoClearing() }
+            return changed
+        }
+    }
+
+    /// The gate a backfill checkpoint write takes. A checkpoint is written between
+    /// sweeps, holding no metric's gate, so `repin` holds this one as well.
+    static let checkpointGate = MetricID(rawValue: "ohe.day-zone.checkpoint")
+
+    /// #241: runs `body`, a write of day labels kept outside any run, only while `zone`
+    /// is still pinned. A backfill that started before a re-pin stops here rather than
+    /// writing its old-zone checkpoint back after the re-pin cleared it.
+    public static func whilePinned<T: Sendable>(
+        _ zone: String,
+        in store: any StateStore,
+        _ body: () async throws -> T
+    ) async throws -> T {
+        try await MetricRunGate.shared.holding(checkpointGate) {
+            guard try await context(store: store, current: zone).timeZoneIdentifier == zone else {
+                throw DayZoneError.movedSinceStart
+            }
+            return try await body()
         }
     }
 }
@@ -83,6 +108,8 @@ public enum DayZone {
 public enum DayZoneError: Error, Equatable {
     /// This host's time zone database has no zone by that identifier.
     case unknownZone
+    /// Daily totals moved to another zone while this work was under way.
+    case movedSinceStart
 }
 
 /// #241: the Settings copy for moving daily totals to the phone's current zone. Zone

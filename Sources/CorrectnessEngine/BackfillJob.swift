@@ -234,6 +234,9 @@ public struct BackfillJob: Sendable {
     public var store: (any StateStore)?
     public var deferForLowPower: Bool
     public var deferForThermal: Bool
+    /// The zone this job's day labels are in. With a store, every checkpoint write
+    /// checks it is still pinned, so a job a re-pin overtook stops (#241).
+    public var dayZone: String?
 
     public init(
         checkpointURL: URL,
@@ -241,7 +244,8 @@ public struct BackfillJob: Sendable {
         clock: any Clock = SystemClock(),
         store: (any StateStore)? = nil,
         deferForLowPower: Bool = false,
-        deferForThermal: Bool = false
+        deferForThermal: Bool = false,
+        dayZone: String? = nil
     ) {
         self.checkpointURL = checkpointURL
         self.processor = processor
@@ -249,6 +253,7 @@ public struct BackfillJob: Sendable {
         self.store = store
         self.deferForLowPower = deferForLowPower
         self.deferForThermal = deferForThermal
+        self.dayZone = dayZone
     }
 
     public func create(_ checkpoint: BackfillCheckpoint) async throws {
@@ -406,6 +411,11 @@ public struct BackfillJob: Sendable {
     }
 
     private func persist(_ checkpoint: BackfillCheckpoint) async throws {
+        guard let store, let dayZone else { return try await write(checkpoint) }
+        try await DayZone.whilePinned(dayZone, in: store) { try await write(checkpoint) }
+    }
+
+    private func write(_ checkpoint: BackfillCheckpoint) async throws {
         let bytes = try checkpoint.encoded()
         try FileWriteKit.writeAtomically(bytes, to: checkpointURL)
         if let store {
