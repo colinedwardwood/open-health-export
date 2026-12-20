@@ -30,4 +30,8 @@ public struct ByteStreamCompanionPipe: CompanionBytePipe {
             return try await stream.receive(max: max)
         }
     }
+
+    public func close() async {
+        await stream.close()
+    }
 }

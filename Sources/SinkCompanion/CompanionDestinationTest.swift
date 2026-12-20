@@ -15,6 +15,26 @@ public enum CompanionDestinationTest {
         batchID: String = "canary",
         onProgress: DestinationTestProgress? = nil
     ) async -> DestinationTestReport {
+        let report = await steps(
+            pipe: pipe,
+            installationID: installationID,
+            canary: canary,
+            batchID: batchID,
+            onProgress: onProgress
+        )
+        // The test has its own connection; left open, the Mac keeps it until it times out,
+        // most often after a test that stopped part-way (#265).
+        await pipe.close()
+        return report
+    }
+
+    private static func steps(
+        pipe: any CompanionBytePipe,
+        installationID: String,
+        canary: Data,
+        batchID: String,
+        onProgress: DestinationTestProgress?
+    ) async -> DestinationTestReport {
         let total = DestinationTestPlan.companion.total
         var steps: [DestinationTestStepReport] = []
         let session = CompanionSession(pipe: pipe)
