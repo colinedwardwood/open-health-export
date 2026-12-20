@@ -7,6 +7,9 @@ on:
   schedule:
     - cron: "23 3 * * 6"
 
+permissions:
+  contents: read
+
 concurrency:
   # A newer full matrix supersedes one that has not acquired macOS runners yet.
   # Scheduled/manual overlap must not reserve two more long-lived runner slots.

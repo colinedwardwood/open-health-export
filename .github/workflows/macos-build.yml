@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
   pull_request:
+permissions:
+  contents: read
+
 concurrency:
   # CI establishes the state of the current ref, not every intermediate push.
   # Keeping a per-SHA group on main accumulated an unbounded queue: every commit
