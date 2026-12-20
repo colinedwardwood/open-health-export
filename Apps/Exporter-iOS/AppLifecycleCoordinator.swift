@@ -110,7 +110,6 @@ final class ExporterAppDelegate: NSObject, UIApplicationDelegate, UNUserNotifica
         AppLifecycleCoordinator.shared.recordWake(.launch)
         AppStatus.transparency.attachNetworkActivityLedger()
         BackgroundTaskCoordinator.register()
-        ContinuedBackfillCoordinator.register()
         BackgroundTaskCoordinator.submit()
         Task {
             await AppLifecycleCoordinator.shared.startObserversIfEligible(trigger: .launch)
@@ -130,60 +129,6 @@ final class ExporterAppDelegate: NSObject, UIApplicationDelegate, UNUserNotifica
             return
         }
         await AppLifecycleCoordinator.shared.queueDeepLink(url)
-    }
-}
-
-@MainActor
-enum ContinuedBackfillCoordinator {
-    static let identifier = IdentifierRoot.qualified("backfill")
-    private static let modeKey = SettingKey.backfillMode.rawValue
-
-    static func register() {
-        guard #available(iOS 26.0, *) else { return }
-        // On the main queue, like BackgroundTaskCoordinator.register.
-        BGTaskScheduler.shared.register(
-            forTaskWithIdentifier: identifier,
-            using: .main
-        ) { task in
-            guard let continued = task as? BGContinuedProcessingTask else {
-                task.setTaskCompleted(success: false)
-                return
-            }
-            Task {
-                let mode = BackfillMode(
-                    rawValue: UserDefaults.standard.string(forKey: modeKey) ?? ""
-                ) ?? .aggregateOnly
-                let work = Task {
-                    try await AppExport.service.runBackfill(mode: mode)
-                }
-                continued.progress.totalUnitCount = 1
-                continued.expirationHandler = { @Sendable in
-                    work.cancel()
-                }
-                do {
-                    _ = try await work.value
-                    continued.progress.completedUnitCount = 1
-                    continued.setTaskCompleted(success: true)
-                } catch {
-                    continued.setTaskCompleted(success: false)
-                }
-            }
-        }
-    }
-
-    static func submit(mode: BackfillMode) throws -> Bool {
-        guard #available(iOS 26.0, *) else { return false }
-        UserDefaults.standard.set(mode.rawValue, forKey: modeKey)
-        let request = BGContinuedProcessingTaskRequest(
-            identifier: identifier,
-            title: mode == .raw
-                ? "Backfilling raw Health history"
-                : "Backfilling Health summaries",
-            subtitle: "Newest history first"
-        )
-        request.strategy = .queue
-        try BGTaskScheduler.shared.submit(request)
-        return true
     }
 }
 

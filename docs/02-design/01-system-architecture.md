@@ -571,6 +571,9 @@ implementations, availability-gated at composition:
 | `ContinuedProcessingHost` | iOS 26 | `BGContinuedProcessingTaskRequest`, system progress UI, system cancellation | The good path. User-initiated, survives backgrounding, runs to completion |
 | `ForegroundKeepAliveHost` | iOS 18 | Foreground execution with in-app progress and an explicit "keep the screen on" affordance, plus `BGProcessingTask` resumption of the checkpointed run | The worse path. Backgrounding suspends it; resumption is opportunistic; the honest UI copy is "keep this screen open" |
 
+1.0 ships only the foreground path: the continued-processing host was registered but never
+submitted, and #217 removed it. It can return in 1.0.x with a test that it is submitted.
+
 Both satisfy R-78's prohibition on system-scheduled initiation. Both resume from the same
 checkpoint, because resumability is the engine's property, not the host's. Cost: ~1.5 EW, absorbed
 in M4. This is the concrete price of D-05 and it should be visible in the plan, not discovered.

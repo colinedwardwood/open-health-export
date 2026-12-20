@@ -265,7 +265,6 @@ struct PolicyCheck {
             "BGTaskSchedulerPermittedIdentifiers",
             "$(PRODUCT_BUNDLE_IDENTIFIER_ROOT).refresh",
             "$(PRODUCT_BUNDLE_IDENTIFIER_ROOT).processing",
-            "$(PRODUCT_BUNDLE_IDENTIFIER_ROOT).backfill",
         ] where !exporterInfoText.contains(required) {
             FileHandle.standardError.write(
                 Data("iOS background task configuration is missing \(required)\n".utf8)
