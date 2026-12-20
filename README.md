@@ -226,10 +226,9 @@ certificate. Open `OpenHealthExporter.xcodeproj`, pick your Personal Team, and
 run on the phone (REF-B or iPhone XR) for a populated Health store. Acknowledge
 the locked-device disclosure before Health permission.
 
-Full-history backfill is user-initiated. On iOS 26 and later it uses the
-system's continued-processing UI and can finish unattended. On iOS 18–25 it
-requires foreground time; keep the app open. First-run backfill exports
-aggregates only. Raw-history backfill is a separate explicit action.
+Full-history backfill is user-initiated and needs foreground time on every iOS
+version; keep the app open. It resumes from its checkpoint if interrupted.
+First-run backfill exports aggregates only. Raw-history backfill is a separate explicit action.
 
 Store characterisation (QA-08, opt-in, no Health values):
 
