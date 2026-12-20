@@ -180,6 +180,7 @@ enum ShortcutExport {
             throw ShortcutExportError.deviceLocked
         }
         if CombinedExportSummary.everyDestinationLocked(
+            combined: pass.kinds,
             attempted: pass.attemptedKindsByDestination,
             unreconstructed: pass.unreconstructed
         ) {

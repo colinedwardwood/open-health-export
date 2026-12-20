@@ -70,57 +70,55 @@ import Watchdog
 /// locked device for the Shortcut, though each type's combined outcome reads locked.
 @Test func aShortcutReportsALockedDeviceOnlyWhenEveryDestinationWasLocked() {
     #expect(CombinedExportSummary.kind([.blockedDeviceLocked, .success]) == .blockedDeviceLocked)
-    #expect(!CombinedExportSummary.everyDestinationLocked(attempted: [
-        "local-file": [.success, .success],
-        "mqtt": [.blockedDeviceLocked, .blockedDeviceLocked],
-    ]))
-    #expect(CombinedExportSummary.everyDestinationLocked(attempted: [
-        "local-file": [.blockedDeviceLocked],
-        "mqtt": [.blockedDeviceLocked],
-    ]))
-    #expect(!CombinedExportSummary.everyDestinationLocked(attempted: [:]))
-    #expect(!CombinedExportSummary.everyDestinationLocked(attempted: ["mqtt": []]))
+    #expect(!CombinedExportSummary.everyDestinationLocked(
+        combined: [.blockedDeviceLocked, .blockedDeviceLocked],
+        attempted: ["local-file": [.success, .success], "mqtt": [.blockedDeviceLocked, .blockedDeviceLocked]]
+    ))
+    #expect(CombinedExportSummary.everyDestinationLocked(
+        combined: [.blockedDeviceLocked],
+        attempted: ["local-file": [.blockedDeviceLocked], "mqtt": [.blockedDeviceLocked]]
+    ))
+    #expect(!CombinedExportSummary.everyDestinationLocked(combined: []))
+    #expect(!CombinedExportSummary.everyDestinationLocked(combined: [.blockedDeviceLocked, .success]))
+}
+
+/// A locked Health read, or a one-destination run, records no per-destination rows:
+/// the combined outcome alone answers.
+@Test func aLockedReadWithNoDestinationRowsIsTheLock() {
+    #expect(CombinedExportSummary.everyDestinationLocked(combined: [.blockedDeviceLocked, .blockedDeviceLocked]))
+    #expect(!CombinedExportSummary.everyDestinationLocked(combined: [.blockedLowPower]))
 }
 
 /// Disjoint scopes and queue-only delivery: a destination with no outcome of its own
 /// for a type has no entry, so it neither makes the run locked nor hides the lock.
 @Test func aDestinationThatWasNotAttemptedSaysNothingAboutTheLock() {
-    // mqtt covers only this type and was locked; local-file had no type in common.
-    #expect(CombinedExportSummary.everyDestinationLocked(attempted: [
-        "mqtt": [.blockedDeviceLocked],
-    ]))
-    // The companion only queued; local-file delivered.
-    #expect(!CombinedExportSummary.everyDestinationLocked(attempted: [
-        "local-file": [.success],
-    ]))
+    #expect(CombinedExportSummary.everyDestinationLocked(
+        combined: [.blockedDeviceLocked],
+        attempted: ["mqtt": [.blockedDeviceLocked]]
+    ))
+    #expect(!CombinedExportSummary.everyDestinationLocked(
+        combined: [.success],
+        attempted: ["local-file": [.success]]
+    ))
 }
 
 /// Destinations that could not be rebuilt count by why: the lock, or anything else.
 @Test func unreconstructedDestinationsCountAsLockedOnlyForTheLock() {
     #expect(CombinedExportSummary.everyDestinationLocked(
-        attempted: [:],
+        combined: [],
         unreconstructed: ["https": .deviceLocked, "mqtt": .deviceLocked]
     ))
     #expect(!CombinedExportSummary.everyDestinationLocked(
-        attempted: [:],
+        combined: [],
         unreconstructed: ["https": .deviceLocked, "mqtt": .internalFault]
     ))
     #expect(CombinedExportSummary.everyDestinationLocked(
-        attempted: ["local-file": [.blockedDeviceLocked]],
+        combined: [.blockedDeviceLocked],
         unreconstructed: ["https": .deviceLocked]
     ))
     #expect(!CombinedExportSummary.everyDestinationLocked(
+        combined: [.success],
         attempted: ["local-file": [.success]],
         unreconstructed: ["https": .deviceLocked]
     ))
-}
-
-/// A one-destination run has no per-destination rows: its combined outcome is that
-/// destination's own, so a lone locked destination still reads as locked.
-@Test func aLoneDestinationAnswersWithTheCombinedOutcome() {
-    #expect(CombinedExportSummary.attemptedKind(own: nil, combined: .blockedDeviceLocked, destinations: 1) == .blockedDeviceLocked)
-    #expect(CombinedExportSummary.attemptedKind(own: nil, combined: .blockedDeviceLocked, destinations: 2) == nil)
-    #expect(CombinedExportSummary.attemptedKind(own: .success, combined: .blockedDeviceLocked, destinations: 2) == .success)
-    let lone = ["mqtt": [CombinedExportSummary.attemptedKind(own: nil, combined: .blockedDeviceLocked, destinations: 1)!]]
-    #expect(CombinedExportSummary.everyDestinationLocked(attempted: lone))
 }

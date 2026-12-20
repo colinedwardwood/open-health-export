@@ -31,6 +31,8 @@ extension ExportService {
     /// not be rebuilt, with why.
     struct OnePagePass {
         var lines: [String]
+        /// Each type's combined outcome, without the trailing-reconcile lines.
+        var kinds: [RunOutcome.Kind] = []
         var attemptedKindsByDestination: [String: [RunOutcome.Kind]] = [:]
         var unreconstructed: [String: ErrorClass] = [:]
     }
@@ -193,11 +195,7 @@ extension ExportService {
                 // A destination answers for itself. Reporting the combined outcome
                 // against every sink told people a working archive folder had
                 // failed because an unrelated server was unreachable.
-                if let attempted = CombinedExportSummary.attemptedKind(
-                    own: result.kind(for: destination.id),
-                    combined: outcome.kind,
-                    destinations: destinations.count
-                ) {
+                if let attempted = result.kind(for: destination.id) {
                     attemptedKindsByDestination[destination.id, default: []].append(attempted)
                 }
                 let own = result.kind(for: destination.id) ?? outcome.kind
@@ -284,6 +282,7 @@ extension ExportService {
         lines.append("Files: \(dest?.path ?? scratch.path)")
         return OnePagePass(
             lines: lines,
+            kinds: kinds,
             attemptedKindsByDestination: attemptedKindsByDestination,
             unreconstructed: unreconstructed
         )

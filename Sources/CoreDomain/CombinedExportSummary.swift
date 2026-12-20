@@ -32,32 +32,24 @@ public enum CombinedExportSummary {
         return .successNothingDue
     }
 
-    /// The outcome a destination produced itself for one type, for `everyDestinationLocked`.
-    /// A one-destination run reports no per-destination rows, so its combined outcome
-    /// is that destination's own; with several, a missing row means not attempted.
-    public static func attemptedKind(
-        own: RunOutcome.Kind?,
-        combined: RunOutcome.Kind,
-        destinations: Int
-    ) -> RunOutcome.Kind? {
-        own ?? (destinations == 1 ? combined : nil)
-    }
-
-    /// #218: a Shortcut reports a locked device only when every destination that took
-    /// part was held back by the lock. Each type's combined outcome is locked as soon as
-    /// any one destination is, so it can't tell this apart from a run where another
-    /// destination delivered.
-    /// - `attempted`: the outcomes each destination produced itself. A destination that
-    ///   didn't cover a type or only queued it has no entry and says nothing either way.
-    /// - `unreconstructed`: destinations that could not be rebuilt, with why. One that
-    ///   failed for the lock counts as locked; one that failed for anything else doesn't.
+    /// #218: a Shortcut reports a locked device only when the lock held back everything.
+    /// - `combined`: each type's combined outcome. All must be locked. This alone also
+    ///   covers a locked Health read and a one-destination run, which record no
+    ///   per-destination rows.
+    /// - `attempted`: outcomes a destination produced itself. Any that isn't locked (one
+    ///   destination delivered while another was locked) means the device wasn't the
+    ///   whole story: a combined outcome is locked as soon as any destination is.
+    ///   A destination that didn't cover a type, or only queued it, has no entry.
+    /// - `unreconstructed`: destinations that could not be rebuilt, with why. Only a
+    ///   rebuild that failed for the lock counts as locked.
     public static func everyDestinationLocked(
-        attempted: [String: [RunOutcome.Kind]],
+        combined: [RunOutcome.Kind],
+        attempted: [String: [RunOutcome.Kind]] = [:],
         unreconstructed: [String: ErrorClass] = [:]
     ) -> Bool {
-        let kinds = attempted.values.flatMap { $0 }
-        guard !kinds.isEmpty || !unreconstructed.isEmpty else { return false }
-        return kinds.allSatisfy { $0 == .blockedDeviceLocked }
+        guard !combined.isEmpty || !unreconstructed.isEmpty else { return false }
+        return combined.allSatisfy { $0 == .blockedDeviceLocked }
+            && attempted.values.joined().allSatisfy { $0 == .blockedDeviceLocked }
             && unreconstructed.values.allSatisfy { $0 == .deviceLocked }
     }
 
