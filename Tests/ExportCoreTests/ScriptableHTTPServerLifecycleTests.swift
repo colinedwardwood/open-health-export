@@ -10,12 +10,38 @@ import Foundation
 import Testing
 import TestSupport
 
+/// A socket connected to 127.0.0.1:`port`, or nil.
+private func connectedPeer(_ port: UInt16) -> Int32? {
+    #if os(Linux)
+    let peer = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+    #else
+    let peer = socket(AF_INET, SOCK_STREAM, 0)
+    #endif
+    var addr = sockaddr_in()
+    #if !os(Linux)
+    addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    #endif
+    addr.sin_family = sa_family_t(AF_INET)
+    addr.sin_port = port.bigEndian
+    addr.sin_addr = in_addr(s_addr: in_addr_t(UInt32(0x7F00_0001).bigEndian))
+    let connected = withUnsafePointer(to: &addr) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+            connect(peer, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+        }
+    }
+    guard connected == 0 else {
+        close(peer)
+        return nil
+    }
+    return peer
+}
+
 /// #118: `stop` returns only after the accept thread has ended, and closes the socket
 /// only then, so its descriptor number can't be handed to anything else while the
 /// thread could still accept on it.
 @Test func stoppingAnAcceptorEndsItsThreadBeforeClosingTheSocket() throws {
     let (fd, _) = try #require(LoopbackListener.open())
-    let acceptor = LoopbackAcceptor(fd: fd, name: "ohe.test-acceptor") { close($0) }
+    let acceptor = LoopbackAcceptor(fd: fd, name: "ohe.test-acceptor") { _ in }
     #expect(acceptor.isRunning)
     #expect(fcntl(fd, F_GETFD) != -1, "the socket closed while the thread was accepting")
     acceptor.stop()
@@ -51,30 +77,44 @@ import TestSupport
     let acceptor = LoopbackAcceptor(fd: fd, name: "ohe.test-acceptor") { client in
         handling.signal()
         Thread.sleep(forTimeInterval: 0.5)
-        close(client)
     }
-    #if os(Linux)
-    let peer = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
-    #else
-    let peer = socket(AF_INET, SOCK_STREAM, 0)
-    #endif
+    let peer = try #require(connectedPeer(port))
     defer { close(peer) }
-    var addr = sockaddr_in()
-    #if !os(Linux)
-    addr.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-    #endif
-    addr.sin_family = sa_family_t(AF_INET)
-    addr.sin_port = port.bigEndian
-    addr.sin_addr = in_addr(s_addr: in_addr_t(UInt32(0x7F00_0001).bigEndian))
-    let connected = withUnsafePointer(to: &addr) {
-        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-            connect(peer, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
-        }
-    }
-    #expect(connected == 0)
     #expect(handling.wait(timeout: .now() + 10) == .success)
     let started = ContinuousClock.now
     acceptor.stop()
     #expect(!acceptor.isRunning)
     #expect(ContinuousClock.now - started >= .milliseconds(300), "stop returned before the handler finished")
+}
+
+/// A handler blocked reading a peer that never sends doesn't hold `stop` up: `stop`
+/// shuts the connection down and the read returns.
+@Test func stoppingAnAcceptorInterruptsAHandlerBlockedOnItsPeer() throws {
+    let (fd, port) = try #require(LoopbackListener.open())
+    let handling = DispatchSemaphore(value: 0)
+    let acceptor = LoopbackAcceptor(fd: fd, name: "ohe.test-acceptor") { client in
+        handling.signal()
+        var byte: UInt8 = 0
+        _ = recv(client, &byte, 1, 0)
+    }
+    let peer = try #require(connectedPeer(port))
+    defer { close(peer) }
+    #expect(handling.wait(timeout: .now() + 10) == .success)
+    let started = ContinuousClock.now
+    acceptor.stop()
+    #expect(!acceptor.isRunning)
+    #expect(ContinuousClock.now - started < .seconds(5), "stop waited on the blocked read")
+}
+
+/// An acceptor dropped without `stop` still ends its thread and closes its socket:
+/// the thread doesn't keep the acceptor alive.
+@Test func droppingAnAcceptorStopsIt() throws {
+    let (fd, port) = try #require(LoopbackListener.open())
+    var acceptor: LoopbackAcceptor? = LoopbackAcceptor(fd: fd, name: "ohe.test-acceptor") { _ in }
+    weak let dropped = acceptor
+    #expect(acceptor?.isRunning == true)
+    acceptor = nil
+    #expect(dropped == nil, "something still holds the acceptor")
+    // Its `deinit` stopped it and waited for the thread, which closed the socket.
+    #expect(connectedPeer(port) == nil, "the port still accepts connections")
 }

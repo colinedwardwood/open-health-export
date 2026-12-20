@@ -101,8 +101,7 @@ public final class ScriptableHTTPServer: @unchecked Sendable {
         guard let (fd, bound) = LoopbackListener.open() else { throw ScriptableHTTPError.bind }
         port = bound
         let accepting = LoopbackAcceptor(fd: fd, name: "ohe.scriptable-http") { [weak self] client in
-            guard let self else { return POSIXSockets.close(client) }
-            serve(client: client)
+            self?.serve(client: client)
         }
         lock.lock()
         acceptor = accepting
@@ -155,8 +154,8 @@ public final class ScriptableHTTPServer: @unchecked Sendable {
         handle(client: client)
     }
 
+    /// The acceptor closes `fd` once this returns.
     private func handle(client fd: Int32) {
-        defer { POSIXSockets.close(fd) }
         do {
             let request = try readRequest(fd: fd)
             record(request)
@@ -294,14 +293,6 @@ private enum HTTPStatus {
 }
 
 private enum POSIXSockets {
-    static func close(_ fd: Int32) {
-        #if canImport(Darwin)
-        _ = Darwin.close(fd)
-        #else
-        _ = Glibc.close(fd)
-        #endif
-    }
-
     static func shutdown(_ fd: Int32) {
         #if canImport(Darwin)
         _ = Darwin.shutdown(fd, SHUT_RDWR)

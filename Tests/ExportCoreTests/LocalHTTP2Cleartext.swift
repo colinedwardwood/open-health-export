@@ -36,15 +36,7 @@ final class LocalHTTP2CleartextServer: @unchecked Sendable {
         guard let (fd, bound) = LoopbackListener.open(backlog: 8) else { throw StreamError.badPort }
         port = bound
         let accepting = LoopbackAcceptor(fd: fd, name: "ohe.local-h2c") { [weak self] client in
-            guard let self else {
-                #if canImport(Darwin)
-                _ = Darwin.close(client)
-                #else
-                _ = Glibc.close(client)
-                #endif
-                return
-            }
-            handle(client: client)
+            self?.handle(client: client)
         }
         lock.lock()
         acceptor = accepting
@@ -63,14 +55,8 @@ final class LocalHTTP2CleartextServer: @unchecked Sendable {
 
     deinit { stop() }
 
+    /// The acceptor closes `fd` once this returns.
     private func handle(client fd: Int32) {
-        defer {
-            #if canImport(Darwin)
-            _ = Darwin.close(fd)
-            #else
-            _ = Glibc.close(fd)
-            #endif
-        }
         var inbound = Data()
         var prefaceOK = false
         while true {
