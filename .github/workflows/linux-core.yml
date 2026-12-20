@@ -127,3 +127,6 @@ jobs:
           printf '%s\n' '{"kind":"sample.quantity","metricId":"step_count","uuid":"cccccccc-cccc-4ccc-8ccc-cccccccccccc","value":3}' \
             | curl -fsS -X POST --data-binary @- http://127.0.0.1:18080/ingest
           curl -fsS http://127.0.0.1:18080/metrics | grep 'metric_id="step_count"'
+          # #251: clients that reset mid-response must not take the receiver down.
+          python3 -I scripts/receiver-reset-clients.py 18080 300
+          curl -fsS http://127.0.0.1:18080/health >/dev/null

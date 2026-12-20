@@ -36,6 +36,11 @@ enum ReceiverServer {
             let text = try String(contentsOf: URL(fileURLWithPath: seed), encoding: .utf8)
             try receiver.ingest(ndjson: text)
         }
+        // A client that disconnects before its response is written would kill the
+        // receiver with SIGPIPE (#251). Ignored, the write fails with EPIPE instead and
+        // the receiver drops that client. Process-wide, because a socket option set
+        // after accept can fail on a connection the client has already reset.
+        signal(SIGPIPE, SIG_IGN)
         let lock = NSLock()
         let fd = try bindListen(port: port)
         FileHandle.standardError.write(Data("receiver listening on 0.0.0.0:\(port)\n".utf8))
