@@ -43,54 +43,55 @@ public enum LoopbackListener {
 }
 
 /// One accept thread over one listening socket, for test servers (#118). A server makes
-/// a new acceptor for each `start`. `stop` returns only once the thread has ended, and
-/// closes the socket only then, so no later `start`, and no other test, can be handed
-/// the descriptor number while this thread might still accept on it.
+/// a new acceptor for each `start`. The thread closes the socket itself, as the last
+/// thing it does, so no later `start`, and no other test, can be handed the descriptor
+/// number while this thread might still accept on it.
 ///
-/// `@unchecked Sendable`: `stopped` and `running` are read by the accept thread and
-/// written by `stop` and the thread itself, always under `lock`.
+/// `@unchecked Sendable`: `stopped`, `running` and `thread` are read by the accept
+/// thread and written by `init`, `stop` and the thread itself, always under `lock`.
 public final class LoopbackAcceptor: @unchecked Sendable {
-    private let fd: Int32
     private let lock = NSLock()
     private var stopped = false
-    private var running = false
+    private var running = true
+    private var thread: Thread?
     private let ended = DispatchSemaphore(value: 0)
 
-    /// Starts accepting on `fd` at once. `handle` gets each connection and must close
-    /// it; it runs on the accept thread, one connection at a time.
+    /// Starts accepting on `fd` at once and owns it from then on. `handle` gets each
+    /// connection and must close it; it runs on the accept thread, one at a time.
     public init(fd: Int32, name: String, handle: @escaping @Sendable (Int32) -> Void) {
-        self.fd = fd
-        running = true
         let thread = Thread { [self] in
-            acceptLoop(handle)
+            acceptLoop(fd, handle)
+            _ = close(fd)
             lock.withLock { running = false }
             ended.signal()
         }
         thread.name = name
+        lock.withLock { self.thread = thread }
         thread.start()
     }
 
     /// Whether the accept thread has not yet ended.
     public var isRunning: Bool { lock.withLock { running } }
 
-    /// Ends the accept thread, waiting for a connection it is handling, then closes
-    /// the socket. Calling it again does nothing.
+    /// Ends the accept thread and returns once it has ended and closed the socket,
+    /// however long a connection it is handling takes. Called on the accept thread
+    /// itself (a server freed by its own handler), it only marks the acceptor stopped:
+    /// the thread ends when that handler returns. Calling it again does nothing.
     public func stop() {
-        let first = lock.withLock {
+        let (first, onAcceptThread) = lock.withLock {
             defer { stopped = true }
-            return !stopped
+            return (!stopped, Thread.current == thread)
         }
-        guard first else { return }
+        guard first, !onAcceptThread else { return }
         // The thread wakes from `poll` at least every 100 ms to see `stopped`.
-        _ = ended.wait(timeout: .now() + 30)
-        _ = close(fd)
+        ended.wait()
     }
 
     deinit { stop() }
 
     private var isStopped: Bool { lock.withLock { stopped } }
 
-    private func acceptLoop(_ handle: (Int32) -> Void) {
+    private func acceptLoop(_ fd: Int32, _ handle: (Int32) -> Void) {
         while !isStopped {
             var ready = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
             guard poll(&ready, 1, 100) > 0, !isStopped else { continue }
