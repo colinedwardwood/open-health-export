@@ -400,6 +400,43 @@ private func mqttsBroker() throws -> MQTTDestination {
     )
 }
 
+/// #257: a destination test that stops part-way closes its connection instead of
+/// leaving it for the broker's keep-alive to clear.
+@Test func aMQTTDestinationTestThatStopsPartWayClosesItsConnection() async throws {
+    let refused = ConnackCodeMQTTPipe(code: 3)
+    let badPassword = ConnackCodeMQTTPipe(code: 4)
+    let noTLS = ConnackCodeMQTTPipe(code: 0)
+    let publishFails = ConnackThenFailMQTTPipe()
+    let canary = Data("canary\n".utf8)
+    _ = await MQTTDestinationTest.run(destination: try mqttPlain(), pipe: refused, canary: canary)
+    _ = await MQTTDestinationTest.run(destination: try mqttPlain(), pipe: badPassword, canary: canary)
+    _ = await MQTTDestinationTest.run(destination: try mqttsBroker(), pipe: noTLS, canary: canary)
+    _ = await MQTTDestinationTest.run(destination: try mqttPlain(), pipe: publishFails, canary: canary)
+    #expect(await refused.closes == 1)
+    #expect(await badPassword.closes == 1)
+    #expect(await noTLS.closes == 1)
+    #expect(await publishFails.closes == 1)
+}
+
+/// #257: enabling stops at a certificate the person hasn't confirmed, and closes the
+/// connection it opened to read it.
+@Test func enablingAnMQTTDestinationClosesTheConnectionWhileTrustIsAsked() async throws {
+    var selfSigned = sampleIdentity(leaf: "eeeeffff00001111")
+    selfSigned.trustAnchorKind = "selfSigned"
+    let pipe = IdentityMQTTPipe(tls: selfSigned)
+    do {
+        _ = try await MQTTDestinationEnable.probe(
+            destination: try mqttsBroker(),
+            pipe: pipe,
+            exporterID: "00000000-0000-4000-8000-000000000090",
+            emittedAt: "2026-01-01T00:00:00Z"
+        )
+        Issue.record("an unconfirmed certificate must stop enabling")
+    } catch TrustConfirmation.required {
+    }
+    #expect(await pipe.closes == 1)
+}
+
 private func mqttPlain() throws -> MQTTDestination {
     try MQTTDestination(
         urlString: "mqtt://broker.example:1883",
@@ -437,6 +474,10 @@ private actor IdentityMQTTPipe: MQTTBytePipe {
     func identity() async -> TLSIdentity? {
         tls
     }
+
+    private(set) var closes = 0
+
+    func close() async { closes += 1 }
 }
 
 private actor ConnackCodeMQTTPipe: MQTTBytePipe {
@@ -451,6 +492,10 @@ private actor ConnackCodeMQTTPipe: MQTTBytePipe {
     func receive(max: Int) async throws -> Data {
         Data([0x20, 0x02, 0x00, code])
     }
+
+    private(set) var closes = 0
+
+    func close() async { closes += 1 }
 }
 
 private actor ConnackThenFailMQTTPipe: MQTTBytePipe {
@@ -466,6 +511,10 @@ private actor ConnackThenFailMQTTPipe: MQTTBytePipe {
     func receive(max: Int) async throws -> Data {
         Data([0x20, 0x02, 0x00, 0x00])
     }
+
+    private(set) var closes = 0
+
+    func close() async { closes += 1 }
 }
 
 private actor ThrowingCompanionPipe: CompanionBytePipe {
