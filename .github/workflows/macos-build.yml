@@ -196,7 +196,9 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/ohe-ui.xcresult" \
             $(bash scripts/ui-test-shard.sh ${{ matrix.shard }} 3)
       - name: Count the MQTT batches the broker received
-        if: steps.mqtt.outputs.here == 'true'
+        # Runs even when the test step fails: this shard carries other known
+        # failures (#201), and the count is the evidence the export reached the broker.
+        if: ${{ !cancelled() && steps.mqtt.outputs.here == 'true' }}
         run: |
           messages="$RUNNER_TEMP/mqtt-messages.txt"
           # Stop the subscriber so everything it received is on disk before counting.
