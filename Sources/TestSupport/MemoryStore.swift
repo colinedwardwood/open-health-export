@@ -466,6 +466,7 @@ public final class MemoryTransaction: StateTransaction {
         emittedIndex = [:]
         backfillCheckpoints = [:]
         anchorHolds = [:]
+        gaps = []
         indexHorizonDay = nil
         verifiedThroughDays = [:]
         currentDaySent = [:]

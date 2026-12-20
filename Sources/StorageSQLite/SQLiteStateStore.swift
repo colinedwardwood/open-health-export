@@ -1598,7 +1598,7 @@ private final class SQLiteTransaction: StateTransaction {
     }
 
     func repinDayZone(_ zone: String) throws {
-        for table in ["cursors", "census", "dirty", "emitted_index", "backfill_checkpoints", "anchor_holds"] {
+        for table in ["cursors", "census", "dirty", "emitted_index", "backfill_checkpoints", "anchor_holds", "gaps"] {
             try store.exec("DELETE FROM \(table);")
         }
         try store.exec(

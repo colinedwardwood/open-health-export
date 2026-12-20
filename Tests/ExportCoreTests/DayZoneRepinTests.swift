@@ -68,7 +68,8 @@ private func ndjsonLines(in directory: URL) throws -> [String] {
         .flatMap { try String(contentsOf: $0, encoding: .utf8).split(separator: "\n").map(String.init) }
 }
 
-/// Fills every kind of day-labelled state, plus a queued batch that must survive.
+/// Fills every kind of day-labelled state, a queue gap, and a queued batch that must
+/// survive.
 private func seedDayLabels(_ store: any StateStore, queuedPayload: URL) async throws {
     try await store.transact { tx in
         _ = try tx.pinDayZone("America/Los_Angeles")
@@ -91,6 +92,17 @@ private func seedDayLabels(_ store: any StateStore, queuedPayload: URL) async th
             rangeEndDay: "2026-01-15",
             rangeTimeZone: "America/Los_Angeles"
         ))
+        let lost = PendingBatch(
+            id: BatchID(rawValue: "lost"),
+            payloadURL: queuedPayload.path + ".lost",
+            expectedRecords: 1,
+            metric: steps,
+            rangeStartDay: "2026-01-14",
+            rangeEndDay: "2026-01-14",
+            rangeTimeZone: "America/Los_Angeles"
+        )
+        try tx.enqueuePending(lost)
+        try tx.evict(lost.id, recording: GapRecord(evicting: lost, rangeDescription: "queue_eviction:2026-01-14:2026-01-14"))
     }
 }
 
@@ -103,6 +115,7 @@ private struct DayLabelState: Equatable {
     var verified: String?
     var currentDay: String?
     var hasCursor: Bool
+    var gaps: Int
     var queuedZones: [String?]
     var pinned: String
     var lastLedger: String?
@@ -119,6 +132,7 @@ private func dayLabelState(_ store: any StateStore) async throws -> DayLabelStat
             verified: try tx.loadVerifiedThroughDay(metric: steps),
             currentDay: try tx.loadCurrentDaySent(destinationID: "mqtt", metric: steps),
             hasCursor: try tx.loadCursor(metric: steps) != nil,
+            gaps: try tx.loadGaps().count,
             queuedZones: try tx.pendingBatches().map(\.rangeTimeZone),
             pinned: try tx.pinDayZone("UTC"),
             lastLedger: try tx.loadLedger().last?.outcomeKind
@@ -137,17 +151,21 @@ func aRepinClearsEveryDayLabelAndKeepsTheQueue(kind: String) async throws {
             : try SQLiteStateStore(path: root.appendingPathComponent("state.sqlite").path)
         try await seedDayLabels(store, queuedPayload: payload)
 
+        #expect(try await store.transact { try $0.loadGaps().count } == 1)
         #expect(try await DayZone.repin(store: store, to: "Asia/Tokyo", metrics: [steps], atEpoch: 1))
-        // A queued batch keeps the zone it recorded, so it still goes out as it is.
+        // A queued batch keeps the zone it recorded, so it still goes out as it is. A
+        // gap would be rebuilt in its old zone, so it goes: the re-pin owes the whole
+        // history again, which covers it.
         #expect(try await dayLabelState(store) == DayLabelState(
             census: [], dirty: [], emitted: 0, checkpoint: nil, horizon: nil, verified: nil,
-            currentDay: nil, hasCursor: false, queuedZones: ["America/Los_Angeles"],
+            currentDay: nil, hasCursor: false, gaps: 0, queuedZones: ["America/Los_Angeles"],
             pinned: "Asia/Tokyo", lastLedger: "day_zone_repinned"
         ))
         // Already pinned there: nothing changes and nothing is logged again.
-        let ledgerCount = try await store.transact { try $0.loadLedger().count }
+        let before = try await store.transact { try $0.loadLedger().map(\.outcomeKind) }
+        #expect(before == ["day_zone_repinned"])
         #expect(try await DayZone.repin(store: store, to: "Asia/Tokyo", metrics: [steps], atEpoch: 2) == false)
-        #expect(try await store.transact { try $0.loadLedger().count } == ledgerCount)
+        #expect(try await store.transact { try $0.loadLedger().map(\.outcomeKind) } == before)
     }
 }
 

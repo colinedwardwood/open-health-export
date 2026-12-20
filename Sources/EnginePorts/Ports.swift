@@ -852,8 +852,9 @@ public protocol StateTransaction: AnyObject {
     /// #241: pins `zone` after a permanent move, clearing every durable bare day label
     /// written in the old zone (census, dirty days, the emitted index, backfill
     /// checkpoints, the index horizon and the verified-through and current-day marks),
-    /// with the cursors and anchor holds that lead back to them. Queued batches and
-    /// gaps keep the zone they recorded.
+    /// with the cursors and anchor holds that lead back to them, and the queue gaps,
+    /// which a re-export would rebuild in the old zone. The caller owes the full
+    /// history again, which covers them. Queued batches keep the zone they recorded.
     func repinDayZone(_ zone: String) throws
     /// #204: the last local day whose daily total for `metric` was sent to a destination
     /// that shows today's value live, so a new day, or a destination added later, is sent
