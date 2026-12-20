@@ -554,7 +554,7 @@ public struct ReconcileSweep: Sendable {
             if let error = failures[dest.id] {
                 return DestinationRunRow(
                     destinationID: dest.id,
-                    outcomeKind: RunOutcome.Kind.failed.rawValue,
+                    outcomeKind: RunOutcome.kind(ofFailure: error.errorClass).rawValue,
                     detail: error.errorClass.rawValue,
                     expectedRecords: expected,
                     acceptedRecords: 0,

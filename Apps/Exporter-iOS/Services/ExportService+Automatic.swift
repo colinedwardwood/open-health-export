@@ -65,14 +65,15 @@ extension ExportService {
             } catch {
                 // An enabled destination whose configuration or credential can no
                 // longer be rebuilt is not exporting, and saying nothing would let
-                // the other destinations' success stand in for it.
-                unreconstructed[destinationID] =
-                    (error as? DestinationSendError)?.errorClass ?? .internalFault
+                // the other destinations' success stand in for it. A keychain the lock
+                // keeps closed is the lock, not a fault (#278).
+                unreconstructed[destinationID] = LaunchFailureRecorder.errorClass(for: error)
             }
         }
         for (destinationID, errorClass) in unreconstructed.sorted(by: { $0.key < $1.key }) {
-            status.recordDestinationFailureSnapshot(destinationID, errorClass: errorClass)
-            await status.notifyDestinationFailure(
+            let kind = status.recordDestinationFailureSnapshot(destinationID, errorClass: errorClass)
+            await status.notifyUnrebuiltDestination(
+                kind,
                 destinationID: destinationID,
                 destinationLabel: destinationLabel(destinationID)
             )
@@ -171,7 +172,11 @@ extension ExportService {
                 // A destination answers for itself. Reporting the combined outcome
                 // against every sink told people a working archive folder had
                 // failed because an unrelated server was unreachable.
-                let own = result.kind(for: destination.id) ?? outcome.kind
+                // A fan-out that reported rows owed this metric only to the destinations
+                // it has rows for; the others were not part of it (#278).
+                guard let own = result.kind(for: destination.id)
+                    ?? (result.destinations.isEmpty ? outcome.kind : nil)
+                else { continue }
                 kindsByDestination[destination.id, default: []].append(own)
                 await notifyIfFailed(
                     own,
