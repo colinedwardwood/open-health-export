@@ -1128,7 +1128,14 @@ public struct ExportRun: Sendable {
                 observedAt: envelope.observedAt
             )
         } catch {
-            return try await recordReadFailure(error, startedAt: startedAt)
+            // The lock held this type back from every destination it was owed to, as
+            // a sample read's failure does (#278). The scope check that delivery runs
+            // comes later, so a scope refusal here just means no rows.
+            return try await recordReadFailure(
+                error,
+                startedAt: startedAt,
+                owed: (try? owedDestinations()) ?? []
+            )
         }
         mark("read")
         guard let snapshot else {

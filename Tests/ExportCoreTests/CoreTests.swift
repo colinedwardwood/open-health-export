@@ -7077,6 +7077,36 @@ private struct LockedKeychainSource: SampleSource {
     #expect(result.kind(for: "home-assistant") == nil)
 }
 
+private struct LockedCharacteristics: CharacteristicSource {
+    func read(metric: MetricID, observedAt: String) async throws -> CharacteristicRecord? {
+        throw SecretStoreError.locked
+    }
+}
+
+/// A characteristic read the lock stops is reported against every destination it was
+/// owed to, as a sample read is.
+@Test func aLockedCharacteristicReadReportsEveryOwedDestination() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-locked-characteristic-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let sink = VerifiedDestination.testing(ThrowingSink(error: .deviceLocked))
+    let result = try await ExportRun(
+        source: FixtureSource(pages: []),
+        destination: sink,
+        store: MemoryStateStore(),
+        metric: MetricCatalog.biologicalSex.id,
+        scratchDirectory: root,
+        destinationName: "https",
+        envelope: testEnvelope(),
+        characteristics: LockedCharacteristics(),
+        destinations: ["https", "mqtt"].map { RunDestination(id: $0, destination: sink) }
+    ).runFanout()
+
+    #expect(result.outcome.kind == .blockedDeviceLocked)
+    #expect(result.destinations.map(\.destinationID).sorted() == ["https", "mqtt"])
+    #expect(result.kind(for: "mqtt") == .blockedDeviceLocked)
+}
+
 @Test func aLockedReadForOneDestinationIsOneHistoryRow() async throws {
     let root = FileManager.default.temporaryDirectory
         .appendingPathComponent("ohe-locked-read-one-\(UUID().uuidString)")
