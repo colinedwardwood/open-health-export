@@ -139,6 +139,25 @@ private func connectedPeer(_ port: UInt16) -> Int32? {
     #expect(earlyReturns.value == 0, "a stop returned while the thread was still running")
 }
 
+/// Starts and stops racing on one server run one at a time: afterwards the server is
+/// either stopped with port 0, or accepting on the port it reports.
+@Test func concurrentStartsAndStopsLeaveAConsistentServer() async throws {
+    let server = ScriptableHTTPServer()
+    server.setFallback(ScriptableHTTPServer.Script(status: 204))
+    DispatchQueue.concurrentPerform(iterations: 16) { index in
+        if index.isMultiple(of: 2) { try? server.start() } else { server.stop() }
+    }
+    if server.isAccepting {
+        #expect(server.port != 0)
+        let (_, response) = try await URLSession.shared.data(from: server.origin.appendingPathComponent("ping"))
+        #expect((response as? HTTPURLResponse)?.statusCode == 204)
+    } else {
+        #expect(server.port == 0)
+    }
+    server.stop()
+    #expect(!server.isAccepting && server.port == 0)
+}
+
 /// `@unchecked Sendable`: `count` is only touched under `lock`.
 private final class Counter: @unchecked Sendable {
     private let lock = NSLock()

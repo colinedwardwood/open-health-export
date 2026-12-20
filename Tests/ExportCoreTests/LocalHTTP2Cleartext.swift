@@ -18,7 +18,17 @@ final class LocalHTTP2CleartextServer: @unchecked Sendable {
     private var acceptor: LoopbackAcceptor?
     private var sawPreface = false
     private var requests = 0
-    private(set) var port: UInt16 = 0
+    private var boundPort: UInt16 = 0
+    /// Held for the whole of each `start` and `stop`, so concurrent calls run one at
+    /// a time and `port` always belongs to the installed acceptor.
+    private let lifecycle = NSLock()
+
+    /// The port the current `start` listens on; 0 when stopped.
+    var port: UInt16 {
+        lock.lock()
+        defer { lock.unlock() }
+        return boundPort
+    }
 
     var prefaceSeen: Bool {
         lock.lock()
@@ -32,25 +42,36 @@ final class LocalHTTP2CleartextServer: @unchecked Sendable {
         return requests
     }
 
+    /// Listens on a new port. A server already started stops its earlier socket first.
     func start() throws {
+        lifecycle.lock()
+        defer { lifecycle.unlock() }
+        stopLocked()
         guard let (fd, bound) = LoopbackListener.open(backlog: 8) else { throw StreamError.badPort }
-        port = bound
         let accepting = LoopbackAcceptor(fd: fd, name: "ohe.local-h2c") { [weak self] client in
             self?.handle(client: client)
         }
         lock.lock()
         acceptor = accepting
+        boundPort = bound
         lock.unlock()
     }
 
     /// Returns once the accept thread has ended and the socket is closed.
     func stop() {
+        lifecycle.lock()
+        defer { lifecycle.unlock() }
+        stopLocked()
+    }
+
+    /// Caller holds `lifecycle`.
+    private func stopLocked() {
         lock.lock()
         let stopping = acceptor
         acceptor = nil
+        boundPort = 0
         lock.unlock()
         stopping?.stop()
-        port = 0
     }
 
     deinit { stop() }

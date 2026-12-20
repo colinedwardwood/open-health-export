@@ -64,7 +64,17 @@ public final class ScriptableHTTPServer: @unchecked Sendable {
     private var fallback = Script()
     private var recorded: [Request] = []
     private var acceptor: LoopbackAcceptor?
-    public private(set) var port: UInt16 = 0
+    private var boundPort: UInt16 = 0
+    /// Held for the whole of each `start` and `stop`, so concurrent calls run one at
+    /// a time and `port` always belongs to the installed acceptor.
+    private let lifecycle = NSLock()
+
+    /// The port the current `start` listens on; 0 when stopped.
+    public var port: UInt16 {
+        lock.lock()
+        defer { lock.unlock() }
+        return boundPort
+    }
 
     public init() {}
 
@@ -97,25 +107,36 @@ public final class ScriptableHTTPServer: @unchecked Sendable {
         return recorded
     }
 
+    /// Listens on a new port. A server already started stops its earlier socket first.
     public func start() throws {
+        lifecycle.lock()
+        defer { lifecycle.unlock() }
+        stopLocked()
         guard let (fd, bound) = LoopbackListener.open() else { throw ScriptableHTTPError.bind }
-        port = bound
         let accepting = LoopbackAcceptor(fd: fd, name: "ohe.scriptable-http") { [weak self] client in
             self?.serve(client: client)
         }
         lock.lock()
         acceptor = accepting
+        boundPort = bound
         lock.unlock()
     }
 
     /// Returns once the accept thread has ended and the socket is closed.
     public func stop() {
+        lifecycle.lock()
+        defer { lifecycle.unlock() }
+        stopLocked()
+    }
+
+    /// Caller holds `lifecycle`.
+    private func stopLocked() {
         lock.lock()
         let stopping = acceptor
         acceptor = nil
+        boundPort = 0
         lock.unlock()
         stopping?.stop()
-        port = 0
     }
 
     deinit {
