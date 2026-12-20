@@ -154,6 +154,8 @@ jobs:
           bash scripts/start-mosquitto.sh
           # Each message as its topic, then its payload.
           nohup mosquitto_sub -h 127.0.0.1 -t '#' -q 1 -F '%t %p' > "$RUNNER_TEMP/mqtt-messages.txt" 2>&1 &
+          # xcodebuild strips the TEST_RUNNER_ prefix and hands the rest to the UI test
+          # process, which reads OHE_UI_MQTT_BROKER.
           echo "TEST_RUNNER_OHE_UI_MQTT_BROKER=mqtt://127.0.0.1:1883" >> "$GITHUB_ENV"
       - name: Test critical iOS UI paths on ${{ matrix.family }} (shard ${{ matrix.shard }} of 3)
         env:
