@@ -153,7 +153,16 @@ jobs:
           brew install mosquitto
           bash scripts/start-mosquitto.sh
           # Each message as its topic, then its payload.
-          nohup mosquitto_sub -h 127.0.0.1 -t '#' -q 1 -F '%t %p' > "$RUNNER_TEMP/mqtt-messages.txt" 2>&1 &
+          messages="$RUNNER_TEMP/mqtt-messages.txt"
+          nohup mosquitto_sub -h 127.0.0.1 -t '#' -q 1 -F '%t %p' > "$messages" 2>&1 &
+          echo "MQTT_SUB_PID=$!" >> "$GITHUB_ENV"
+          # Ready once a probe makes it through the subscription into the file.
+          for i in $(seq 1 30); do
+            mosquitto_pub -h 127.0.0.1 -t ohe-ci/ready -m ready
+            grep -q '^ohe-ci/ready ' "$messages" && break
+            test "$i" -lt 30 || { echo "::error::mosquitto_sub never received the probe"; exit 1; }
+            sleep 1
+          done
           # xcodebuild strips the TEST_RUNNER_ prefix and hands the rest to the UI test
           # process, which reads OHE_UI_MQTT_BROKER.
           echo "TEST_RUNNER_OHE_UI_MQTT_BROKER=mqtt://127.0.0.1:1883" >> "$GITHUB_ENV"
@@ -188,6 +197,9 @@ jobs:
         if: steps.mqtt.outputs.here == 'true'
         run: |
           messages="$RUNNER_TEMP/mqtt-messages.txt"
+          # Stop the subscriber so everything it received is on disk before counting.
+          kill "$MQTT_SUB_PID" 2>/dev/null || true
+          while kill -0 "$MQTT_SUB_PID" 2>/dev/null; do sleep 1; done
           canaries="$(grep -c '"reason":"destinationTest"' "$messages" || true)"
           # A batch payload is NDJSON over several lines and ends in one footer line.
           batches="$(grep -c '"kind":"batch.footer"' "$messages" || true)"
