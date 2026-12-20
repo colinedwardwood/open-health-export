@@ -35,7 +35,18 @@ import TestSupport
         await stream.close()
     }
 
-    let (_, response) = try await URLSession.shared.data(from: server.origin)
-    #expect((response as? HTTPURLResponse)?.statusCode == 204)
+    // A raw request rather than URLSession, which Linux keeps in FoundationNetworking.
+    let after = POSIXByteStream(
+        endpoint: try StreamEndpoint.parse(
+            server.origin.absoluteString,
+            allowedHosts: ["127.0.0.1"],
+            allowInsecure: true
+        )
+    )
+    try await after.open()
+    try await after.send(Data("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".utf8))
+    let status = String(decoding: try await after.receive(max: 12), as: UTF8.self)
+    await after.close()
+    #expect(status == "HTTP/1.1 204", "\(status)")
     #expect(server.requests().count == resets + 1)
 }
