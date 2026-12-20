@@ -78,7 +78,7 @@ public final class LoopbackAcceptor: Sendable {
     /// waited out while it isn't blocked on its connection, such as a scripted delay.
     /// Called on the accept thread itself (a server freed by its own handler), it
     /// only marks the acceptor stopped: the thread ends when that handler returns.
-    /// Calling it again does nothing.
+    /// Any number of calls, from any threads at once, each return only after that.
     public func stop() {
         state.stop()
     }
@@ -107,16 +107,19 @@ private final class AcceptState: @unchecked Sendable {
     }
 
     func stop() {
-        let (first, onAcceptThread) = lock.withLock {
-            defer { stopped = true }
+        let onAcceptThread = lock.withLock {
             // Still open: the accept thread closes it only after clearing `client`,
             // under this lock.
             if !stopped, client >= 0 { _ = shutdown(client, Int32(SHUT_RDWR)) }
-            return (!stopped, Thread.current == thread)
+            stopped = true
+            return Thread.current == thread
         }
-        guard first, !onAcceptThread else { return }
-        // The thread wakes from `poll` at least every 100 ms to see `stopped`.
+        guard !onAcceptThread else { return }
+        // Every caller waits, not only the first, and passes the signal on, so each
+        // `stop` returns only once the thread has ended. The thread wakes from `poll`
+        // at least every 100 ms to see `stopped`.
         ended.wait()
+        ended.signal()
     }
 
     func acceptLoop(_ fd: Int32, _ handle: (Int32) -> Void) {

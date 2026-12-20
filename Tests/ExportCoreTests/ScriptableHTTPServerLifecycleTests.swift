@@ -118,3 +118,31 @@ private func connectedPeer(_ port: UInt16) -> Int32? {
     // Its `deinit` stopped it and waited for the thread, which closed the socket.
     #expect(connectedPeer(port) == nil, "the port still accepts connections")
 }
+
+/// Several `stop` calls at once each return only after the thread has ended, not
+/// just the first.
+@Test func concurrentStopsEachWaitForTheThreadToEnd() throws {
+    let (fd, port) = try #require(LoopbackListener.open())
+    let handling = DispatchSemaphore(value: 0)
+    let acceptor = LoopbackAcceptor(fd: fd, name: "ohe.test-acceptor") { _ in
+        handling.signal()
+        Thread.sleep(forTimeInterval: 0.3)
+    }
+    let peer = try #require(connectedPeer(port))
+    defer { close(peer) }
+    #expect(handling.wait(timeout: .now() + 10) == .success)
+    let earlyReturns = Counter()
+    DispatchQueue.concurrentPerform(iterations: 4) { _ in
+        acceptor.stop()
+        if acceptor.isRunning { earlyReturns.increment() }
+    }
+    #expect(earlyReturns.value == 0, "a stop returned while the thread was still running")
+}
+
+/// `@unchecked Sendable`: `count` is only touched under `lock`.
+private final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func increment() { lock.withLock { count += 1 } }
+    var value: Int { lock.withLock { count } }
+}
