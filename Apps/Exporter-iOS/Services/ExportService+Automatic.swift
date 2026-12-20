@@ -25,15 +25,44 @@ import WireFormat
 /// The automatic fan-out: one page per type to every destination the trigger allows,
 /// the scheduled full reconcile, and the queue and trailing-reconcile follow-ups.
 extension ExportService {
+    /// One pass's lines, plus what the Shortcut needs to tell a
+    /// locked device from a partial delivery (#278): the outcomes each destination
+    /// produced itself (never the combined fallback) and the destinations that could
+    /// not be rebuilt, with why.
+    struct OnePagePass {
+        var lines: [String]
+        /// Each type's combined outcome, without the trailing-reconcile lines.
+        var kinds: [RunOutcome.Kind] = []
+        var attemptedKindsByDestination: [String: [RunOutcome.Kind]] = [:]
+        var unreconstructed: [String: ErrorClass] = [:]
+
+        /// Whether the lock held back everything this pass tried (#278).
+        var everyDestinationLocked: Bool {
+            CombinedExportSummary.everyDestinationLocked(
+                combined: kinds,
+                attempted: attemptedKindsByDestination,
+                unreconstructed: unreconstructed
+            )
+        }
+    }
+
     func runOnePageEachMetric(
+        metrics: [MetricID]? = nil,
+        trigger: RunTrigger = .manual,
+        onProgress: (@Sendable (Int, Int) async -> Void)? = nil
+    ) async throws -> [String] {
+        try await runOnePagePass(metrics: metrics, trigger: trigger, onProgress: onProgress).lines
+    }
+
+    func runOnePagePass(
         metrics: [MetricID]? = nil,
         trigger: RunTrigger = .manual,
         windowHours: Int? = nil,
         onProgress: (@Sendable (Int, Int) async -> Void)? = nil
-    ) async throws -> [String] {
+    ) async throws -> OnePagePass {
         let plannedIDs = plannedDestinations(trigger: trigger)
         guard !plannedIDs.isEmpty else {
-            return [ExportPlan.manualOnlyExportLine]
+            return OnePagePass(lines: [ExportPlan.manualOnlyExportLine])
         }
         defer {
             for destinationID in plannedIDs {
@@ -79,7 +108,10 @@ extension ExportService {
             )
         }
         guard !destinations.isEmpty else {
-            return ["blocked: No destination could be reconstructed for this export."]
+            return OnePagePass(
+                lines: ["blocked: No destination could be reconstructed for this export."],
+                unreconstructed: unreconstructed
+            )
         }
         let scopes = destinations.compactMap(\.scope)
         for scope in scopes {
@@ -135,6 +167,7 @@ extension ExportService {
         var lines: [String] = []
         var kinds: [RunOutcome.Kind] = []
         var kindsByDestination: [String: [RunOutcome.Kind]] = [:]
+        var attemptedKindsByDestination: [String: [RunOutcome.Kind]] = [:]
         for (index, metric) in metrics.enumerated() {
             await onProgress?(index + 1, metrics.count)
             let primary = destinations[0]
@@ -174,9 +207,14 @@ extension ExportService {
                 // failed because an unrelated server was unreachable.
                 // A fan-out that reported rows owed this metric only to the destinations
                 // it has rows for; the others were not part of it (#278).
-                guard let own = result.kind(for: destination.id)
-                    ?? (result.destinations.isEmpty ? outcome.kind : nil)
+                let attempted = result.kind(for: destination.id)
+                guard let own = attempted ?? (result.destinations.isEmpty ? outcome.kind : nil)
                 else { continue }
+                // What this destination produced itself, never the combined fallback:
+                // the Shortcut's lock check reads these (#278).
+                if let attempted {
+                    attemptedKindsByDestination[destination.id, default: []].append(attempted)
+                }
                 kindsByDestination[destination.id, default: []].append(own)
                 await notifyIfFailed(
                     own,
@@ -258,7 +296,12 @@ extension ExportService {
         reloadStatusWidget()
         lines.insert(CombinedExportSummary.copy(kinds), at: 0)
         lines.append("Files: \(dest?.path ?? scratch.path)")
-        return lines
+        return OnePagePass(
+            lines: lines,
+            kinds: kinds,
+            attemptedKindsByDestination: attemptedKindsByDestination,
+            unreconstructed: unreconstructed
+        )
     }
 
     /// O-9: a low-priority full reconcile on a daily cadence, skipped when the
