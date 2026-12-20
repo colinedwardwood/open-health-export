@@ -114,3 +114,13 @@ import Watchdog
         unreconstructed: ["https": .deviceLocked]
     ))
 }
+
+/// A one-destination run has no per-destination rows: its combined outcome is that
+/// destination's own, so a lone locked destination still reads as locked.
+@Test func aLoneDestinationAnswersWithTheCombinedOutcome() {
+    #expect(CombinedExportSummary.attemptedKind(own: nil, combined: .blockedDeviceLocked, destinations: 1) == .blockedDeviceLocked)
+    #expect(CombinedExportSummary.attemptedKind(own: nil, combined: .blockedDeviceLocked, destinations: 2) == nil)
+    #expect(CombinedExportSummary.attemptedKind(own: .success, combined: .blockedDeviceLocked, destinations: 2) == .success)
+    let lone = ["mqtt": [CombinedExportSummary.attemptedKind(own: nil, combined: .blockedDeviceLocked, destinations: 1)!]]
+    #expect(CombinedExportSummary.everyDestinationLocked(attempted: lone))
+}

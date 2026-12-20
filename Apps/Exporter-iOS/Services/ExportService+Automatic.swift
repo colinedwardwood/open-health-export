@@ -84,8 +84,8 @@ extension ExportService {
                 // An enabled destination whose configuration or credential can no
                 // longer be rebuilt is not exporting, and saying nothing would let
                 // the other destinations' success stand in for it.
-                unreconstructed[destinationID] =
-                    (error as? DestinationSendError)?.errorClass ?? .internalFault
+                // A locked keychain is the lock, not a fault (#218), as at launch.
+                unreconstructed[destinationID] = LaunchFailureRecorder.errorClass(for: error)
             }
         }
         for (destinationID, errorClass) in unreconstructed.sorted(by: { $0.key < $1.key }) {
@@ -193,11 +193,14 @@ extension ExportService {
                 // A destination answers for itself. Reporting the combined outcome
                 // against every sink told people a working archive folder had
                 // failed because an unrelated server was unreachable.
-                let attempted = result.kind(for: destination.id)
-                if let attempted {
+                if let attempted = CombinedExportSummary.attemptedKind(
+                    own: result.kind(for: destination.id),
+                    combined: outcome.kind,
+                    destinations: destinations.count
+                ) {
                     attemptedKindsByDestination[destination.id, default: []].append(attempted)
                 }
-                let own = attempted ?? outcome.kind
+                let own = result.kind(for: destination.id) ?? outcome.kind
                 kindsByDestination[destination.id, default: []].append(own)
                 await notifyIfFailed(
                     own,

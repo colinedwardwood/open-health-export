@@ -32,6 +32,17 @@ public enum CombinedExportSummary {
         return .successNothingDue
     }
 
+    /// The outcome a destination produced itself for one type, for `everyDestinationLocked`.
+    /// A one-destination run reports no per-destination rows, so its combined outcome
+    /// is that destination's own; with several, a missing row means not attempted.
+    public static func attemptedKind(
+        own: RunOutcome.Kind?,
+        combined: RunOutcome.Kind,
+        destinations: Int
+    ) -> RunOutcome.Kind? {
+        own ?? (destinations == 1 ? combined : nil)
+    }
+
     /// #218: a Shortcut reports a locked device only when every destination that took
     /// part was held back by the lock. Each type's combined outcome is locked as soon as
     /// any one destination is, so it can't tell this apart from a run where another
