@@ -97,13 +97,11 @@ public final class URLSessionHTTPTransport: HTTPTransport, @unchecked Sendable {
             || hostClass == .linkLocal
         guard privateApproved else { return url }
         let resolver = self.resolver
-        let address = try await Task.detached {
-            try ConnectTimeAddressGate.connectionAddress(
-                host: host,
-                policy: .requireLocal,
-                resolver: resolver
-            )
-        }.value
+        let address = try await ConnectTimeAddressGate.connectionAddress(
+            host: host,
+            policy: .requireLocal,
+            resolver: resolver
+        )
         guard scheme == "http" else { return url }
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             throw EgressError.invalidURL
