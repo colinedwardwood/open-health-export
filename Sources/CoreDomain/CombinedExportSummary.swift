@@ -32,6 +32,27 @@ public enum CombinedExportSummary {
         return .successNothingDue
     }
 
+    /// #278: a Shortcut reports a locked device only when the lock held back everything.
+    /// - `combined`: each type's combined outcome. All must be locked. This alone also
+    ///   covers a locked Health read and a one-destination run, which record no
+    ///   per-destination rows.
+    /// - `attempted`: outcomes a destination produced itself. Any that isn't locked (one
+    ///   destination delivered while another was locked) means the device wasn't the
+    ///   whole story: a combined outcome is locked as soon as any destination is.
+    ///   A destination that didn't cover a type, or only queued it, has no entry.
+    /// - `unreconstructed`: destinations that could not be rebuilt, with why. Only a
+    ///   rebuild that failed for the lock counts as locked.
+    public static func everyDestinationLocked(
+        combined: [RunOutcome.Kind],
+        attempted: [String: [RunOutcome.Kind]] = [:],
+        unreconstructed: [String: ErrorClass] = [:]
+    ) -> Bool {
+        guard !combined.isEmpty || !unreconstructed.isEmpty else { return false }
+        return combined.allSatisfy { $0 == .blockedDeviceLocked }
+            && attempted.values.joined().allSatisfy { $0 == .blockedDeviceLocked }
+            && unreconstructed.values.allSatisfy { $0 == .deviceLocked }
+    }
+
     /// UX-38: Shortcut and Control Centre branches. Distinct from snapshot `kind`
     /// so a sent-unconfirmed ack does not collapse into Partial.
     public static func shortcutKind(_ outcomes: [RunOutcome.Kind]) -> String {
