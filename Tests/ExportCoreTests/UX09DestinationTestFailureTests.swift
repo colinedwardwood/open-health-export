@@ -437,6 +437,18 @@ private func mqttsBroker() throws -> MQTTDestination {
     #expect(await pipe.closes == 1)
 }
 
+/// #265: a companion test that stops part-way closes its connection instead of leaving
+/// the Mac to time it out, and the socket pipe passes the close on to its stream.
+@Test func aCompanionDestinationTestClosesItsConnection() async throws {
+    let pipe = ThrowingCompanionPipe()
+    _ = await CompanionDestinationTest.run(pipe: pipe, installationID: "phone", canary: Data("c".utf8))
+    #expect(await pipe.closes == 1)
+
+    let stream = CloseCountingStream()
+    await ByteStreamCompanionPipe(stream: stream).close()
+    #expect(await stream.closes == 1)
+}
+
 private func mqttPlain() throws -> MQTTDestination {
     try MQTTDestination(
         urlString: "mqtt://broker.example:1883",
@@ -518,6 +530,8 @@ private actor ConnackThenFailMQTTPipe: MQTTBytePipe {
 }
 
 private actor ThrowingCompanionPipe: CompanionBytePipe {
+    private(set) var closes = 0
+
     func send(_ data: Data) async throws {
         throw EgressError.transport("connect")
     }
@@ -525,6 +539,19 @@ private actor ThrowingCompanionPipe: CompanionBytePipe {
     func receive(max: Int) async throws -> Data {
         Data()
     }
+
+    func close() async { closes += 1 }
+}
+
+/// A stream that only counts closes, for the companion pipe's forwarding.
+private actor CloseCountingStream: ByteStream {
+    private(set) var closes = 0
+
+    func open() async throws {}
+    func send(_ data: Data) async throws {}
+    func receive(max: Int) async throws -> Data { Data() }
+    func close() async { closes += 1 }
+    func identity() async -> TLSIdentity? { nil }
 }
 
 private actor HelloThenThrowCompanionPipe: CompanionBytePipe {

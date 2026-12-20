@@ -11,6 +11,12 @@ import WireFormat
 public protocol CompanionBytePipe: Sendable {
     func send(_ data: Data) async throws
     func receive(max: Int) async throws -> Data
+    /// Drops the connection, so the next send opens a fresh one.
+    func close() async
+}
+
+public extension CompanionBytePipe {
+    func close() async {}
 }
 
 public enum CompanionError: Error, Equatable {
