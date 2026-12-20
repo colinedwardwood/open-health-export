@@ -18,6 +18,29 @@ public enum MQTTDestinationTest {
         observedAt: String = "1970-01-01T00:00:00Z",
         onProgress: DestinationTestProgress? = nil
     ) async -> DestinationTestReport {
+        let report = await steps(
+            destination: destination,
+            pipe: pipe,
+            canary: canary,
+            pin: pin,
+            observedAt: observedAt,
+            onProgress: onProgress
+        )
+        // A test that stops part-way leaves the connection open; the broker may hold it
+        // until its keep-alive runs out (#257). A passed test already closed it on
+        // DISCONNECT, and a second close does nothing.
+        await pipe.close()
+        return report
+    }
+
+    private static func steps(
+        destination: MQTTDestination,
+        pipe: any MQTTBytePipe,
+        canary: Data,
+        pin: PinRecord?,
+        observedAt: String,
+        onProgress: DestinationTestProgress?
+    ) async -> DestinationTestReport {
         let plan = DestinationTestPlan.mqtt(
             scheme: destination.url.scheme,
             confirmsDelivery: destination.confirmsDelivery,

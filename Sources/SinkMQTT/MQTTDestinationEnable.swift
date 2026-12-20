@@ -164,18 +164,20 @@ public enum MQTTDestinationEnable {
         } else {
             observed = await pipe.identity()
         }
-        if destination.url.scheme?.lowercased() == "mqtts" {
-            guard let observed else {
-                throw EgressError.transport("mqtts destination returned no TLS identity")
-            }
-            // #66: the test sends CONNECT with the broker credentials. Stop first unless
-            // the system trusts this certificate or the person confirmed this exact one.
-            guard TrustConfirmation.permits(observed, confirmedLeafSPKISha256: confirmedLeafSPKISha256) else {
-                throw TrustConfirmation.required(observed)
-            }
-            try setup.recordPin(from: observed, at: emittedAt, policy: pinPolicy)
-        } else {
-            try setup.pinWithoutTLS()
+        do {
+            try pin(
+                &setup,
+                observed: observed,
+                destination: destination,
+                emittedAt: emittedAt,
+                pinPolicy: pinPolicy,
+                confirmedLeafSPKISha256: confirmedLeafSPKISha256
+            )
+        } catch {
+            // Asking for the identity opened the connection; don't leave it open while the
+            // person decides whether to trust the certificate (#257).
+            await pipe.close()
+            throw error
         }
         let report = await MQTTDestinationTest.run(
             destination: destination,
@@ -187,5 +189,27 @@ public enum MQTTDestinationEnable {
         )
         try setup.recordTest(report)
         return (setup, observed, canary, report)
+    }
+    private static func pin(
+        _ setup: inout DestinationSetup,
+        observed: TLSIdentity?,
+        destination: MQTTDestination,
+        emittedAt: String,
+        pinPolicy: PinPolicy,
+        confirmedLeafSPKISha256: String?
+    ) throws {
+        guard destination.url.scheme?.lowercased() == "mqtts" else {
+            try setup.pinWithoutTLS()
+            return
+        }
+        guard let observed else {
+            throw EgressError.transport("mqtts destination returned no TLS identity")
+        }
+        // #66: the test sends CONNECT with the broker credentials. Stop first unless
+        // the system trusts this certificate or the person confirmed this exact one.
+        guard TrustConfirmation.permits(observed, confirmedLeafSPKISha256: confirmedLeafSPKISha256) else {
+            throw TrustConfirmation.required(observed)
+        }
+        try setup.recordPin(from: observed, at: emittedAt, policy: pinPolicy)
     }
 }
