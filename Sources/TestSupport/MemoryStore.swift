@@ -471,6 +471,20 @@ public final class MemoryTransaction: StateTransaction {
         return pinned
     }
 
+    public func repinDayZone(_ zone: String) throws {
+        cursors = [:]
+        census = [:]
+        dirty = [:]
+        emittedIndex = [:]
+        backfillCheckpoints = [:]
+        anchorHolds = [:]
+        gaps = []
+        indexHorizonDay = nil
+        verifiedThroughDays = [:]
+        currentDaySent = [:]
+        dayZone = zone
+    }
+
     public func loadAggregateEmitSeq(bucketKey: String) throws -> Int? {
         aggregateEmitSeq[bucketKey]
     }

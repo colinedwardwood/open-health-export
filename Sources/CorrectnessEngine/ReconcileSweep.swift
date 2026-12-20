@@ -177,12 +177,14 @@ public struct ReconcileSweep: Sendable {
         includeRaw: Bool = true
     ) async throws -> RunOutcome {
         try await MetricRunGate.shared.holding(metric) {
-            try await runHoldingGate(
-                days: days,
-                throughDay: throughDay,
-                reason: reason,
-                includeRaw: includeRaw
-            )
+            try await DayZone.ifPinned(temporal, in: store) {
+                try await runHoldingGate(
+                    days: days,
+                    throughDay: throughDay,
+                    reason: reason,
+                    includeRaw: includeRaw
+                )
+            }
         }
     }
 
