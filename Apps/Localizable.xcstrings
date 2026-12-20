@@ -6839,6 +6839,17 @@
           }
         }
       }
+    },
+    "Nothing more is sent here. Its saved password, token or certificate is deleted from this device. Data already sent stays where it is.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing more is sent here. Its saved password, token or certificate is deleted from this device. Data already sent stays where it is."
+          }
+        }
+      }
     }
   }
 }

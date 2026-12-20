@@ -54,6 +54,8 @@ private struct MemorySetupFiles: DestinationSetupFiles {
     }
     func mqttRecord() -> MQTTVerificationRecord? { state.with { $0.mqtt } }
     func writeMQTTRecord(_ record: MQTTVerificationRecord) throws { state.with { $0.mqtt = record } }
+    func removeHTTPSRecord(_ destinationID: String) throws { state.with { $0.https[destinationID] = nil } }
+    func removeMQTTRecord() throws { state.with { $0.mqtt = nil } }
     func writeMQTTClientCertificate(_ pkcs12: Data?) throws {
         state.with {
             $0.clientCertificate = pkcs12
@@ -694,4 +696,77 @@ private func pendingMQTT(
     let document = String(decoding: try await harness.service.portableConfigurationDocument(), as: UTF8.self)
     #expect(!document.contains("secret-token"))
     #expect(!document.contains("broker-pass"))
+}
+
+// MARK: Removal (#215)
+
+
+@Test func removingMQTTLeavesNoCredentialsRecordCertificateObligationsOrStatus() async throws {
+    let harness = Harness()
+    try harness.configureScope("mqtt")
+    _ = await harness.service.stageMQTT(pendingMQTT())
+    _ = try await harness.service.confirmMQTT()
+    let keychain = harness.state.secrets(IdentifierRoot.qualified("mqtt"))
+    #expect(try await keychain.load(SecretHandle(rawValue: "mqtt_password")) == Array("broker-pass".utf8))
+    let (shared, sharedTo) = try owedFanoutBatch("shared", to: ["mqtt", "https"], metric: heartRate)
+    let (alone, aloneTo) = try owedFanoutBatch("alone", to: ["mqtt"], metric: heartRate)
+    try await harness.store.transact {
+        try $0.enqueueFanout(shared, destinations: sharedTo)
+        try $0.enqueueFanout(alone, destinations: aloneTo)
+    }
+
+    try await harness.service.removeNetworkDestination("mqtt")
+
+    for handle in ["mqtt_password", "mqtt_pkcs12_password"] {
+        await #expect(throws: SecretStoreError.notFound) {
+            try await keychain.load(SecretHandle(rawValue: handle))
+        }
+    }
+    #expect(harness.state.with { $0.mqtt } == nil)
+    #expect(harness.state.with { $0.clientCertificate } == nil)
+    #expect(harness.state.with { $0.snapshots["mqtt"] } == nil)
+    let owed = try await harness.store.transact {
+        try $0.pendingDeliveries(destinationID: DestinationID(rawValue: "mqtt"), limit: 10)
+    }
+    #expect(owed.isEmpty)
+    // The batch only MQTT was owed is released; the one HTTPS still needs stays.
+    #expect(try await harness.store.transact { try $0.pendingBatches().map(\.id.rawValue) } == ["shared"])
+    #expect(
+        try await harness.store.transact {
+            try $0.pendingDeliveries(destinationID: DestinationID(rawValue: "https"), limit: 10)
+        }.map(\.batch.id.rawValue) == ["shared"]
+    )
+
+    // Removing again finds nothing left and does not fail.
+    try await harness.service.removeNetworkDestination("mqtt")
+}
+
+@Test func removingAWebhookDeletesItsBearerAndWebhookID() async throws {
+    let harness = Harness()
+    try harness.configureScope("home-assistant")
+    _ = await harness.service.stageHTTPS(
+        pendingHTTPS(destinationID: "home-assistant", label: "Home Assistant", webhookID: "hook-1")
+    )
+    _ = try await harness.service.confirmHTTPS()
+    let keychain = harness.state.secrets(DestinationRepository.keychainService("home-assistant"))
+    #expect(try await keychain.load(SecretHandle(rawValue: "webhook-id")) == Array("hook-1".utf8))
+
+    try await harness.service.removeNetworkDestination("home-assistant")
+
+    for handle in ["bearer", "webhook-id"] {
+        await #expect(throws: SecretStoreError.notFound) {
+            try await keychain.load(SecretHandle(rawValue: handle))
+        }
+    }
+    #expect(harness.state.with { $0.https["home-assistant"] } == nil)
+    #expect(harness.state.with { $0.snapshots["home-assistant"] } == nil)
+}
+
+@Test func removalRefusesDestinationsWithTheirOwnRemoval() async throws {
+    let harness = Harness()
+    for id in ["local-file", "companion", "otlp"] {
+        await #expect(throws: SetupError.notEnabled) {
+            try await harness.service.removeNetworkDestination(id)
+        }
+    }
 }

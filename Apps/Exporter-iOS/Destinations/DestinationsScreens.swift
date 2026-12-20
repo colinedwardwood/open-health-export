@@ -286,6 +286,7 @@ struct DestinationDetailScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var setup = FilesSetupModel()
     @State private var confirmingRemove = false
+    @State private var removalError: UserFacingErrorObject?
     @State private var automatic = true
 
     var body: some View {
@@ -333,6 +334,13 @@ struct DestinationDetailScreen: View {
             } footer: {
                 SectionFooter("When this is off, this destination only receives data when you tap Export now.")
             }
+            if let removalError {
+                // #215: a removal that stopped part-way says why; Remove again
+                // finishes it, since every step is safe to repeat.
+                Section {
+                    ErrorCard(error: removalError, identifier: "detail-remove-error")
+                }
+            }
             if removal != nil {
                 Section {
                     if destinationID == "local-file" {
@@ -355,7 +363,19 @@ struct DestinationDetailScreen: View {
         ) {
             Button("Remove", role: .destructive) {
                 Task {
-                    await removal?.perform()
+                    removalError = nil
+                    do {
+                        try await removal?.perform()
+                    } catch {
+                        removalError = UserFacingFailure.object(
+                            for: error,
+                            destinationLabel: DestinationRepository.label(destinationID)
+                        )
+                        model.refreshStatus()
+                        return
+                    }
+                    // Health observers run only while an automatic destination remains.
+                    await AppLifecycleCoordinator.shared.startObserversIfEligible()
                     model.refreshStatus()
                     dismiss()
                 }
@@ -365,9 +385,14 @@ struct DestinationDetailScreen: View {
         }
     }
 
-    /// What Remove does for this destination, chosen once. Only the OTLP collector and
-    /// the local folder can be removed from here.
+    /// What Remove does for this destination, chosen once. The Mac companion is
+    /// forgotten from its own pairing screen instead.
     private var removal: RemoveAction? {
+        if DestinationSetupService.removableNetworkDestinationIDs.contains(destinationID) {
+            return RemoveAction(
+                message: "Nothing more is sent here. Its saved password, token or certificate is deleted from this device. Data already sent stays where it is."
+            ) { [destinationID] in try await AppDestinationSetup.removeNetworkDestination(destinationID) }
+        }
         #if !OHE_OBS25_SIZE_BASELINE
         if destinationID == DestinationSetupService.otlpDestinationID {
             return RemoveAction(
@@ -378,11 +403,11 @@ struct DestinationDetailScreen: View {
         guard destinationID == "local-file" else { return nil }
         return RemoveAction(
             message: "Files already exported stay in the folder. Nothing more is written there."
-        ) { try? AppDestinationSetup.removeLocalFile() }
+        ) { try await AppDestinationSetup.removeLocalFile() }
     }
 }
 
 private struct RemoveAction {
     let message: LocalizedStringKey
-    let perform: () async -> Void
+    let perform: () async throws -> Void
 }

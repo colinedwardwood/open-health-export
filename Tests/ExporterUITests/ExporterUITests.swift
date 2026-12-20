@@ -361,6 +361,54 @@ final class ExporterUITests: XCTestCase {
         XCTAssertTrue(error.waitForExistence(timeout: uiWait))
     }
 
+    /// #215: an MQTT destination can be removed from its detail screen, and the list
+    /// is empty afterwards. It needs a broker to save against, so it runs only where
+    /// OHE_UI_MQTT_BROKER names one.
+    func testRemovingAnMQTTDestinationEmptiesTheList() throws {
+        guard let broker = ProcessInfo.processInfo.environment["OHE_UI_MQTT_BROKER"] else { return }
+        app.terminate()
+        app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1"]
+        app.launchArguments = [
+            "-ohe.disclosureAcknowledged", "true",
+            "-ohe.appPrivacyGateEnabled", "false",
+        ]
+        app.launch()
+        app.tabBars.buttons["Destinations"].tap()
+        let add = app.buttons["destinations-add"]
+        XCTAssertTrue(add.waitForExistence(timeout: uiWait))
+        add.tap()
+        let mqtt = app.buttons["add-mqtt"]
+        XCTAssertTrue(mqtt.waitForExistence(timeout: uiWait))
+        mqtt.tap()
+        type(broker, into: app.textFields["network-address"])
+        dismissKeyboard()
+        let plain = app.switches["network-plain-http"]
+        XCTAssertTrue(plain.waitForExistence(timeout: uiWait))
+        if plain.value as? String != "1" { plain.switches.firstMatch.tap() }
+        let test = app.buttons["network-test"]
+        XCTAssertTrue(test.waitForEnabled(timeout: uiWait))
+        test.tap()
+        let card = identified("network-confirm-card")
+        for _ in 0 ..< 8 where !card.exists { app.swipeUp() }
+        XCTAssertTrue(card.waitForExistence(timeout: 60), visibleIdentifiers().joined(separator: ","))
+        let save = app.buttons["network-save"]
+        XCTAssertTrue(save.waitForEnabled(timeout: uiWait))
+        save.tap()
+
+        let row = app.buttons["destinations-row-mqtt"]
+        XCTAssertTrue(row.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
+        row.tap()
+        let remove = app.buttons["detail-remove"]
+        for _ in 0 ..< 4 where !remove.exists { app.swipeUp() }
+        XCTAssertTrue(remove.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
+        remove.tap()
+        let confirm = app.buttons["Remove"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: uiWait))
+        confirm.tap()
+        XCTAssertTrue(identified("destinations-empty").waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
+        XCTAssertFalse(app.buttons["destinations-row-mqtt"].exists)
+    }
+
     /// #48: the webhook's caveat and example automation come before configuration,
     /// the address is said back, and a server that can't be found fails at its step.
     func testHomeAssistantWebhookWarnsFirstAndNamesTheFailedStep() throws {
