@@ -210,45 +210,6 @@ public struct HomeAssistantPublishing: Sendable {
     }
 }
 
-/// One delivery at a time on a pipe. Runs of different metrics can overlap on one
-/// destination, and each delivery closes the connection when it ends, so without this a
-/// delivery could close a connection another one is still publishing on.
-actor MQTTPipeGate {
-    private var busy = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func acquire() async {
-        guard busy else {
-            busy = true
-            return
-        }
-        await withCheckedContinuation { waiters.append($0) }
-    }
-
-    /// Hands the pipe straight to the next waiter, in arrival order.
-    func release() {
-        if waiters.isEmpty {
-            busy = false
-        } else {
-            waiters.removeFirst().resume()
-        }
-    }
-
-    func run<T: Sendable>(_ body: @Sendable () async throws -> T) async throws -> T {
-        await acquire()
-        do {
-            // A delivery cancelled while it waited its turn must not publish when it gets it.
-            try Task.checkCancellation()
-            let result = try await body()
-            release()
-            return result
-        } catch {
-            release()
-            throw error
-        }
-    }
-}
-
 /// The retained messages this sink has already published, by topic. A retained message
 /// stays on the broker, so a run sends the Home Assistant device config and status once,
 /// not after each of its batches: every one makes Home Assistant rediscover the device
@@ -271,7 +232,7 @@ public struct MQTTSink: DestinationSink, Sendable {
     public var pipe: any MQTTBytePipe
     public var meteredPolicy: MeteredNetworkPolicy
     public var pathConditions: NetworkPathConditions
-    private let gate = MQTTPipeGate()
+    private let gate = PipeGate()
     private let retained = RetainedMessagesSent()
 
     public init(

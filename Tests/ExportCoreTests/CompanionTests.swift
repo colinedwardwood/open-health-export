@@ -114,6 +114,81 @@ import WireFormat
     #expect(second.accepted == 1)
 }
 
+/// Answers the first hello with a reject, then hands over to `broker`; counts closes.
+private actor RejectsFirstHello: CompanionBytePipe {
+    let broker = LoopbackCompanionBroker()
+    private var rejected = false
+    private var pending = Data()
+    private(set) var closes = 0
+
+    func send(_ data: Data) async throws {
+        if rejected { return try await broker.send(data) }
+        rejected = true
+        pending = try CompanionMessage.reject(errorClass: "busy", detail: "busy", retryable: true).encodedFrame()
+    }
+
+    func receive(max: Int) async throws -> Data {
+        if !pending.isEmpty {
+            defer { pending = Data() }
+            return pending
+        }
+        return try await broker.receive(max: max)
+    }
+
+    func close() async { closes += 1 }
+}
+
+/// A delivery that fails part-way closes its connection, so the next batch starts a fresh
+/// exchange instead of reading what the Mac had left; one that succeeds keeps it.
+@Test func aFailedCompanionDeliveryClosesItsConnection() async throws {
+    let (file, batchID, _) = try writeCompanionPayload()
+    let pipe = RejectsFirstHello()
+    let sink = CompanionSink(pipe: pipe, installationID: "phone", chunkSize: 32)
+    await #expect(throws: CompanionError.self) {
+        _ = try await sink.send(fileHandle: file.path, idempotencyKey: batchID)
+    }
+    #expect(await pipe.closes == 1)
+    let receipt = try await sink.send(fileHandle: file.path, idempotencyKey: batchID)
+    #expect(receipt.accepted == 1)
+    #expect(await pipe.closes == 1)
+}
+
+/// Hands frames to `broker`, records the type of each frame sent, and slows every reply
+/// so that two unserialized deliveries would overlap.
+private actor FrameRecordingPipe: CompanionBytePipe {
+    let broker = LoopbackCompanionBroker()
+    private(set) var sent: [CompanionFrameType] = []
+
+    func send(_ data: Data) async throws {
+        if let (frame, _) = try CompanionFrame.decodePrefix(data) { sent.append(frame.type) }
+        try await broker.send(data)
+    }
+
+    func receive(max: Int) async throws -> Data {
+        try await Task.sleep(for: .milliseconds(20))
+        return try await broker.receive(max: max)
+    }
+}
+
+/// Two deliveries on one sink take turns: each exchange runs from its hello to its end
+/// before the next hello, so their frames never interleave and a failed one's close can't
+/// cut the other off.
+@Test func overlappingCompanionDeliveriesTakeTurnsOnTheConnection() async throws {
+    let (file, batchID, _) = try writeCompanionPayload()
+    let pipe = FrameRecordingPipe()
+    let sink = CompanionSink(pipe: pipe, installationID: "phone", chunkSize: 32)
+    async let first = sink.send(fileHandle: file.path, idempotencyKey: batchID)
+    async let second = sink.send(fileHandle: file.path, idempotencyKey: batchID)
+    _ = try await (first, second)
+    var exchanges: [[CompanionFrameType]] = []
+    for type in await pipe.sent {
+        if type == .hello { exchanges.append([]) }
+        exchanges[exchanges.count - 1].append(type)
+    }
+    #expect(exchanges.count == 2)
+    #expect(exchanges.allSatisfy { $0.filter { $0 == .offer }.count == 1 }, "\(exchanges)")
+}
+
 @Test func companionSinkRefusesMeteredPathBeforeAnyByte() async throws {
     let (file, batchID, _) = try writeCompanionPayload()
     let broker = LoopbackCompanionBroker()

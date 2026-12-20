@@ -33,6 +33,9 @@ public struct CompanionSink: DestinationSink, Sendable {
     public var traceparent: TraceparentEmission?
     public var meteredPolicy: MeteredNetworkPolicy
     public var pathConditions: NetworkPathConditions
+    /// Serializes this sink's deliveries. It guards the pipe only if no other sink uses
+    /// the same pipe, so give each sink a pipe of its own.
+    private let gate = PipeGate()
 
     public init(
         pipe: any CompanionBytePipe,
@@ -52,8 +55,23 @@ public struct CompanionSink: DestinationSink, Sendable {
 
     public func send(fileHandle: String, idempotencyKey: BatchID) async throws -> DeliveryReceipt {
         try MeteredNetworkGate.require(path: pathConditions, policy: meteredPolicy)
-        let file = URL(fileURLWithPath: fileHandle)
-        let payload = try Data(contentsOf: file)
+        // One exchange at a time on the pipe: two would interleave their frames, and a
+        // failed one closing the connection would cut off the other. The batch is read
+        // once it is this delivery's turn, so waiting ones hold no payload.
+        return try await gate.run {
+            let payload = try Data(contentsOf: URL(fileURLWithPath: fileHandle))
+            do {
+                return try await exchange(payload: payload, idempotencyKey: idempotencyKey)
+            } catch {
+                // A delivery that fails part-way leaves the Mac mid-exchange; its next frame
+                // would be read as the reply to the next batch's hello. Start that one afresh.
+                await pipe.close()
+                throw error
+            }
+        }
+    }
+
+    private func exchange(payload: Data, idempotencyKey: BatchID) async throws -> DeliveryReceipt {
         let count = NativeWire.countRecords(in: String(decoding: payload, as: UTF8.self))
         let digest = ContentSHA256.digest(payload)
         let offer = CompanionOffer(
