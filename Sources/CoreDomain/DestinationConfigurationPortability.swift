@@ -29,6 +29,8 @@ public enum DestinationConfigurationPortabilityError: Error, Sendable, Equatable
     case confirmationMismatch
     case invalidScopeDateRange
     case unsupportedDestinationKind(PortableDestinationKind)
+    case fileTooLarge(limitBytes: Int)
+    case tooManyDestinations(limit: Int)
 
     public var errorDescription: String? {
         switch self {
@@ -52,6 +54,10 @@ public enum DestinationConfigurationPortabilityError: Error, Sendable, Equatable
             "The export date range is invalid."
         case .unsupportedDestinationKind:
             "This destination kind does not have a setup path."
+        case .fileTooLarge:
+            "This file is too large to be a destination configuration file."
+        case .tooManyDestinations:
+            "The configuration file lists more destinations than this app can import."
         }
     }
 }
@@ -217,7 +223,15 @@ public struct DestinationConfigurationDocument: Sendable, Codable, Equatable {
         return try encoder.encode(canonical)
     }
 
+    /// SEC-18 (#117): a real file is a few kilobytes. Anything this big is refused
+    /// before it is parsed, so a huge file cannot stall the app.
+    public static let maxImportBytes = 256 * 1024
+    public static let maxImportDestinations = 32
+
     public static func reviewImport(_ data: Data) throws -> DestinationConfigurationImportReview {
+        guard data.count <= maxImportBytes else {
+            throw DestinationConfigurationPortabilityError.fileTooLarge(limitBytes: maxImportBytes)
+        }
         try rejectUnknownFields(in: data)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .millisecondsSince1970
@@ -240,6 +254,9 @@ public struct DestinationConfigurationDocument: Sendable, Codable, Equatable {
             throw DestinationConfigurationPortabilityError.unsupportedField(key)
         }
         guard let destinations = root["destinations"] as? [[String: Any]] else { return }
+        guard destinations.count <= maxImportDestinations else {
+            throw DestinationConfigurationPortabilityError.tooManyDestinations(limit: maxImportDestinations)
+        }
         let destinationKeys: Set<String> = [
             "sourceIdentifier", "displayName", "kind", "endpoint", "settings",
             "exportScope", "credentials",
