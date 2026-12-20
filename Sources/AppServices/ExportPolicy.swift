@@ -74,10 +74,11 @@ public struct ExportTuning: Sendable {
     }
 
     /// UX-29: HealthKit pages follow the owned export window so the next batch after a
-    /// 413 is smaller, and halve under thermal pressure.
-    public func samplePageLimit() -> Int {
+    /// 413 is smaller, and halve under thermal pressure. `windowHours` overrides the
+    /// owned window for one run, as the window Shortcut does (#218).
+    public func samplePageLimit(windowHours: Int? = nil) -> Int {
         SamplePaging.pageLimit(
-            windowHours: settings.exportWindowHours() ?? Self.defaultWindowHours,
+            windowHours: windowHours ?? settings.exportWindowHours() ?? Self.defaultWindowHours,
             thermalHalved: isThermalDeferred()
         )
     }

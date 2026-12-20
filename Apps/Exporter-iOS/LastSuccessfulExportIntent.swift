@@ -203,10 +203,12 @@ struct ExportTypeWindowIntent: AppIntent {
             }
             throw ShortcutExportError.destinationDisabled
         }
-        UserDefaults.standard.set(max(1, windowHours), forKey: SettingKey.exportWindowHours.rawValue)
+        // #218: the hours size this run only. The owned export window, which the 413
+        // shorten-window action writes, is left as it was.
         let lines = try await AppExport.service.runOnePageEachMetric(
             metrics: [MetricID(rawValue: metricIdentifier)],
-            trigger: .shortcut
+            trigger: .shortcut,
+            windowHours: windowHours
         )
         return .result(
             value: ShortcutExportKind.summarizing(ShortcutExportKind.kinds(fromExportLines: lines))
