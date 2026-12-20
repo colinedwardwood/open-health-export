@@ -22,7 +22,7 @@ private func uncancellableWait(seconds: Double) -> Task<Void, Never> {
     let clock = ContinuousClock()
     let start = clock.now
     let cancelledAt = Stamp()
-    let wait = uncancellableWait(seconds: 60)
+    let wait = uncancellableWait(seconds: 300)
     // The deadline's timer cancels the work, and the handler runs right there on the
     // timer's queue, so this stamp is when the deadline fired, whatever the pool is doing.
     let work = Task.detached {
@@ -34,14 +34,15 @@ private func uncancellableWait(seconds: Double) -> Task<Void, Never> {
     }
     await Deadline.wait(for: work, atMost: .milliseconds(100))
     let returned = clock.now - start
-    // The contract: the deadline fires on time, not when the work ends. On a loaded iOS
-    // simulator runner this timer has fired 11.8 s after a 100 ms deadline (#289), so
-    // the bound is 20 s: still a third of the 60 s the work takes.
+    // The contract: the deadline fires on time, not when the work ends. On loaded iOS
+    // simulator runners this timer has fired 11.8 s and 21.9 s after a 100 ms deadline
+    // (#289), so the work takes 300 s and the bound is 60 s: a fifth of the work, and
+    // nearly three times the slowest firing seen.
     let fired = try #require(cancelledAt.value, "the deadline never cancelled the work")
-    #expect(fired - start < .seconds(20))
+    #expect(fired - start < .seconds(60))
     // Getting the waiting task scheduled again is up to the runner (one loaded runner
-    // took 6.8 s); it only has to be well short of the 60 s the work takes.
-    #expect(returned < .seconds(30))
+    // took 6.8 s); it only has to be well short of the 300 s the work takes.
+    #expect(returned < .seconds(120))
 }
 
 private final class Stamp: @unchecked Sendable {
