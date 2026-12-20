@@ -53,7 +53,7 @@ public enum ErrorClassManifest {
         case .destinationUnreachable:
             return ErrorClassRecord(
                 userCopyKey: "error.destinationUnreachable",
-                userFacingCopy: "Couldn't reach this destination. Check its address, that it's running, and that this iPhone is on a network that can reach it.",
+                userFacingCopy: "Couldn't reach this destination. Check its address, that it's running, and that this device is on a network that can reach it.",
                 retryable: true,
                 blocksEnablement: false,
                 ledgerKind: "execute",
@@ -131,11 +131,11 @@ public enum ErrorClassManifest {
         case (.destinationUnreachable, "companion"):
             "Couldn't find your Mac on this network. Both devices need to be on the same network, the Mac needs to be awake, and the companion needs to be running on it."
         case (.destinationUnreachable, "mqtt"):
-            "Couldn't reach the MQTT broker. Check its address, that it's running, and that this iPhone is on a network that can reach it."
+            "Couldn't reach the MQTT broker. Check its address, that it's running, and that this device is on a network that can reach it."
         case (.destinationUnreachable, "https"):
-            "Couldn't reach the server. Check its address, that it's running, and that this iPhone is on a network that can reach it."
+            "Couldn't reach the server. Check its address, that it's running, and that this device is on a network that can reach it."
         case (.destinationUnreachable, "home-assistant"):
-            "Couldn't reach Home Assistant. Check its address, that it's running, and that this iPhone is on a network that can reach it."
+            "Couldn't reach Home Assistant. Check its address, that it's running, and that this device is on a network that can reach it."
         case (.localNetworkDenied, "companion"):
             "Local Network access is off for this app, so it cannot find your Mac. That is different from the Mac being asleep or on another network. Allow Local Network in Settings, then test again."
         default:

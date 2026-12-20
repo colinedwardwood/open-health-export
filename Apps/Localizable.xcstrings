@@ -3956,50 +3956,50 @@
         }
       }
     },
-    "Couldn't reach this destination. Check its address, that it's running, and that this iPhone is on a network that can reach it.": {
+    "Couldn't reach this destination. Check its address, that it's running, and that this device is on a network that can reach it.": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't reach this destination. Check its address, that it's running, and that this iPhone is on a network that can reach it."
+            "value": "Couldn't reach this destination. Check its address, that it's running, and that this device is on a network that can reach it."
           }
         }
       }
     },
-    "Couldn't reach the MQTT broker. Check its address, that it's running, and that this iPhone is on a network that can reach it.": {
+    "Couldn't reach the MQTT broker. Check its address, that it's running, and that this device is on a network that can reach it.": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't reach the MQTT broker. Check its address, that it's running, and that this iPhone is on a network that can reach it."
+            "value": "Couldn't reach the MQTT broker. Check its address, that it's running, and that this device is on a network that can reach it."
           }
         }
       }
     },
-    "Couldn't reach the server. Check its address, that it's running, and that this iPhone is on a network that can reach it.": {
+    "Couldn't reach the server. Check its address, that it's running, and that this device is on a network that can reach it.": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't reach the server. Check its address, that it's running, and that this iPhone is on a network that can reach it."
+            "value": "Couldn't reach the server. Check its address, that it's running, and that this device is on a network that can reach it."
           }
         }
       }
     },
-    "Couldn't reach Home Assistant. Check its address, that it's running, and that this iPhone is on a network that can reach it.": {
+    "Couldn't reach Home Assistant. Check its address, that it's running, and that this device is on a network that can reach it.": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't reach Home Assistant. Check its address, that it's running, and that this iPhone is on a network that can reach it."
+            "value": "Couldn't reach Home Assistant. Check its address, that it's running, and that this device is on a network that can reach it."
           }
         }
       }
