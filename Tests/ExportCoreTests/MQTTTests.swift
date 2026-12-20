@@ -296,13 +296,81 @@ import WireFormat
         topic: "ohe/health",
         homeAssistant: HomeAssistantPublishing(configuration: try haConfiguration(), now: { now })
     )
-    let pipe = FailingAfterFirstPublish(broker: LoopbackMQTTBroker())
+    let pipe = FailingPublishes(broker: LoopbackMQTTBroker(), fails: { $0 > 1 })
     let sink = MQTTSink(destination: destination, pipe: pipe)
     let receipt = try await sink.send(fileHandle: file.path, idempotencyKey: BatchID(rawValue: "b1"))
     #expect(receipt.accepted == 1)
     #expect(!receipt.currentDayShown)
     // The batch, then the discovery config that failed: discovery was attempted.
     #expect(await pipe.publishes == 2)
+}
+
+/// #258: the retained device config and status go out once per run, not after each batch;
+/// each one makes Home Assistant rediscover the device. State still follows every batch.
+@Test func mqttSinkPublishesTheRetainedConfigOncePerRun() async throws {
+    let now = haInstant()
+    let broker = LoopbackMQTTBroker()
+    let sink = MQTTSink(destination: try haMQTTDestination(now: now), pipe: broker)
+    let receipts = try await sendTodaysBatches(["b1", "b2"], now: now, via: sink)
+    #expect(receipts.map(\.currentDayShown) == [true, true])
+    #expect(await broker.published.map(\.topic) == [
+        "ohe/health",
+        "homeassistant/device/6b1c2d3e/config",
+        "ohe/6b1c2d3e/v1/status",
+        "ohe/6b1c2d3e/v1/state/heart_rate/mean/P1D",
+        "ohe/health",
+        "ohe/6b1c2d3e/v1/state/heart_rate/mean/P1D",
+    ])
+}
+
+/// At QoS 0 nothing confirms the broker kept the config, so every batch sends it again
+/// rather than risk a run where Home Assistant never sees it.
+@Test func mqttSinkAtQoS0SendsTheRetainedConfigWithEveryBatch() async throws {
+    let now = haInstant()
+    let broker = LoopbackMQTTBroker()
+    let sink = MQTTSink(destination: try haMQTTDestination(now: now, qos: .atMostOnce), pipe: broker)
+    _ = try await sendTodaysBatches(["b1", "b2"], now: now, via: sink)
+    let configs = await broker.published.filter { $0.topic == "homeassistant/device/6b1c2d3e/config" }
+    #expect(configs.count == 2)
+}
+
+/// A config publish that failed is not counted as sent: the next batch sends it again.
+@Test func mqttSinkResendsTheRetainedConfigAfterItFailed() async throws {
+    let now = haInstant()
+    let broker = LoopbackMQTTBroker()
+    let sink = MQTTSink(
+        destination: try haMQTTDestination(now: now),
+        pipe: FailingPublishes(broker: broker, fails: { $0 == 2 })
+    )
+    _ = try await sendTodaysBatches(["b1", "b2"], now: now, via: sink)
+    #expect(await broker.published.map(\.topic) == [
+        "ohe/health",
+        "ohe/health",
+        "homeassistant/device/6b1c2d3e/config",
+        "ohe/6b1c2d3e/v1/status",
+        "ohe/6b1c2d3e/v1/state/heart_rate/mean/P1D",
+    ])
+}
+
+private func haMQTTDestination(now: Date, qos: MQTTQoS = .atLeastOnce) throws -> MQTTDestination {
+    try MQTTDestination(
+        urlString: "mqtts://broker.example:8883",
+        allowedHosts: ["broker.example"],
+        clientID: "c1",
+        topic: "ohe/health",
+        qos: qos,
+        homeAssistant: HomeAssistantPublishing(configuration: try haConfiguration(), now: { now })
+    )
+}
+
+/// Sends one batch per id, each holding today's heart rate.
+private func sendTodaysBatches(_ ids: [String], now: Date, via sink: MQTTSink) async throws -> [DeliveryReceipt] {
+    var receipts: [DeliveryReceipt] = []
+    for id in ids {
+        let file = try writeMQTTBatch(try haAggregateBatch(days: [("2024-01-01", 64, 1)], now: now))
+        receipts.append(try await sink.send(fileHandle: file.path, idempotencyKey: BatchID(rawValue: id)))
+    }
+    return receipts
 }
 
 /// A removal cancelled at the Delete everything deadline publishes nothing afterwards.
@@ -412,18 +480,22 @@ private actor FailingDisconnect: MQTTBytePipe {
 }
 
 /// Lets the batch PUBLISH through, then fails every later PUBLISH.
-private actor FailingAfterFirstPublish: MQTTBytePipe {
+/// Fails each PUBLISH whose number (from 1) `fails` picks; every other packet reaches
+/// `broker`.
+private actor FailingPublishes: MQTTBytePipe {
     let broker: LoopbackMQTTBroker
+    let fails: @Sendable (Int) -> Bool
     private(set) var publishes = 0
 
-    init(broker: LoopbackMQTTBroker) {
+    init(broker: LoopbackMQTTBroker, fails: @escaping @Sendable (Int) -> Bool) {
         self.broker = broker
+        self.fails = fails
     }
 
     func send(_ data: Data) async throws {
         if data.first.map({ $0 >> 4 }) == 3 {
             publishes += 1
-            if publishes > 1 { throw MQTTError.truncated }
+            if fails(publishes) { throw MQTTError.truncated }
         }
         try await broker.send(data)
     }

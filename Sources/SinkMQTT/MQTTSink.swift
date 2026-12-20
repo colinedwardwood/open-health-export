@@ -249,12 +249,30 @@ actor MQTTPipeGate {
     }
 }
 
+/// The retained messages this sink has already published, by topic. A retained message
+/// stays on the broker, so a run sends the Home Assistant device config and status once,
+/// not after each of its batches: every one makes Home Assistant rediscover the device
+/// (#258). Only acknowledged publishes count, so at QoS 0 they follow every batch. A sink
+/// lasts one run, so a broker that lost its retained messages gets them again next run.
+actor RetainedMessagesSent {
+    private var payloads: [String: Data] = [:]
+
+    func unsent(_ messages: [HAMessage]) -> [HAMessage] {
+        messages.filter { !$0.retain || payloads[$0.topic] != $0.payload }
+    }
+
+    func record(_ message: HAMessage) {
+        if message.retain { payloads[message.topic] = message.payload }
+    }
+}
+
 public struct MQTTSink: DestinationSink, Sendable {
     public var destination: MQTTDestination
     public var pipe: any MQTTBytePipe
     public var meteredPolicy: MeteredNetworkPolicy
     public var pathConditions: NetworkPathConditions
     private let gate = MQTTPipeGate()
+    private let retained = RetainedMessagesSent()
 
     public init(
         destination: MQTTDestination,
@@ -301,7 +319,7 @@ public struct MQTTSink: DestinationSink, Sendable {
         // so neither planning nor publishing them may fail a batch or turn it into a retry.
         // A failure is reported on the receipt instead, so today's state is sent again.
         do {
-            try await publish(homeAssistant ?? [], on: session)
+            try await publish(await retained.unsent(homeAssistant ?? []), on: session)
         } catch {
             // The session that just failed a publish is usually broken; its disconnect
             // failing is expected and says nothing new about the delivered batch. It
@@ -357,6 +375,9 @@ public struct MQTTSink: DestinationSink, Sendable {
                 qos: destination.qos,
                 retain: message.retain
             )
+            // At QoS 0 a publish only says the bytes were written, so a dropped config is
+            // sent again with the next batch instead of being skipped for the whole run.
+            if destination.confirmsDelivery { await retained.record(message) }
         }
     }
 
