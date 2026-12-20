@@ -860,7 +860,26 @@ public struct ExportRun: Sendable {
         }
         let tally = RunTally(failed: 1, terminalError: errorClass, partialCause: cause)
         let outcome = RunOutcome.derive(from: tally)
-        try await record(outcome: outcome, tally: tally, receipt: nil, startedAt: startedAt)
+        // The one read held back every sink this run was for, so each gets its own row:
+        // without them only the primary destination's status moved (#278).
+        let children = destinations.map {
+            DestinationRunRow(
+                destinationID: $0.id,
+                outcomeKind: outcome.kind.rawValue,
+                detail: cause,
+                expectedRecords: 0,
+                acceptedRecords: 0,
+                errorClass: errorClass.rawValue
+            )
+        }
+        await rowCollector?.record(children)
+        try await record(
+            outcome: outcome,
+            tally: tally,
+            receipt: nil,
+            startedAt: startedAt,
+            children: children
+        )
         if errorClass == .deviceLocked
             || errorClass == .healthDataRestricted
             || errorClass == .lowPowerMode

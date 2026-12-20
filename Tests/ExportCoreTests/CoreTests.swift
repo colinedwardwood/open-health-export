@@ -7007,3 +7007,27 @@ private struct LockedKeychainSource: SampleSource {
     #expect(outcome.kind == .blockedDeviceLocked)
 }
 
+/// #278: a read the lock stops is a row for every destination the run was for, so each
+/// one's own status shows the lock, not only the primary destination's.
+@Test func aLockedReadRecordsALockedRowForEveryDestination() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-locked-read-rows-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let sink = VerifiedDestination.testing(ThrowingSink(error: .deviceLocked))
+    let result = try await ExportRun(
+        source: LockedKeychainSource(),
+        destination: sink,
+        store: MemoryStateStore(),
+        metric: MetricID(rawValue: "heartRate"),
+        scratchDirectory: root,
+        destinationName: "https",
+        envelope: testEnvelope(),
+        destinations: ["https", "mqtt"].map { RunDestination(id: $0, destination: sink) }
+    ).runFanout()
+
+    #expect(result.outcome.kind == .blockedDeviceLocked)
+    #expect(result.destinations.map(\.destinationID).sorted() == ["https", "mqtt"])
+    #expect(result.kind(for: "mqtt") == .blockedDeviceLocked)
+    #expect(result.destinations.allSatisfy { $0.errorClass == ErrorClass.deviceLocked.rawValue })
+}
+
