@@ -92,9 +92,7 @@ public final class URLSessionHTTPTransport: HTTPTransport, @unchecked Sendable {
         let hostClass = AddressClassifying.classify(host)
         let privateApproved = scheme == "http"
             || AddressClassifying.hostnameLooksLikeMDNS(host)
-            || hostClass == .loopback
-            || hostClass == .privateRFC1918
-            || hostClass == .linkLocal
+            || hostClass.isLocal
         guard privateApproved else { return url }
         let resolver = self.resolver
         let address = try await ConnectTimeAddressGate.connectionAddress(
@@ -141,11 +139,7 @@ final class HTTPSessionDelegate: NSObject, URLSessionDelegate, URLSessionTaskDel
         #if canImport(Security)
         let host = challenge.protectionSpace.host
         let hostClass = AddressClassifying.classify(host)
-        if AddressClassifying.hostnameLooksLikeMDNS(host)
-            || hostClass == .loopback
-            || hostClass == .privateRFC1918
-            || hostClass == .linkLocal
-        {
+        if AddressClassifying.hostnameLooksLikeMDNS(host) || hostClass.isLocal {
             do {
                 _ = try ConnectTimeAddressGate.connectionAddress(
                     host: host,
