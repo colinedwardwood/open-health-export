@@ -111,14 +111,17 @@ final class PurchaseStore {
     }
 
     func purchase() async {
+        // One purchase at a time. Set before the first await, so a second tap (or a
+        // second Buy button) sees it and Buy is disabled before StoreKit is asked.
+        guard !purchasing else { return }
+        purchasing = true
+        defer { purchasing = false }
         // A screen can offer Buy before anything has asked StoreKit for the product.
         await loadProduct()
         guard let product else {
             message = "The App Store isn't reachable right now. Try again in a moment."
             return
         }
-        purchasing = true
-        defer { purchasing = false }
         do {
             switch try await product.purchase() {
             case let .success(.verified(transaction)):
