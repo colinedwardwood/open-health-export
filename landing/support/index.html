@@ -1,0 +1,118 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
+SPDX-License-Identifier: FSL-1.1-ALv2
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Support · KeepMyMetrics</title>
+  <meta name="description" content="Get help with KeepMyMetrics: email support, quick fixes, known issues and how to share a diagnostics report.">
+  <link rel="canonical" href="https://keepmymetrics.com/support/">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="/">KeepMyMetrics</a>
+      <nav class="site-nav" aria-label="Site">
+        <ul>
+          <li><a href="/support/" aria-current="page">Support</a></li>
+          <li><a href="/privacy/">Privacy</a></li>
+          <li><a href="/terms/">Terms</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap doc">
+    <h1>Support</h1>
+
+    <section aria-labelledby="contact">
+      <h2 id="contact">Email us</h2>
+      <p>Write to <a href="mailto:{{SUPPORT_EMAIL}}">{{SUPPORT_EMAIL}}</a>. You don't need an account anywhere. Tell us what you expected to happen, what happened instead, your app version (Settings, then About) and your iOS version.</p>
+      <p>Please don't send health readings, passwords, tokens or the addresses of your private servers.</p>
+      <h3>When to expect a reply</h3>
+      <p>These are targets, not guarantees:</p>
+      <ul>
+        <li>first reply to any request: within 3 business days;</li>
+        <li>suspected missing or wrong data, or the app crashing on launch: looked at within 1 business day;</li>
+        <li>security reports: acknowledged within 5 business days.</li>
+      </ul>
+      <p>Found a security problem? Report it privately through <a href="https://github.com/colinedwardwood/open-health-export/security/advisories/new">GitHub's private vulnerability reporting</a>, or by email with "Security" in the subject. Please don't post it publicly.</p>
+    </section>
+
+    <section aria-labelledby="fixes">
+      <h2 id="fixes">Quick fixes</h2>
+
+      <h3 id="icloud">"This folder is in iCloud Drive"</h3>
+      <p>The app refuses folders in iCloud Drive, because health data written there would leave your iPhone. Choose another folder, under On My iPhone in the Files picker. If a folder you already use moves to iCloud Drive later, exports to it stop and the app tells you why.</p>
+
+      <h3 id="history">Only the last 30 days are exported</h3>
+      <p>When iOS asks how much Health data to share, choose <strong>All Recorded Data</strong> and Future Data. Past 30 Days gives the app only the last 30 days. To change your answer later, open the Health app, tap your profile picture, then Privacy, then Apps, and choose KeepMyMetrics.</p>
+
+      <h3 id="background">Automatic exports only run when I open the app</h3>
+      <p>Check that Background App Refresh is on: open Settings, then General, then Background App Refresh, and turn it on for the app. Low Power Mode and not opening the app for several days can also make iOS run background work less often. Export now, or the Control Centre button, always runs an export while your iPhone is unlocked.</p>
+
+      <h3 id="unlock">The unlock is missing on a new iPhone</h3>
+      <p>Tap Restore purchase in the app, signed in with the Apple Account that bought it, or a member of the same Family Sharing group. For refunds, go to <a href="https://reportaproblem.apple.com/">reportaproblem.apple.com</a>.</p>
+    </section>
+
+    <section aria-labelledby="share">
+      <h2 id="share">Sharing a diagnostics report</h2>
+      <p>A diagnostics report helps us see what went wrong without seeing your data.</p>
+      <ol>
+        <li>In the app, open Settings, then Diagnostics.</li>
+        <li>Read the screen. It lists everything the report contains: the build, recent exports, launch failures, background wakes, deliveries over the last 7 days and network activity as counts only. It holds no health values, hostnames, passwords or tokens.</li>
+        <li>Tap Share diagnostics, confirm, and send it to {{SUPPORT_EMAIL}} with a note about what you expected.</li>
+      </ol>
+      <h3 id="crash">If the app crashed</h3>
+      <p>The diagnostics report isn't a crash log. The app sends no crash reports, but you can share one by hand:</p>
+      <ol>
+        <li>Open Settings, then Privacy and Security, then Analytics and Improvements, then Analytics Data. Menu names vary a little between iOS versions.</li>
+        <li>Find the newest entry that starts with the app's name and tap it.</li>
+        <li>Read it before you send it, and remove any server names or usernames. Then use the share button to email it to us.</li>
+      </ol>
+      <p>If the list is empty, iOS keeps crash logs there only when Share iPhone Analytics is on.</p>
+    </section>
+
+    <section aria-labelledby="known-issues">
+      <h2 id="known-issues">Known issues</h2>
+      <p>Check here before you write. The app reports nothing back to us, so this list contains only what people have told us. Last reviewed {{EFFECTIVE_DATE}}.</p>
+      <h3>Current issues</h3>
+      <p>None reported.</p>
+      <h3>How iOS behaves (not bugs)</h3>
+      <ul>
+        <li>Health data is locked while your iPhone is locked. Automatic exports that run then wait, and catch up after you unlock.</li>
+        <li>iOS decides when background exports run, and may delay or skip them, for example in Low Power Mode.</li>
+        <li>iOS doesn't always tell apps when you delete something in Health, so a deletion may not reach your destination.</li>
+        <li>An upload interrupted by iOS is sent again with the same identifier. A server that ignores that identifier may see it twice.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="scope">
+      <h2 id="scope">What support covers</h2>
+      <p>We help with installing, setting up and using the app with Files, HTTPS, Home Assistant and MQTT. We can't set up or run your servers for you, interpret your health readings, or support destinations the app doesn't offer.</p>
+    </section>
+
+    <p class="notice"><strong>This is not a medical device. It does not diagnose or treat anything.</strong></p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <nav aria-label="Legal and support">
+        <ul>
+          <li><a href="/privacy/">Privacy</a></li>
+          <li><a href="/terms/">Terms</a></li>
+          <li><a href="/support/">Support</a></li>
+          <li><a href="https://github.com/colinedwardwood/open-health-export">Source</a></li>
+        </ul>
+      </nav>
+      <p>The source for every version is published under the Functional Source License 1.1 (FSL-1.1-ALv2). Each version becomes Apache-2.0 two years after release.</p>
+      <p>© 2026 {{PUBLISHER_NAME}}. Apple, Apple Watch, iPhone and iCloud are trademarks of Apple Inc. Home Assistant is a trademark of its owner. KeepMyMetrics is not affiliated with either.</p>
+    </div>
+  </footer>
+</body>
+</html>

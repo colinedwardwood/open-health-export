@@ -1,0 +1,147 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
+SPDX-License-Identifier: FSL-1.1-ALv2
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy · KeepMyMetrics</title>
+  <meta name="description" content="How the KeepMyMetrics iPhone app handles your data: it goes only to destinations you set up, and the developer receives none of it.">
+  <link rel="canonical" href="https://keepmymetrics.com/privacy/">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="/">KeepMyMetrics</a>
+      <nav class="site-nav" aria-label="Site">
+        <ul>
+          <li><a href="/support/">Support</a></li>
+          <li><a href="/privacy/" aria-current="page">Privacy</a></li>
+          <li><a href="/terms/">Terms</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap doc">
+    <h1>Privacy policy</h1>
+    <p class="meta">Effective {{EFFECTIVE_DATE}}. This policy covers the KeepMyMetrics iPhone app, version 1.0 and later, and this website.</p>
+
+    <section aria-labelledby="short">
+      <h2 id="short">The short version</h2>
+      <ul>
+        <li>Your health data goes only from your iPhone to the destinations you set up. We don't run a server that receives it, and we never see it.</li>
+        <li>The app has no account, no advertising, no analytics, no tracking and no crash reporting of its own.</li>
+        <li>Purchases are handled by Apple. We don't receive your payment details.</li>
+        <li>The only personal information we hold is what you send us if you write to support.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="who">
+      <h2 id="who">Who we are</h2>
+      <p>KeepMyMetrics is published by {{PUBLISHER_NAME}} ("we", "us"). We are responsible for this policy and for any personal information we hold about you.</p>
+      <p>Contact: <a href="mailto:{{SUPPORT_EMAIL}}">{{SUPPORT_EMAIL}}</a><br>
+      {{POSTAL_ADDRESS_OR_REMOVE}}</p>
+    </section>
+
+    <section aria-labelledby="device">
+      <h2 id="device">What the app does on your iPhone</h2>
+      <p>With your permission, the app reads the Apple Health types you choose. It processes them on your iPhone to build exports, and keeps the following on the device:</p>
+      <ul>
+        <li>the destinations you set up, and their settings;</li>
+        <li>passwords and tokens for those destinations, in the iPhone's Keychain;</li>
+        <li>exports waiting to be sent, and markers that record what has already been sent;</li>
+        <li>a history of export runs, which you can see in the app.</li>
+      </ul>
+      <p>The app's own storage is excluded from iPhone backups. Every destination starts with no Health types selected: nothing is exported until you choose the types and a date range.</p>
+    </section>
+
+    <section aria-labelledby="where">
+      <h2 id="where">Where your data goes</h2>
+      <p>Health data leaves your iPhone only to destinations you add and turn on:</p>
+      <ul>
+        <li>a folder in Files on your iPhone (the app refuses folders in iCloud Drive, because data written there would leave the phone);</li>
+        <li>an HTTPS server you name;</li>
+        <li>Home Assistant, through MQTT or a webhook;</li>
+        <li>an MQTT broker you name.</li>
+      </ul>
+      <p>The app makes no network request until you set up a destination, and then only to that destination. It contacts no server we operate.</p>
+      <p>You control those destinations, not us. What happens to data once it arrives there, including how long it's kept, depends on how you or the destination's operator have set it up. We can't see, change or delete data held by a destination.</p>
+      <p>If you add a destination on your local network, iOS asks for permission to use the local network. The app uses it only to reach the destinations you set up.</p>
+    </section>
+
+    <section aria-labelledby="receive">
+      <h2 id="receive">What we receive</h2>
+      <ul>
+        <li><strong>From the app: nothing.</strong> It sends us no health data, usage data, identifiers or crash reports.</li>
+        <li><strong>Purchases:</strong> Apple processes the US$14.99 unlock. Apple gives us sales reports, but not your name, contact details or payment details. Apple's handling of your purchase is covered by <a href="https://www.apple.com/legal/privacy/">Apple's privacy policy</a>.</li>
+        <li><strong>Apple's optional reports:</strong> if you turn on Share With App Developers in iOS settings, Apple may share crash reports and usage statistics with us that Apple has collected. That is Apple's feature, controlled by you in Settings, then Privacy and Security, then Analytics and Improvements.</li>
+        <li><strong>Support:</strong> if you email us, we receive your email address and what you write, including any diagnostics or crash log you choose to attach.</li>
+        <li><strong>This website:</strong> it has no cookies, analytics, trackers, web fonts or third-party content. Our hosting provider processes standard connection data, such as your IP address, to deliver the pages and protect the service.</li>
+      </ul>
+      <p>We don't sell or share personal information, and we don't use it for advertising.</p>
+    </section>
+
+    <section aria-labelledby="diagnostics">
+      <h2 id="diagnostics">Diagnostics you choose to share</h2>
+      <p>The app can build a diagnostics report for support (Settings, then Diagnostics). The screen shows everything the report contains before you share it, and nothing is sent unless you choose to share it. It contains no health values, hostnames, passwords or tokens.</p>
+    </section>
+
+    <section aria-labelledby="retention">
+      <h2 id="retention">How long data is kept</h2>
+      <ul>
+        <li><strong>On your iPhone:</strong> health readings, waiting exports and settings stay until they're sent, until you delete them, or until you delete the app. Export history keeps 90 days or 1,000 runs, whichever is reached first.</li>
+        <li><strong>Support emails:</strong> kept only as long as we need them to help you and follow up, then deleted. Crash logs and diagnostics are deleted once the problem is resolved.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="control">
+      <h2 id="control">Deleting data and stopping access</h2>
+      <ul>
+        <li><strong>Delete everything:</strong> in the app, open Settings and tap Delete everything on this device. This removes your destinations, their passwords and tokens, waiting exports and history from your iPhone. Deleting the app also removes its data.</li>
+        <li><strong>Stop sending:</strong> turn off or remove a destination, or deselect Health types.</li>
+        <li><strong>Revoke Health access:</strong> open the Health app, tap your profile picture, then Privacy, then Apps, choose KeepMyMetrics, and turn off the types you no longer want to share. You can also do this in iOS Settings, under Health.</li>
+      </ul>
+      <p>Deleting data in the app doesn't remove copies already delivered to your destinations. Delete those at the destination.</p>
+    </section>
+
+    <section aria-labelledby="children">
+      <h2 id="children">Children</h2>
+      <p>The app isn't directed at children under 13, and we don't knowingly collect personal information from anyone, including children. If you believe a child has emailed us personal information, contact us and we'll delete it.</p>
+    </section>
+
+    <section aria-labelledby="rights">
+      <h2 id="rights">Your rights, including under UK and EU data protection law</h2>
+      <p>Because the app sends us nothing, the only personal information we may hold about you is support correspondence. We use it to answer your request, which is in our legitimate interest and yours.</p>
+      <p>You can ask us to give you a copy of, correct or delete that information, to restrict how we use it, or object to our using it. To do so, email <a href="mailto:{{SUPPORT_EMAIL}}">{{SUPPORT_EMAIL}}</a>. We'll reply within one month. We can't act on health data held by your destinations or by Apple, because we don't hold it.</p>
+      <p>If you're in the UK, you can complain to the Information Commissioner's Office (<a href="https://ico.org.uk/">ico.org.uk</a>). Elsewhere, you can contact your local data protection authority. We'd appreciate the chance to sort things out first.</p>
+    </section>
+
+    <section aria-labelledby="changes">
+      <h2 id="changes">Changes to this policy</h2>
+      <p>If a future version of the app sends or receives anything new, we'll update this policy before that version is released, and change the effective date above. If a change affects what we receive, we'll say so in the App Store release notes.</p>
+    </section>
+
+    <p class="notice"><strong>This is not a medical device. It does not diagnose or treat anything.</strong></p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <nav aria-label="Legal and support">
+        <ul>
+          <li><a href="/privacy/">Privacy</a></li>
+          <li><a href="/terms/">Terms</a></li>
+          <li><a href="/support/">Support</a></li>
+          <li><a href="https://github.com/colinedwardwood/open-health-export">Source</a></li>
+        </ul>
+      </nav>
+      <p>The source for every version is published under the Functional Source License 1.1 (FSL-1.1-ALv2). Each version becomes Apache-2.0 two years after release.</p>
+      <p>© 2026 {{PUBLISHER_NAME}}. Apple, Apple Watch, iPhone and iCloud are trademarks of Apple Inc. Home Assistant is a trademark of its owner. KeepMyMetrics is not affiliated with either.</p>
+    </div>
+  </footer>
+</body>
+</html>

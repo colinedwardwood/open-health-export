@@ -1,119 +1,143 @@
 <!doctype html>
+<!--
+SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
+SPDX-License-Identifier: FSL-1.1-ALv2
+-->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta
-    http-equiv="Content-Security-Policy"
-    content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
-  >
-  <title>KeepMyMetrics — project status and capabilities</title>
-  <style>
-    :root {
-      color-scheme: light dark;
-      font-family: ui-sans-serif, system-ui, sans-serif;
-      line-height: 1.6;
-    }
-    body {
-      margin: 0 auto;
-      max-width: 52rem;
-      padding: 1rem;
-    }
-    header, main, footer { display: block; }
-    h1, h2 { line-height: 1.2; }
-    a { text-underline-offset: 0.18em; }
-    .skip-link {
-      left: -10000px;
-      position: absolute;
-    }
-    .skip-link:focus {
-      left: 1rem;
-      position: static;
-    }
-    .notice {
-      border: 0.15rem solid currentColor;
-      padding: 0.75rem 1rem;
-    }
-    dl {
-      display: grid;
-      gap: 0.4rem 1rem;
-      grid-template-columns: max-content 1fr;
-    }
-    dt { font-weight: 700; }
-    dd { margin: 0; }
-    pre {
-      border: 1px solid currentColor;
-      overflow-x: auto;
-      padding: 1rem;
-      white-space: pre;
-    }
-    code { font-family: ui-monospace, monospace; }
-    @media (max-width: 35rem) {
-      dl { display: block; }
-      dd { margin: 0 0 0.75rem; }
-    }
-  </style>
+  <title>KeepMyMetrics: send Apple Health data to your own files, servers and dashboards</title>
+  <meta name="description" content="An iPhone app that sends your Apple Health data automatically to Files, your HTTPS server, Home Assistant or MQTT, and tells you when data didn't arrive. Free to try, US$14.99 once to automate.">
+  <link rel="canonical" href="https://keepmymetrics.com/">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header>
-    <h1>KeepMyMetrics</h1>
-    <p>A source-available Apple Health exporter that reports what it sent and whether it worked.</p>
-    <p class="notice"><strong>Not a medical device.</strong> This is not a medical device. It does not diagnose or treat anything.</p>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="/" aria-current="page">KeepMyMetrics</a>
+      <nav class="site-nav" aria-label="Site">
+        <ul>
+          <li><a href="#faq">FAQ</a></li>
+          <li><a href="/support/">Support</a></li>
+          <li><a href="/privacy/">Privacy</a></li>
+        </ul>
+      </nav>
+    </div>
   </header>
 
-  <main id="main">
-    <section aria-labelledby="status">
-      <h2 id="status">Status and availability</h2>
-      <dl>
-        <dt>Project</dt>
-        <dd><code>maintained</code>; source-available under the Functional Source License 1.1 (ALv2 future licence); Stage 3 implementation; v1 is not released.</dd>
-        <dt>Device</dt>
-        <dd>iPhone only, iOS 18.0 or later.</dd>
-      </dl>
-      <p>There is no App Store release and no prebuilt download today. The in-repo App Store copy has not been submitted.</p>
+  <main id="main" class="wrap">
+    <section class="hero" aria-labelledby="headline">
+      <h1 id="headline">Your Apple Health data, sent automatically to the files, servers and dashboards you already run.</h1>
+      <p class="lede">KeepMyMetrics is built to tell you when data didn't arrive, and then send it again. No account, no analytics, and no server of ours in the middle.</p>
+      <div class="cta">
+        <!-- Replace APP_ID with the App Store ID. Swap this text link for Apple's official
+             "Download on the App Store" badge, saved locally, before launch. -->
+        <a class="store-badge" href="https://apps.apple.com/app/idAPP_ID?ct=site">Download on the App Store</a>
+        <p class="price-note">Free to try, US$14.99 once to automate. iPhone only.</p>
+      </div>
     </section>
 
-    <section aria-labelledby="exports">
-      <h2 id="exports">What it exports</h2>
-      <p>Every destination starts with zero Apple Health types. You explicitly choose its types and date range before it can export. The optional Core Daily preset contains 27 named routine families, including activity, energy, distance, heart-rate, sleep, mindful-session, body, respiratory, oxygen and workout data. Blood glucose and sensitive types are available only through the picker, not that preset.</p>
-      <p>The native archive is versioned <code>ohe.wire/1</code> NDJSON. A local-file export can also write JSON, CSV and Health Auto Export compatibility sidecars. See the <a href="../docs/02-design/03-wire-format-spec.md">wire-format specification</a> and <a href="../spec/v1.0.0/schema/ohe.wire.1.json">machine-readable schema</a>.</p>
-    </section>
-
-    <section aria-labelledby="destinations">
-      <h2 id="destinations">Where the data goes</h2>
-      <p>Health data goes only to destinations you configure and enable:</p>
-      <ul>
-        <li>a local folder;</li>
-        <li>an HTTPS endpoint;</li>
-        <li>a Home Assistant webhook; or</li>
-        <li>an MQTT broker.</li>
+    <section aria-labelledby="why">
+      <h2 id="why">Why people pick it</h2>
+      <ul class="proof">
+        <li>
+          <h3>It doesn't call a failure a success</h3>
+          <p>A run that delivered nothing is never shown as done. Status says, in plain words, which destination is behind and what to do about it.</p>
+        </li>
+        <li>
+          <h3>It tells you when exports go quiet</h3>
+          <p>If automatic exports stop running, you get an "Export overdue" alert, so a silent gap doesn't turn into a missing month.</p>
+        </li>
+        <li>
+          <h3>It sends late data again</h3>
+          <p>Sleep and readings your Apple Watch syncs hours later are still picked up and sent. A send that didn't get through is retried.</p>
+        </li>
       </ul>
-      <p>There is no maintainer-bound telemetry, install counter, crash reporter or project account. The 1.0 iPhone app makes no request to any host of ours: it connects only to the destinations you set up.</p>
     </section>
 
-    <section aria-labelledby="build">
-      <h2 id="build">Build it now</h2>
-      <p>The current way to try the project is to build from source:</p>
-      <pre><code>./scripts/build-from-source.sh</code></pre>
-      <p>This generates the Xcode project and builds the simulator app, plus a Mac companion receiver that is not part of 1.0. Running with Health data on a physical device requires Xcode and a free Personal Team. Follow the <a href="../README.md#build">build instructions</a>; do not expect an App Store install or release download yet.</p>
+    <section aria-labelledby="where">
+      <h2 id="where">Where your data can go</h2>
+      <ul class="destinations">
+        <li><strong>Files:</strong> a folder On My iPhone.</li>
+        <li><strong>Your own server:</strong> any HTTPS endpoint you run.</li>
+        <li><strong>Home Assistant:</strong> as sensors through MQTT discovery, or through a webhook.</li>
+        <li><strong>MQTT:</strong> any broker, such as Mosquitto.</li>
+      </ul>
+      <p>You choose the Health types and the date range for each destination. Nothing is sent until you do. Every destination is tested before it's saved.</p>
     </section>
 
-    <section aria-labelledby="sample">
-      <h2 id="sample">Synthetic sample output</h2>
-      <p>This committed sample is generated demo data, not anyone’s Health record:</p>
-      <pre aria-label="Synthetic NDJSON export sample"><code>{"batchSeq":1,"end":"2024-01-01T12:00:00Z","hkIdentifier":"HKQuantityTypeIdentifierHeartRate","kind":"sample.quantity","metricId":"heart_rate","observedAt":"2024-01-01T12:00:00Z","semantics":"curated","start":"2024-01-01T12:00:00Z","tzOffsetMinutes":0,"tzSource":"unknown","unit":"bpm","uuid":"a1000000-0000-4000-8000-000000000002","v":1,"value":60}</code></pre>
-      <p><a href="../spec/v1.0.0/fixtures/g1/expected.ndjson">Open the complete three-record fixture</a> or the <a href="../spec/v1.0.0/fixtures/tier0.ndjson">larger synthetic demo corpus</a>.</p>
+    <section aria-labelledby="price">
+      <h2 id="price">Free to try, US$14.99 once to automate</h2>
+      <table class="pricing">
+        <caption class="visually-hidden">What the free download and the one-time unlock include</caption>
+        <thead>
+          <tr>
+            <th scope="col">Free download</th>
+            <th scope="col">One-time unlock, US$14.99</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Export now, and the Control Centre button, to every destination and every data type.</td>
+            <td>Automatic exports: in the background, when you open the app, and from Shortcuts.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>No subscription. Family Sharing is included. Purchases are handled by Apple.</p>
     </section>
 
-    <section aria-labelledby="funding">
-      <h2 id="funding">Funding</h2>
-      <p>The planned model is a free binary funded by optional donations and named sponsorship outside the app. No functionality, update or source-build access is conditioned on payment or sponsorship.</p>
+    <section aria-labelledby="faq">
+      <h2 id="faq">Questions</h2>
+
+      <details>
+        <summary>Do you see my health data?</summary>
+        <p>No. Your data goes straight from your iPhone to the destinations you set up. We don't run a server that receives it, there's no account, and the app has no analytics or tracking.</p>
+      </details>
+
+      <details>
+        <summary>Which devices does it work on?</summary>
+        <p>iPhone. Data your Apple Watch records is included, because it syncs to Health on your iPhone.</p>
+      </details>
+
+      <details>
+        <summary>Why might an automatic export run late?</summary>
+        <p>iOS decides when background work runs, and Health data is locked while your iPhone is locked. KeepMyMetrics catches up after you unlock, and Export now or the Control Centre button runs one whenever you choose. If exports stop for too long, the app tells you.</p>
+      </details>
+
+      <details>
+        <summary>Can I get my earlier history, not just new data?</summary>
+        <p>Yes. When Apple asks how much data to share, choose All Recorded Data. If you pick Past 30 Days, the app only gets the last 30 days.</p>
+      </details>
+
+      <details>
+        <summary>Can I use iCloud Drive as the Files destination?</summary>
+        <p>No. Health data written to iCloud Drive would leave your iPhone, so the app refuses iCloud folders. Pick a folder On My iPhone, or send to your own server instead.</p>
+      </details>
+
+      <details>
+        <summary>Where is it available?</summary>
+        <p>At launch: the United States, the United Kingdom, Canada, Australia and New Zealand.</p>
+      </details>
     </section>
+
+    <p class="notice"><strong>This is not a medical device. It does not diagnose or treat anything.</strong></p>
   </main>
 
-  <footer>
-    <p>Source, licence, support limits and current project detail are in the <a href="../README.md">repository README</a>.</p>
+  <footer class="site-footer">
+    <div class="wrap">
+      <nav aria-label="Legal and support">
+        <ul>
+          <li><a href="/privacy/">Privacy</a></li>
+          <li><a href="/terms/">Terms</a></li>
+          <li><a href="/support/">Support</a></li>
+          <li><a href="https://github.com/colinedwardwood/open-health-export">Source</a></li>
+        </ul>
+      </nav>
+      <p>The source for every version is published under the Functional Source License 1.1 (FSL-1.1-ALv2). Each version becomes Apache-2.0 two years after release.</p>
+      <p>© 2026 {{PUBLISHER_NAME}}. Apple, Apple Watch, iPhone and iCloud are trademarks of Apple Inc. Home Assistant is a trademark of its owner. KeepMyMetrics is not affiliated with either.</p>
+    </div>
   </footer>
 </body>
 </html>
