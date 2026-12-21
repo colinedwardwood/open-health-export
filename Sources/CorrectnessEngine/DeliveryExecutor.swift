@@ -109,16 +109,16 @@ enum DeliveryExecutor {
                 idempotencyKey: batch.id
             )
             if receipt.traceparentAutoDisabled {
-                try await store.transact { tx in
-                    try tx.appendJournal(
-                        RunEvent(
-                            runID: RunID(rawValue: batch.id.rawValue),
-                            outcomeKind: "traceparent_auto_disabled",
-                            detail: "retried_without_header",
-                            wallTimeEpoch: clock.now().timeIntervalSince1970
-                        )
-                    )
-                }
+                await journalNotice(
+                    RunEvent.traceparentAutoDisabledOutcomeKind, detail: "retried_without_header",
+                    batch: batch, destinationName: destinationName, store: store, clock: clock
+                )
+            }
+            if !receipt.sidecarsWritten {
+                await journalNotice(
+                    RunEvent.sidecarsNotWrittenOutcomeKind, detail: "",
+                    batch: batch, destinationName: destinationName, store: store, clock: clock
+                )
             }
             try beforeAckObservation()
             let phase: DeliveryPhase
@@ -196,6 +196,29 @@ enum DeliveryExecutor {
             )
             let next = RetryPolicy.record(result, snapshot: current, now: now, jitter: 1)
             try DestinationBreaker.save(next, to: tx, destinationID: destinationName)
+        }
+    }
+
+    /// A note beside a delivered batch for History (#302). Best effort: the batch was
+    /// delivered, so a journal hiccup here must not turn it into a failure.
+    private static func journalNotice(
+        _ outcomeKind: String,
+        detail: String,
+        batch: PendingBatch,
+        destinationName: String,
+        store: any StateStore,
+        clock: any Clock
+    ) async {
+        try? await store.transact { tx in
+            try tx.appendJournal(
+                RunEvent(
+                    runID: RunID(rawValue: batch.id.rawValue),
+                    outcomeKind: outcomeKind,
+                    detail: detail,
+                    wallTimeEpoch: clock.now().timeIntervalSince1970,
+                    facts: RunHistoryFacts(destinationID: destinationName, metric: batch.metric.rawValue)
+                )
+            )
         }
     }
 

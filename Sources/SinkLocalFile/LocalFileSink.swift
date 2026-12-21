@@ -33,11 +33,12 @@ public struct LocalFileSink: DestinationSink, Sendable {
         } else {
             try FileWriteKit.copyAtomically(from: source, to: destination)
         }
-        try? NativeSidecars.write(fromNDJSONAt: destination, beside: destination)
+        let sidecarsWritten = (try? NativeSidecars.write(fromNDJSONAt: destination, beside: destination)) != nil
         return DeliveryReceipt(
             batchID: idempotencyKey,
             accepted: try NativeWire.countRecords(at: destination),
-            statusOnly: false
+            statusOnly: false,
+            sidecarsWritten: sidecarsWritten
         )
     }
 }

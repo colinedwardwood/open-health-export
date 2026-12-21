@@ -43,6 +43,22 @@ private func event(
     #expect(HistoryPresentation.rows(events, filter: .all, destinationID: "mqtt").count == 1)
 }
 
+@Test func aMissingCSVIsAProblemThatSaysTheJSONLinesFileWasSaved() {
+    var notice = event("a", .success, at: 10, records: 3)
+    notice.outcomeKind = RunEvent.sidecarsNotWrittenOutcomeKind
+    let row = HistoryPresentation.row(notice)
+    #expect(row.result == "The JSON Lines file was saved, but the CSV beside it wasn't.")
+    #expect(row.isProblem)
+    #expect(row.state == .partial)
+    #expect(row.destination == "Archive folder")
+    let delivered = HistoryPresentation.row(event("a", .success, at: 10, records: 3))
+    #expect(row.id != delivered.id)
+    notice.outcomeKind = RunEvent.traceparentAutoDisabledOutcomeKind
+    let retried = HistoryPresentation.row(notice)
+    #expect(retried.result == "Sent again without the trace header, which the destination refused.")
+    #expect(!retried.isProblem)
+}
+
 @Test func rowsSayWhatHappenedInWords() {
     let row = HistoryPresentation.row(event("a", .success, at: 10, trigger: .bgAppRefresh, records: 1_204))
     #expect(row.result.english == "Delivered 1,204 records.")

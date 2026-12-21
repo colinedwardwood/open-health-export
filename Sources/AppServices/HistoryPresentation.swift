@@ -72,18 +72,34 @@ public enum HistoryPresentation {
         let typeName = event.facts.metric
             .flatMap { MetricCatalog.declaration(for: MetricID(rawValue: $0)) }
             .map(\.displayName)
+        let note = notice(event.outcomeKind)
         return HistoryRow(
-            id: "\(event.runID.rawValue)-\(event.facts.destinationID ?? "")-\(event.facts.metric ?? "")",
+            id: "\(event.runID.rawValue)-\(event.outcomeKind)-\(event.facts.destinationID ?? "")-\(event.facts.metric ?? "")",
             epoch: event.wallTimeEpoch,
             destinationID: destinationID,
             destination: destinationID.map(DestinationRepository.label) ?? "All destinations",
             typeName: typeName,
             trigger: trigger(event.trigger),
-            result: result(kind, records: event.samplesCommitted, errorClass: event.errorClass, destinationID: destinationID),
-            isProblem: isProblem(kind),
-            state: state(kind),
+            result: note?.result
+                ?? result(kind, records: event.samplesCommitted, errorClass: event.errorClass, destinationID: destinationID),
+            isProblem: note?.isProblem ?? isProblem(kind),
+            state: note?.state ?? state(kind),
             event: event
         )
+    }
+
+    /// Journal rows that note something about a delivered batch rather than report a run.
+    static func notice(
+        _ outcomeKind: String
+    ) -> (result: LocalizedCopy, isProblem: Bool, state: DestinationDisplayState)? {
+        switch outcomeKind {
+        case RunEvent.sidecarsNotWrittenOutcomeKind:
+            ("The JSON Lines file was saved, but the CSV beside it wasn't.", true, .partial)
+        case RunEvent.traceparentAutoDisabledOutcomeKind:
+            ("Sent again without the trace header, which the destination refused.", false, .healthy)
+        default:
+            nil
+        }
     }
 
     static func isProblem(_ kind: RunOutcome.Kind?) -> Bool {

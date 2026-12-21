@@ -434,13 +434,17 @@ public struct DeliveryReceipt: Sendable {
     /// False when a destination that shows today live (`DestinationSink.showsCurrentDay`)
     /// took the batch but couldn't update what it shows, so today is sent again (#204).
     public var currentDayShown: Bool
+    /// False when a local file was written but the CSV and other copies beside it
+    /// were not (#302). The JSON Lines file is the record, so the batch still counts.
+    public var sidecarsWritten: Bool
     public init(
         batchID: BatchID,
         accepted: Int,
         statusOnly: Bool,
         unconfirmed: Int = 0,
         traceparentAutoDisabled: Bool = false,
-        currentDayShown: Bool = true
+        currentDayShown: Bool = true,
+        sidecarsWritten: Bool = true
     ) {
         self.batchID = batchID
         self.accepted = accepted
@@ -448,6 +452,7 @@ public struct DeliveryReceipt: Sendable {
         self.unconfirmed = unconfirmed
         self.traceparentAutoDisabled = traceparentAutoDisabled
         self.currentDayShown = currentDayShown
+        self.sidecarsWritten = sidecarsWritten
     }
 }
 
@@ -632,6 +637,11 @@ public struct RunEvent: Sendable, Equatable {
     /// A destination that was owed this batch but is not attempted from this trigger,
     /// so it is waiting rather than failing. Only ever used on a child row.
     public static let queuedOutcomeKind = "queued"
+
+    /// A delivered local file whose CSV and other copies weren't written (#302).
+    public static let sidecarsNotWrittenOutcomeKind = "sidecars_not_written"
+    /// A destination refused the trace header, so the batch was sent again without it.
+    public static let traceparentAutoDisabledOutcomeKind = "traceparent_auto_disabled"
 
     /// One of the per-destination rows written under a parent read.
     public var isDestinationChild: Bool {
