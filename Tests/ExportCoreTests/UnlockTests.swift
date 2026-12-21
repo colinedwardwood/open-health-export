@@ -24,19 +24,40 @@ import Testing
     #expect(RunTrigger.allCases.count == automatic.count + 2)
 }
 
-@Test func sourceBuildsAreAlwaysUnlocked() {
-    #expect(UnlockDecision.state(isStoreBuild: false, hasEntitlement: false, wasRevoked: true, lastKnown: .locked) == .sourceBuild)
-}
-
-@Test func storeBuildsFollowStoreKitAndRememberTheLastAnswerOffline() {
-    #expect(UnlockDecision.state(isStoreBuild: true, hasEntitlement: true, wasRevoked: false, lastKnown: nil) == .unlocked)
-    #expect(UnlockDecision.state(isStoreBuild: true, hasEntitlement: false, wasRevoked: false, lastKnown: .unlocked) == .locked)
-    #expect(UnlockDecision.state(isStoreBuild: true, hasEntitlement: nil, wasRevoked: false, lastKnown: .unlocked) == .unlocked)
-    #expect(UnlockDecision.state(isStoreBuild: true, hasEntitlement: nil, wasRevoked: false, lastKnown: nil) == .locked)
-    #expect(UnlockDecision.state(isStoreBuild: true, hasEntitlement: true, wasRevoked: true, lastKnown: nil) == .revoked)
-}
-
 @Test func aRevokedUnlockKeepsEverythingAndSaysSo() {
     #expect(UnlockDecision.summary(.revoked).english.contains("unchanged"))
     #expect(!UnlockState.revoked.isUnlocked)
+}
+
+// #210: the store build's unlock cache and its reading of StoreKit, which a dev-signed
+// soak never exercises.
+
+/// Nothing saved (a reinstall, a new device, a first launch) or anything unreadable starts
+/// locked; a saved source-build answer never unlocks a store build; the store's own
+/// answers round-trip, since a background wake decides with them.
+@Test(arguments: [
+    (nil, UnlockState.locked), ("", .locked), ("garbage", .locked), ("sourceBuild", .locked),
+    ("locked", .locked), ("unlocked", .unlocked), ("revoked", .revoked),
+] as [(String?, UnlockState)])
+func theStoreBuildCacheStartsLockedUnlessItSavedAnAnswer(raw: String?, expected: UnlockState) {
+    #expect(UnlockDecision.cached(raw) == expected)
+}
+
+@Test func aPurchaseOrAFamilySharingGrantUnlocks() {
+    // StoreKit lists a family member's shared purchase among current entitlements, the
+    // same as the person's own.
+    #expect(UnlockDecision.storeState(currentRevoked: [false], latestRevoked: nil) == .unlocked)
+    // Bought it and also shared by family; one revoked does not take the other away.
+    #expect(UnlockDecision.storeState(currentRevoked: [true, false], latestRevoked: nil) == .unlocked)
+}
+
+@Test func aRefundOrAStoppedFamilyShareIsRevoked() {
+    #expect(UnlockDecision.storeState(currentRevoked: [true], latestRevoked: nil) == .revoked)
+    // Refunded entitlements can drop out of the current list; the latest transaction says so.
+    #expect(UnlockDecision.storeState(currentRevoked: [], latestRevoked: true) == .revoked)
+}
+
+@Test func neverBoughtIsLocked() {
+    #expect(UnlockDecision.storeState(currentRevoked: [], latestRevoked: nil) == .locked)
+    #expect(UnlockDecision.storeState(currentRevoked: [], latestRevoked: false) == .locked)
 }

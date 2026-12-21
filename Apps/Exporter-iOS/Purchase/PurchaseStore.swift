@@ -44,8 +44,7 @@ final class PurchaseStore {
         if let forced = UITestFixtures.unlockState { return forced }
         #endif
         #if OHE_STORE_BUILD
-        let raw = UserDefaults.standard.string(forKey: SettingKey.unlockLastKnown.rawValue) ?? ""
-        return UnlockState(rawValue: raw) ?? .locked
+        return UnlockDecision.cached(UserDefaults.standard.string(forKey: SettingKey.unlockLastKnown.rawValue))
         #else
         return .sourceBuild
         #endif
@@ -77,29 +76,17 @@ final class PurchaseStore {
         #if DEBUG
         if let forced = UITestFixtures.unlockState { state = forced; return }
         #endif
-        var entitled = false
-        var revoked = false
+        var currentRevoked: [Bool] = []
         for await result in Transaction.currentEntitlements {
             guard case let .verified(transaction) = result,
                   transaction.productID == Self.productID else { continue }
-            if transaction.revocationDate != nil {
-                revoked = true
-            } else {
-                entitled = true
-            }
+            currentRevoked.append(transaction.revocationDate != nil)
         }
-        if !entitled, !revoked,
-           let latest = await Transaction.latest(for: Self.productID),
-           case let .verified(transaction) = latest,
-           transaction.revocationDate != nil {
-            revoked = true
+        var latestRevoked: Bool?
+        if currentRevoked.isEmpty, case let .verified(transaction)? = await Transaction.latest(for: Self.productID) {
+            latestRevoked = transaction.revocationDate != nil
         }
-        set(UnlockDecision.state(
-            isStoreBuild: true,
-            hasEntitlement: entitled,
-            wasRevoked: revoked && !entitled,
-            lastKnown: state
-        ))
+        set(UnlockDecision.storeState(currentRevoked: currentRevoked, latestRevoked: latestRevoked))
     }
 
     func loadProduct() async {

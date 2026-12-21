@@ -410,3 +410,103 @@ class CanaryIssueTests(unittest.TestCase):
     def test_startup_failure_without_a_version_is_tracked(self):
         issues = self.report("red", version="")
         self.assertIn("Observed version: `unknown`", issues[0]["body"])
+
+
+class SoakDiffTests(unittest.TestCase):
+    """#210: scripts/soak-diff.sh decides mechanically whether the soak restarts."""
+
+    def setUp(self):
+        import shutil
+        import tempfile
+
+        self.repo = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.repo)
+        (self.repo / "scripts").mkdir()
+        shutil.copy(ROOT / "scripts" / "soak-diff.sh", self.repo / "scripts")
+        self.git("init", "-q")
+        self.write("README.md", "start")
+        self.commit()
+        self.git("tag", "rc1")
+
+    def git(self, *args):
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+            cwd=self.repo, check=True, capture_output=True,
+        )
+
+    def write(self, path, text):
+        target = self.repo / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+
+    def commit(self):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "change")
+
+    def verdict(self, base="rc1"):
+        result = subprocess.run(
+            ["bash", "scripts/soak-diff.sh", base], cwd=self.repo, capture_output=True, text=True
+        )
+        return result.returncode, result.stdout
+
+    def test_docs_tests_and_ci_have_no_soak_impact(self):
+        for path in ["docs/a.md", "Tests/ExportCoreTests/A.swift", ".github/workflows/a.yml",
+                     "Sources/TestSupport/Fake.swift", "Apps/Companion-macOS/A.swift"]:
+            self.write(path, "x")
+        self.commit()
+        code, out = self.verdict()
+        self.assertEqual(code, 0, out)
+        self.assertIn("no soak impact", out)
+
+    def test_copy_and_assets_only_get_the_mini_soak(self):
+        self.write("Apps/Localizable.xcstrings", "{}")
+        self.write("Apps/Exporter-iOS/Assets.xcassets/Contents.json", "{}")
+        self.commit()
+        code, out = self.verdict()
+        self.assertEqual(code, 10, out)
+        self.assertIn("72-hour mini-soak", out)
+
+    def test_code_plist_entitlements_or_toolchain_restart_the_soak(self):
+        for path in ["Sources/AppServices/A.swift", "Apps/Exporter-iOS/Info.plist",
+                     "Apps/Exporter-iOS/Exporter.entitlements", "Apps/StatusWidget/W.swift",
+                     "project.yml", "Package.resolved", ".xcode-version"]:
+            with self.subTest(path=path):
+                self.git("reset", "-q", "--hard", "rc1")
+                self.write(path, "x")
+                self.write("Apps/Localizable.xcstrings", "{}")
+                self.commit()
+                code, out = self.verdict()
+                self.assertEqual(code, 20, out)
+                self.assertIn(path, out)
+
+    def test_moving_a_file_out_of_a_shipped_path_restarts_the_soak(self):
+        self.write("Sources/AppServices/A.swift", "x")
+        self.commit()
+        self.git("tag", "-f", "rc1")
+        (self.repo / "docs").mkdir()
+        self.git("mv", "Sources/AppServices/A.swift", "docs/A.swift")
+        self.commit()
+        code, out = self.verdict()
+        self.assertEqual(code, 20, out)
+
+    def test_every_source_of_the_shipped_targets_is_classified(self):
+        # The app and widget build from what project.yml lists; a new source path there
+        # must not fall through to "no soak impact".
+        text = (ROOT / "project.yml").read_text()
+        paths = []
+        for target in ("ExporteriOS", "StatusWidget"):
+            block = re.search(rf"^  {target}:\n(.*?)(?=^  \S|\Z)", text, re.M | re.S).group(1)
+            paths += re.findall(r"^\s+- path: (\S+)", block, re.M)
+            paths += re.findall(r"^\s+(?:INFOPLIST_FILE|CODE_SIGN_ENTITLEMENTS): (\S+)", block, re.M)
+        self.assertGreater(len(paths), 6)
+        for path in paths:
+            with self.subTest(path=path):
+                self.git("reset", "-q", "--hard", "rc1")
+                self.write(path if (ROOT / path).is_file() else f"{path}/probe", "x")
+                self.commit()
+                code, out = self.verdict()
+                self.assertIn(code, (10, 20), out)
+
+    def test_an_unknown_tag_is_a_usage_error(self):
+        code, _ = self.verdict("nope")
+        self.assertEqual(code, 2)

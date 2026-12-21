@@ -41,22 +41,29 @@ public enum AutomationGate {
     }
 }
 
-/// The current state, decided from what StoreKit last reported. The last known
-/// answer is remembered so background wakes, which can't wait on the App Store,
-/// still decide correctly offline.
+/// The current state. A store build decides it from StoreKit in the foreground, and saves
+/// the answer so background wakes, which can't wait on the App Store, still decide offline.
 public enum UnlockDecision {
-    public static func state(
-        isStoreBuild: Bool,
-        hasEntitlement: Bool?,
-        wasRevoked: Bool,
-        lastKnown: UnlockState?
-    ) -> UnlockState {
-        guard isStoreBuild else { return .sourceBuild }
-        if wasRevoked { return .revoked }
-        if let hasEntitlement { return hasEntitlement ? .unlocked : .locked }
-        // StoreKit had nothing to say yet (first launch offline): keep the last answer,
-        // or start locked. Manual export works either way.
-        return lastKnown ?? .locked
+    /// #210: a store build's state from StoreKit. `currentRevoked` holds, for each of the
+    /// unlock's current entitlements, whether StoreKit revoked it (a refund, or Family
+    /// Sharing stopped). A Family Sharing grant is listed there like the person's own
+    /// purchase, so neither is filtered out. `latestRevoked` is asked only when there are
+    /// no current entitlements, to tell a refund from never having bought it.
+    public static func storeState(currentRevoked: [Bool], latestRevoked: Bool?) -> UnlockState {
+        if currentRevoked.contains(false) { return .unlocked }
+        return currentRevoked.contains(true) || latestRevoked == true ? .revoked : .locked
+    }
+
+    /// #210: what a store build assumes before StoreKit answers, from the last answer it
+    /// saved. A reinstall, a new device or a first launch has none, and starts locked
+    /// until the first refresh in the foreground; manual export works meanwhile.
+    /// `sourceBuild` is never a store build's answer, so a stray one doesn't unlock.
+    public static func cached(_ raw: String?) -> UnlockState {
+        switch raw.flatMap(UnlockState.init(rawValue:)) {
+        case .unlocked: .unlocked
+        case .revoked: .revoked
+        case .locked, .sourceBuild, nil: .locked
+        }
     }
 
     /// What Status and Settings say about it.

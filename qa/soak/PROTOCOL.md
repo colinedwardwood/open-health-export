@@ -5,6 +5,17 @@ Run it on one physical device for at least 21 consecutive calendar days. Use an
 upsert-capable destination; an HAE-profile destination should be excluded unless
 its limitations are intentionally classified as explanation class 4.
 
+## Build
+
+Soak the internal TestFlight build of the `AppStore` configuration from day 0
+(`device.distribution` is `testflight-appstore`). It is the binary that ships. A
+dev-signed or source build is unlocked by construction, so it never tests the store
+build's saved unlock, which starts locked after a reinstall until the first refresh.
+
+A new build mid-soak is decided by `scripts/soak-diff.sh <rc-tag> <new-ref>`, not case by
+case: follow its verdict. It restarts the 21-day window when the shipped binary may have
+changed, and asks for a 72-hour mini-soak plus the UI suite when only copy or assets did.
+
 ## Start
 
 1. Copy `diary.synthetic.json` and `result.synthetic.json` outside the repository.
@@ -23,6 +34,12 @@ At approximately the same local time each day, append exactly one entry:
 - whether a successful check is visible;
 - observed interruption flags (restart, update, offline period, queue gap);
 - value-free issue/evidence references and notes.
+
+On day 7, on one device, delete the app and install it again from TestFlight. Open it
+once and do nothing else: no Export now, no purchase screen. Record the day's event as
+`reinstall`, and record on that entry's `reinstall` whether automatic export resumed
+without another open, and whether the paywall appeared. The soak passes only if
+export resumed and no paywall was shown.
 
 Do not manufacture a missing day. A missing date or continuity break means a new
 21-day window is required. Background wake timing is observational; manually

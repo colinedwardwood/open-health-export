@@ -9,11 +9,15 @@
     "runId": { "type": "string", "format": "uuid" },
     "device": {
       "type": "object",
-      "required": ["model", "osBuild", "appBuild"],
+      "required": ["model", "osBuild", "appBuild", "distribution"],
       "properties": {
         "model": { "type": "string", "minLength": 1 },
         "osBuild": { "type": "string", "minLength": 1 },
-        "appBuild": { "type": "string", "minLength": 1 }
+        "appBuild": { "type": "string", "minLength": 1 },
+        "distribution": {
+          "const": "testflight-appstore",
+          "description": "#210: the AppStore configuration from TestFlight, the binary that ships."
+        }
       },
       "additionalProperties": false
     },
@@ -32,11 +36,21 @@
           "successfulCheckVisible": { "type": "boolean" },
           "events": {
             "type": "array",
-            "items": { "enum": ["none", "restart", "os-update", "app-update", "offline", "queue-gap", "other"] },
+            "items": { "enum": ["none", "reinstall", "restart", "os-update", "app-update", "offline", "queue-gap", "other"] },
             "uniqueItems": true
           },
           "evidenceRef": { "type": "string", "minLength": 1 },
-          "note": { "type": "string" }
+          "note": { "type": "string" },
+          "reinstall": {
+            "description": "#210: on the day whose events include reinstall (day 7 or later), whether automatic export resumed after one open, and whether the paywall appeared.",
+            "type": "object",
+            "required": ["resumedAfterOneOpen", "paywallShown"],
+            "properties": {
+              "resumedAfterOneOpen": { "type": "boolean" },
+              "paywallShown": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          }
         },
         "additionalProperties": false
       }
