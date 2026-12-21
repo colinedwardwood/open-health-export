@@ -228,6 +228,18 @@
         }
       }
     },
+    "between %@ and %@": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "between %@ and %@"
+          }
+        }
+      }
+    },
     "iOS pauses background exports while Low Power Mode is on. They resume when it turns off.": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",

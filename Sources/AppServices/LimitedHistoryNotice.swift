@@ -11,13 +11,18 @@ extension StatusNotices {
     /// everything looks complete, so Status says how far reads go and how to share more.
     /// `earliestDays` holds only the types Health limits, with the first readable day.
     public static func limitedHistoryNotice(_ earliestDays: [MetricID: String]) -> StatusNotice? {
-        guard let from = earliestDays.values.max() else { return nil }
+        guard let first = earliestDays.values.min(), let last = earliestDays.values.max() else { return nil }
         let what: LocalizedCopy.Argument
         if earliestDays.count == 1, let metric = earliestDays.keys.first {
             what = .text(MetricCatalog.declaration(for: metric)?.displayName ?? metric.rawValue)
         } else {
             what = .copy(LocalizedCopy("%lld types", .number(earliestDays.count), singular: "1 type"))
         }
+        // Types granted at different times can start on different days: give the span, so
+        // no type is said to start later or earlier than it does.
+        let from: LocalizedCopy.Argument = first == last
+            ? .text(first)
+            : .copy(LocalizedCopy("between %@ and %@", .text(first), .text(last)))
         return StatusNotice(
             id: "limited-health-history",
             title: "Health shares only recent history",
@@ -25,7 +30,7 @@ extension StatusNotices {
                 "Apple Health lets %@ read %@ only from %@ onward, so nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then %@.",
                 .text(ProductName.display),
                 what,
-                .text(from),
+                from,
                 .text(ProductName.display)
             ),
             tone: .attention

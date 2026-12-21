@@ -19,10 +19,19 @@ import Testing
     #expect(notice.detail.english == "Apple Health lets \(ProductName.display) read Heart rate only from 2026-11-21 onward, so nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then \(ProductName.display).")
 }
 
-@Test func severalLimitedTypesAreCountedFromTheLatestFirstDay() throws {
+@Test func severalLimitedTypesStartingTheSameDayShareThatDay() throws {
     let notice = try #require(StatusNotices.limitedHistoryNotice([
-        MetricID(rawValue: "heartRate"): "2026-11-20",
+        MetricID(rawValue: "heartRate"): "2026-11-21",
         MetricID(rawValue: "stepCount"): "2026-11-21",
     ]))
     #expect(notice.detail.english.contains("read 2 types only from 2026-11-21 onward"))
+}
+
+@Test func severalLimitedTypesStartingOnDifferentDaysGiveTheSpan() throws {
+    let notice = try #require(StatusNotices.limitedHistoryNotice([
+        MetricID(rawValue: "heartRate"): "2026-11-20",
+        MetricID(rawValue: "stepCount"): "2026-11-23",
+        MetricID(rawValue: "bodyMass"): "2026-11-21",
+    ]))
+    #expect(notice.detail.english.contains("read 3 types only from between 2026-11-20 and 2026-11-23 onward"))
 }
