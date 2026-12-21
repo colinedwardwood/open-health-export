@@ -61,3 +61,15 @@ func theStoreBuildCacheStartsLockedUnlessItSavedAnAnswer(raw: String?, expected:
     #expect(UnlockDecision.storeState(currentRevoked: [], latestRevoked: nil) == .locked)
     #expect(UnlockDecision.storeState(currentRevoked: [], latestRevoked: false) == .locked)
 }
+
+/// A refresh that started before a newer one doesn't get to save its answer.
+@Test func onlyTheNewestUnlockRefreshSavesItsAnswer() {
+    var refreshes = UnlockRefreshSequence()
+    let launch = refreshes.begin()
+    let purchase = refreshes.begin()
+    #expect(refreshes.isNewest(purchase))
+    #expect(!refreshes.isNewest(launch))
+    let update = refreshes.begin()
+    #expect(!refreshes.isNewest(purchase))
+    #expect(refreshes.isNewest(update))
+}

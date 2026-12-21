@@ -22,6 +22,10 @@ final class PurchaseStore {
     private(set) var message: String?
 
     @ObservationIgnored private var updates: Task<Void, Never>?
+    @ObservationIgnored private var refreshes = UnlockRefreshSequence()
+    /// #210: called when the unlock turns on. After a reinstall nothing is saved, so the
+    /// first refresh can land after launch already skipped the automatic work.
+    @ObservationIgnored var onUnlockGained: (@MainActor () -> Void)?
 
     private init() {
         state = Self.cachedState()
@@ -76,6 +80,7 @@ final class PurchaseStore {
         #if DEBUG
         if let forced = UITestFixtures.unlockState { state = forced; return }
         #endif
+        let ticket = refreshes.begin()
         var currentRevoked: [Bool] = []
         for await result in Transaction.currentEntitlements {
             guard case let .verified(transaction) = result,
@@ -86,6 +91,7 @@ final class PurchaseStore {
         if currentRevoked.isEmpty, case let .verified(transaction)? = await Transaction.latest(for: Self.productID) {
             latestRevoked = transaction.revocationDate != nil
         }
+        guard refreshes.isNewest(ticket) else { return }
         set(UnlockDecision.storeState(currentRevoked: currentRevoked, latestRevoked: latestRevoked))
     }
 
@@ -132,7 +138,9 @@ final class PurchaseStore {
     }
 
     private func set(_ new: UnlockState) {
+        let gained = new.isUnlocked && !state.isUnlocked
         state = new
         UserDefaults.standard.set(new.rawValue, forKey: SettingKey.unlockLastKnown.rawValue)
+        if gained { onUnlockGained?() }
     }
 }

@@ -80,3 +80,23 @@ public enum UnlockDecision {
         }
     }
 }
+
+/// #210: unlock refreshes overlap (launch, `Transaction.updates`, purchase, restore) and
+/// each suspends while StoreKit answers, so an older one can finish last. Only the newest
+/// refresh may save its answer, or a stale `locked` could overwrite a purchase.
+public struct UnlockRefreshSequence: Sendable {
+    private var newest = 0
+
+    public init() {}
+
+    /// Called as a refresh starts; the ticket names it.
+    public mutating func begin() -> Int {
+        newest += 1
+        return newest
+    }
+
+    /// Whether the refresh holding `ticket` is still the newest one started.
+    public func isNewest(_ ticket: Int) -> Bool {
+        ticket == newest
+    }
+}

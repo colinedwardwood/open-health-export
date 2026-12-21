@@ -143,6 +143,9 @@ final class AppModel {
             self?.route(url)
         }
         // #68: purchases made elsewhere, Family Sharing and refunds update the unlock.
+        PurchaseStore.shared.onUnlockGained = { [weak self] in
+            Task { await self?.unlockGained() }
+        }
         PurchaseStore.shared.start()
         #if DEBUG
         UITestFixtures.applyOpenURL(to: self)
@@ -155,6 +158,16 @@ final class AppModel {
         // Once per launch: runs re-arm their own destination afterwards.
         await services.status.rescheduleAllOverdueNotifications()
         refreshStatus()
+        if disclosureAcknowledged, services.destinations.hasAutomaticExport(trigger: .appForeground) {
+            await exportNow(trigger: .appForeground)
+        }
+    }
+
+    /// #210: the unlock turned on after launch decided without it, as after a reinstall
+    /// (nothing saved) or a purchase. Start what launch skipped instead of waiting for the
+    /// next time the app comes to the foreground.
+    private func unlockGained() async {
+        await AppLifecycleCoordinator.shared.startObserversIfEligible(trigger: .appForeground)
         if disclosureAcknowledged, services.destinations.hasAutomaticExport(trigger: .appForeground) {
             await exportNow(trigger: .appForeground)
         }
