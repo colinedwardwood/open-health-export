@@ -852,24 +852,24 @@ public struct ExportRun: Sendable {
         startedAt: Date,
         owed: [RunDestination] = []
     ) async throws -> RunOutcome {
+        let errorClass: ErrorClass?
+        let cause: String
+        let tally: RunTally
         if error is SourceAccessNotDetermined {
             // Not a read that came back empty, so `readExecuted` stays false: it says
             // nothing about how fresh this type is.
-            let tally = RunTally(nothingDue: true)
-            let outcome = RunOutcome.derive(from: tally)
-            try await record(outcome: outcome, tally: tally, receipt: nil, startedAt: startedAt)
-            return outcome
-        }
-        let errorClass: ErrorClass
-        let cause: String
-        if let classified = ErrorClass.classifying(error) {
+            errorClass = nil
+            cause = ""
+            tally = RunTally(nothingDue: true)
+        } else if let classified = ErrorClass.classifying(error) {
             errorClass = classified
-            cause = errorClass.rawValue
+            cause = classified.rawValue
+            tally = RunTally(failed: 1, terminalError: classified, partialCause: cause)
         } else {
             errorClass = .internalFault
-            cause = "\(errorClass.rawValue):\(ErrorCode.describe(error))"
+            cause = "\(ErrorClass.internalFault.rawValue):\(ErrorCode.describe(error))"
+            tally = RunTally(failed: 1, terminalError: .internalFault, partialCause: cause)
         }
-        let tally = RunTally(failed: 1, terminalError: errorClass, partialCause: cause)
         let outcome = RunOutcome.derive(from: tally)
         // The one read held back every sink this metric was owed to, so each gets its own
         // row: without them only the primary destination's status moved (#278). A
@@ -882,7 +882,7 @@ public struct ExportRun: Sendable {
                 detail: cause,
                 expectedRecords: 0,
                 acceptedRecords: 0,
-                errorClass: errorClass.rawValue
+                errorClass: errorClass?.rawValue
             )
         }
         await rowCollector?.record(children)
@@ -893,6 +893,7 @@ public struct ExportRun: Sendable {
             startedAt: startedAt,
             children: children
         )
+        guard let errorClass else { return outcome }
         if errorClass == .deviceLocked
             || errorClass == .healthDataRestricted
             || errorClass == .lowPowerMode

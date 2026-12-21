@@ -7078,6 +7078,31 @@ private struct LockedKeychainSource: SampleSource {
     #expect(result.destinations.allSatisfy { $0.errorClass == ErrorClass.deviceLocked.rawValue })
 }
 
+/// #296: a read Health was never asked to allow is a nothing-due row for every
+/// destination it was owed to, so each one's status moves, not only the primary's.
+@Test func aReadNobodyWasAskedToAllowRecordsANothingDueRowForEveryDestination() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-not-determined-rows-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let sink = VerifiedDestination.testing(LocalFileSink(directory: root))
+    let result = try await ExportRun(
+        source: AccessNotDeterminedSource(),
+        destination: sink,
+        store: MemoryStateStore(),
+        metric: MetricID(rawValue: "heartRate"),
+        scratchDirectory: root,
+        destinationName: "https",
+        envelope: testEnvelope(),
+        destinations: ["https", "mqtt"].map { RunDestination(id: $0, destination: sink) }
+    ).runFanout()
+
+    #expect(result.outcome.kind == .successNothingDue)
+    #expect(!result.outcome.readExecuted)
+    #expect(result.destinations.map(\.destinationID).sorted() == ["https", "mqtt"])
+    #expect(result.kind(for: "mqtt") == .successNothingDue)
+    #expect(result.destinations.allSatisfy { $0.errorClass == nil })
+}
+
 /// A locked read for one sink is one History row, not a parent and a copy of it.
 /// A fan-out owed to one destination of several still reports that one's row, so the
 /// others, which this metric was never owed to, do not inherit its outcome.
