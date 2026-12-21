@@ -40,6 +40,7 @@ final class AppModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let services: AppEnvironment
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var launchAutomation = LaunchAutomation()
     @ObservationIgnored private var linkExports = LinkExportThrottle()
 
     init(
@@ -158,7 +159,9 @@ final class AppModel {
         // Once per launch: runs re-arm their own destination afterwards.
         await services.status.rescheduleAllOverdueNotifications()
         refreshStatus()
-        if disclosureAcknowledged, services.destinations.hasAutomaticExport(trigger: .appForeground) {
+        if launchAutomation.checkAtLaunch(
+            allowed: disclosureAcknowledged && services.destinations.hasAutomaticExport(trigger: .appForeground)
+        ) {
             await exportNow(trigger: .appForeground)
         }
     }
@@ -167,8 +170,10 @@ final class AppModel {
     /// (nothing saved) or a purchase. Start what launch skipped instead of waiting for the
     /// next time the app comes to the foreground.
     private func unlockGained() async {
+        // Decided before anything awaits, so the launch check can't also run it.
+        let export = launchAutomation.unlockArrived()
         await AppLifecycleCoordinator.shared.startObserversIfEligible(trigger: .appForeground)
-        if disclosureAcknowledged, services.destinations.hasAutomaticExport(trigger: .appForeground) {
+        if export, disclosureAcknowledged, services.destinations.hasAutomaticExport(trigger: .appForeground) {
             await exportNow(trigger: .appForeground)
         }
     }

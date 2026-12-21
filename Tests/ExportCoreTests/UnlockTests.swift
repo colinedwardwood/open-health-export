@@ -73,3 +73,33 @@ func theStoreBuildCacheStartsLockedUnlessItSavedAnAnswer(raw: String?, expected:
     #expect(!refreshes.isNewest(purchase))
     #expect(refreshes.isNewest(update))
 }
+
+/// #210: the unlock can land before, during or after launch's check; the foreground
+/// export runs once whichever way they interleave.
+@Test func anUnlockAfterALockedLaunchCheckRunsTheExportOnce() {
+    var launch = LaunchAutomation()
+    let r1 = launch.checkAtLaunch(allowed: false)
+    #expect(!r1)
+    let r2 = launch.unlockArrived()
+    #expect(r2)
+    let r3 = launch.unlockArrived()
+    #expect(!r3)
+}
+
+@Test func anUnlockBeforeTheLaunchCheckLeavesItToTheCheck() {
+    var launch = LaunchAutomation()
+    let r4 = launch.unlockArrived()
+    #expect(!r4)
+    let r5 = launch.checkAtLaunch(allowed: true)
+    #expect(r5)
+    let r6 = launch.unlockArrived()
+    #expect(!r6)
+}
+
+@Test func anUnlockAfterALaunchThatExportedRunsNothingMore() {
+    var launch = LaunchAutomation()
+    let r7 = launch.checkAtLaunch(allowed: true)
+    #expect(r7)
+    let r8 = launch.unlockArrived()
+    #expect(!r8)
+}

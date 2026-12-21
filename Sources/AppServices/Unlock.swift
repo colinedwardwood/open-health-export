@@ -100,3 +100,28 @@ public struct UnlockRefreshSequence: Sendable {
         ticket == newest
     }
 }
+
+/// #210: one launch's automatic foreground export, decided either by the launch check or,
+/// when that ran before the unlock arrived (a reinstall has nothing saved), by the unlock.
+/// Never both: the unlock can land while launch is suspended, before or after its check.
+public struct LaunchAutomation: Sendable {
+    private var launchChecked = false
+    private var exported = false
+
+    public init() {}
+
+    /// The launch check. `allowed` is whether automatic export may run now; returns it.
+    public mutating func checkAtLaunch(allowed: Bool) -> Bool {
+        launchChecked = true
+        exported = allowed
+        return allowed
+    }
+
+    /// The unlock arrived. True when the foreground export should run now: launch has
+    /// checked and ran nothing. Before the check, launch sees the unlock itself.
+    public mutating func unlockArrived() -> Bool {
+        guard launchChecked, !exported else { return false }
+        exported = true
+        return true
+    }
+}
