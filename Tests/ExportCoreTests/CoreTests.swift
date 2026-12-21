@@ -3558,7 +3558,9 @@ private func runUntilProcessExitSeam() async throws {
     #expect(files.count == 1)
 }
 
-@Test func localFileSinkWritesJSONCSVAndHAESidecars() async throws {
+/// #303: the Files destination writes the lossless sidecars, and no HAE file, because
+/// nobody has acknowledged that format's losses.
+@Test func localFileSinkWritesJSONAndCSVSidecarsButNoHAEFile() async throws {
     let dir = FileManager.default.temporaryDirectory
         .appendingPathComponent("ohe-sidecars-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -3571,7 +3573,7 @@ private func runUntilProcessExitSeam() async throws {
     let names = try FileManager.default.contentsOfDirectory(atPath: encodings.path)
     #expect(names.contains("batch.json"))
     #expect(names.contains("batch.pretty.json"))
-    #expect(names.contains("batch.hae.json"))
+    #expect(!names.contains("batch.hae.json"))
     #expect(names.contains("_meta.json"))
     #expect(names.contains { $0.hasPrefix("ohe1-quantity-") })
 }
@@ -3602,7 +3604,7 @@ private func runUntilProcessExitSeam() async throws {
     let payload = dir.appendingPathComponent("batch.ndjson")
     try ndjson.write(to: payload)
 
-    try NativeSidecars.write(fromNDJSONAt: payload, beside: payload)
+    try NativeSidecars.write(fromNDJSONAt: payload, beside: payload, haeLoss: HAELossAccepted())
     let encodings = payload.deletingPathExtension().appendingPathExtension("encodings")
 
     let parsed = try NativeSidecars.parse(at: payload)

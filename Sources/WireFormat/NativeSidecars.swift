@@ -60,19 +60,31 @@ public enum NativeSidecars {
         try parse(data).samples
     }
 
-    public static func write(fromNDJSON data: Data, beside ndjsonURL: URL) throws {
+    public static func write(
+        fromNDJSON data: Data,
+        beside ndjsonURL: URL,
+        haeLoss: HAELossAccepted?
+    ) throws {
         let staging = ndjsonURL.deletingLastPathComponent()
             .appendingPathComponent(".\(UUID().uuidString).ndjson")
         try data.write(to: staging, options: .withoutOverwriting)
         defer { try? FileManager.default.removeItem(at: staging) }
-        try write(fromNDJSONAt: staging, beside: ndjsonURL)
+        try write(fromNDJSONAt: staging, beside: ndjsonURL, haeLoss: haeLoss)
     }
 
     /// Every sidecar is derived from the NDJSON already on disk, so none of them needs
     /// the page in memory. Re-reading the file per encoding costs IO the OS caches;
     /// holding a 10k-record page as records, CSV rows and a `CanonicalJSON` tree at the
     /// same time cost roughly 50 MiB of R-74's 100 MiB ceiling.
-    public static func write(fromNDJSONAt url: URL, beside ndjsonURL: URL) throws {
+    ///
+    /// The Health Auto Export–compatible `batch.hae.json` is lossy (no UUIDs, no deletes,
+    /// local-time timestamps), so it is written only for a caller holding the person's
+    /// recorded acknowledgement (#303). Every caller must say which it has.
+    public static func write(
+        fromNDJSONAt url: URL,
+        beside ndjsonURL: URL,
+        haeLoss: HAELossAccepted?
+    ) throws {
         let scan = try scan(at: url)
         let encodings = ndjsonURL.deletingPathExtension().appendingPathExtension("encodings")
         try FileManager.default.createDirectory(at: encodings, withIntermediateDirectories: true)
@@ -81,12 +93,12 @@ public enum NativeSidecars {
             readingSamplesFrom: url,
             into: encodings
         )
-        if scan.haeEligible, let metric = scan.metric {
+        if let haeLoss, scan.haeEligible, let metric = scan.metric {
             try HAEWire.write(
                 readingSamplesFrom: url,
                 metric: metric,
                 to: encodings.appendingPathComponent("batch.hae.json"),
-                acknowledgingLoss: HAELossAccepted()
+                acknowledgingLoss: haeLoss
             )
         }
         try NativeJSON.writeDocuments(

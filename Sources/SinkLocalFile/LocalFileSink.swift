@@ -33,7 +33,8 @@ public struct LocalFileSink: DestinationSink, Sendable {
         } else {
             try FileWriteKit.copyAtomically(from: source, to: destination)
         }
-        try? NativeSidecars.write(fromNDJSONAt: destination, beside: destination)
+        // #303: 1.0 has no screen that asks for the HAE loss acknowledgement.
+        try? NativeSidecars.write(fromNDJSONAt: destination, beside: destination, haeLoss: nil)
         return DeliveryReceipt(
             batchID: idempotencyKey,
             accepted: try NativeWire.countRecords(at: destination),
