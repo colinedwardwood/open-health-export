@@ -243,6 +243,25 @@ import WireFormat
     #expect(CharacteristicConversion.activityMoveModeName(.appleMoveTime) == "appleMoveTime")
 }
 
+/// #254: Health returns a date only for the types it limits; each maps back to its
+/// metric as the first readable day in the person's zone, and the rest are left out.
+@Test func limitedHistoryDatesMapBackToTheirTypesAsLocalDays() throws {
+    let heart = try #require(HealthKitAuthorization.objectType(for: MetricCatalog.heartRate.id))
+    let steps = try #require(HealthKitAuthorization.objectType(for: MetricID(rawValue: "stepCount")))
+    // 2026-11-21T03:00Z is still 20 November in Los Angeles.
+    let earliest = try #require(UTCTimestamp.parse("2026-11-21T03:00:00Z"))
+    let losAngeles = try #require(TemporalContext(recordedZone: "America/Los_Angeles"))
+    let days = HealthKitAuthorization.limitedDays(
+        types: [MetricCatalog.heartRate.id: heart, MetricID(rawValue: "stepCount"): steps],
+        earliest: [heart: earliest],
+        context: losAngeles
+    )
+    #expect(days == [MetricCatalog.heartRate.id: "2026-11-20"])
+    #expect(HealthKitAuthorization.limitedDays(
+        types: [MetricCatalog.heartRate.id: heart], earliest: [heart: earliest], context: .utc
+    ) == [MetricCatalog.heartRate.id: "2026-11-21"])
+}
+
 @Test func coverageWindowProbeNamesTheDocumentedLimitedHistoryAPI() async throws {
     let source = try String(
         contentsOf: URL(fileURLWithPath: #filePath)

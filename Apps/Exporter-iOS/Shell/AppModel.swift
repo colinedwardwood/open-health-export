@@ -160,7 +160,6 @@ final class AppModel {
         // Once per launch: runs re-arm their own destination afterwards.
         await services.status.rescheduleAllOverdueNotifications()
         refreshStatus()
-        reloadLimitedHistory()
         if disclosureAcknowledged, services.destinations.hasAutomaticExport(trigger: .appForeground) {
             await exportNow(trigger: .appForeground)
         }
@@ -169,8 +168,6 @@ final class AppModel {
     func sceneBecameActive() async {
         AppLifecycleCoordinator.shared.recordWake(.appForeground)
         refreshStatus()
-        // The grant changes only in the Health app, so coming back is when to re-check.
-        reloadLimitedHistory()
         await privacyGate.authenticateIfNeeded(enabled: privacyGateEnabled)
         await recordNotificationSuppression()
         await AppLifecycleCoordinator.shared.startObserversIfEligible(trigger: .appForeground)
@@ -226,6 +223,9 @@ final class AppModel {
         statusGeneration += 1
         baseNotices = AppStatus.statusNotices()
         reloadHolds()
+        // Onboarding, a scope change or a return from the Health app can each change
+        // the grant. The check is one read-only HealthKit query.
+        reloadLimitedHistory()
     }
 
     private func reloadLimitedHistory() {

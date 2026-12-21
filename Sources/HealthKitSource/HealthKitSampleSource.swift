@@ -762,7 +762,17 @@ public enum HealthKitAuthorization {
         )
         guard !types.isEmpty else { return [:] }
         let earliest = try await store.earliestAuthorizedSampleDate(for: Set(types.values))
-        return types.compactMapValues { type in earliest[type].map(context.day(of:)) }
+        return limitedDays(types: types, earliest: earliest, context: context)
+    }
+
+    /// Which selected types Health limits, and from which day in `context`'s zone.
+    /// Types Health leaves out of `earliest` have full history.
+    static func limitedDays(
+        types: [MetricID: HKObjectType],
+        earliest: [HKObjectType: Date],
+        context: TemporalContext
+    ) -> [MetricID: String] {
+        types.compactMapValues { type in earliest[type].map(context.day(of:)) }
     }
 
     public static func requestReadAccess(
