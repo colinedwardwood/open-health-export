@@ -745,20 +745,24 @@ public enum HealthKitAuthorization {
         return types
     }
 
-    /// UX-05: limited history is the only positively detectable HealthKit read
-    /// restriction. This SDK does not yet declare `earliestAuthorizedSampleDate(for:)`,
-    /// so the probe returns no dates and the classifier uses sample counts until
-    /// the selector ships.
+    /// UX-05, #254: limited history is the only positively detectable HealthKit read
+    /// restriction. On iOS 27 the person can share only the past 30 days;
+    /// `earliestAuthorizedSampleDate(for:)` names, per type, the first day the app may
+    /// read. Types with full history are left out, and before iOS 27 nothing is limited.
     public static func earliestAuthorizedDays(
         for metrics: [MetricID],
         store: HKHealthStore = HKHealthStore(),
         context: TemporalContext = .utc
     ) async throws -> [MetricID: String] {
         guard HealthKitAvailability.isAvailable() else { return [:] }
-        // Documented HealthKit API: earliestAuthorizedSampleDate(for:). This
-        // SDK does not declare it yet; mapped types stay ready for the call.
-        _ = (store, context, metrics.compactMap(objectType(for:)))
-        return [:]
+        guard #available(iOS 27.0, macOS 27.0, *) else { return [:] }
+        let types = Dictionary(
+            metrics.compactMap { metric in objectType(for: metric).map { (metric, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        guard !types.isEmpty else { return [:] }
+        let earliest = try await store.earliestAuthorizedSampleDate(for: Set(types.values))
+        return types.compactMapValues { type in earliest[type].map(context.day(of:)) }
     }
 
     public static func requestReadAccess(

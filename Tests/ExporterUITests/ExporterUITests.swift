@@ -723,6 +723,27 @@ final class ExporterUITests: XCTestCase {
         )
     }
 
+    /// #254: when Health shares only recent history (iOS 27's 30-day choice), Status
+    /// says how far reads go and where to share more.
+    func testStatusSaysWhenHealthSharesOnlyRecentHistory() {
+        app.terminate()
+        app.launchEnvironment = [
+            "OHE_RESET_SEEDED_SURFACES": "1",
+            "OHE_SEED_DESTINATION_STATUS": "success",
+            "OHE_SEED_LIMITED_HISTORY": "heartRate=2026-11-21",
+        ]
+        app.launchArguments = [
+            "-ohe.disclosureAcknowledged", "true",
+            "-ohe.appPrivacyGateEnabled", "false",
+        ]
+        app.launch()
+        XCTAssertTrue(
+            app.otherElements["status-notice-limited-health-history"].waitForExistence(timeout: uiWait)
+                || app.staticTexts["Health shares only recent history"].waitForExistence(timeout: uiWait),
+            visibleIdentifiers().joined(separator: ",")
+        )
+    }
+
     /// QA-17: a held type shows on Status with its cause; sending again asks first, and
     /// the decision removes the buttons.
     func testStatusShowsAHeldTypeAndConfirmsBeforeSendingAgain() throws {

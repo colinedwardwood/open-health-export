@@ -3,6 +3,7 @@
 
 import AppServices
 import CoreDomain
+import CoreTemporal
 import CorrectnessEngine
 import EnginePorts
 import Foundation
@@ -104,6 +105,19 @@ struct HealthService: Sendable {
                 reason: HealthAuthorizationPlan.reenableReason
             )
         }
+    }
+
+    /// #254: the selected types Health limits to recent history, each with the first
+    /// day the app may read. Empty when nothing is limited or Health can't say.
+    func limitedHistoryDays() async -> [MetricID: String] {
+        #if DEBUG
+        if let seeded = UITestFixtures.limitedHistoryDays { return seeded }
+        #endif
+        guard let metrics = try? await selectedMetrics(), !metrics.isEmpty else { return [:] }
+        // The day is only shown, so the phone's zone does; pinning the export zone
+        // (DayZone.context) would write to the store on every check.
+        let context = TemporalContext(recordedZone: TemporalContext.currentZoneIdentifier) ?? .utc
+        return (try? await HealthKitAuthorization.earliestAuthorizedDays(for: metrics, context: context)) ?? [:]
     }
 
     /// Asks Health for one destination's types, once its scope is configured.

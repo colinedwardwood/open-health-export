@@ -2,6 +2,42 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "%lld types": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "1 type"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld types"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Apple Health lets %@ read %@ only from %@ onward, so nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then %@.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Health lets %@ read %@ only from %@ onward, so nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then %@."
+          }
+        }
+      }
+    },
     "Daily totals": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
@@ -22,6 +58,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Daily totals use days in %@."
+          }
+        }
+      }
+    },
+    "Health shares only recent history": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Health shares only recent history"
           }
         }
       }
