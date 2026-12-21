@@ -93,13 +93,18 @@ public enum NativeSidecars {
             readingSamplesFrom: url,
             into: encodings
         )
+        let hae = encodings.appendingPathComponent("batch.hae.json")
         if let haeLoss, scan.haeEligible, let metric = scan.metric {
             try HAEWire.write(
                 readingSamplesFrom: url,
                 metric: metric,
-                to: encodings.appendingPathComponent("batch.hae.json"),
+                to: hae,
                 acknowledgingLoss: haeLoss
             )
+        } else if FileManager.default.fileExists(atPath: hae.path) {
+            // Left by an earlier build. Without the acknowledgement, or for a batch HAE
+            // can't represent, it must not stay beside the archive.
+            try FileManager.default.removeItem(at: hae)
         }
         try NativeJSON.writeDocuments(
             fromNDJSONAt: url,

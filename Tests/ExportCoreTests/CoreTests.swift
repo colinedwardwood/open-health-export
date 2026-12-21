@@ -3574,6 +3574,11 @@ private func runUntilProcessExitSeam() async throws {
     #expect(names.contains("batch.json"))
     #expect(names.contains("batch.pretty.json"))
     #expect(!names.contains("batch.hae.json"))
+    // One left by an earlier build goes on the next write of the same batch.
+    let stale = encodings.appendingPathComponent("batch.hae.json")
+    try Data("{}".utf8).write(to: stale)
+    _ = try await sink.send(fileHandle: payload.path, idempotencyKey: batchID)
+    #expect(!FileManager.default.fileExists(atPath: stale.path))
     #expect(names.contains("_meta.json"))
     #expect(names.contains { $0.hasPrefix("ohe1-quantity-") })
 }
