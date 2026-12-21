@@ -111,6 +111,8 @@ final class PurchaseStore {
     }
 
     func purchase() async {
+        // A screen can offer Buy before anything has asked StoreKit for the product.
+        await loadProduct()
         guard let product else {
             message = "The App Store isn't reachable right now. Try again in a moment."
             return

@@ -35,7 +35,6 @@ struct UnlockSection: View {
                 SectionFooter("One payment, no subscription. Family Sharing is included. Updates are never part of the unlock.")
             }
         }
-        .task { await store.loadProduct() }
     }
 }
 
@@ -55,6 +54,8 @@ struct UnlockBuyButton: View {
         .controlSize(.large)
         .disabled(store.purchasing)
         .accessibilityIdentifier(identifier)
+        // Wherever it appears, the button fetches its own price.
+        .task { await store.loadProduct() }
         if prominent {
             button.buttonStyle(.borderedProminent)
         } else {
