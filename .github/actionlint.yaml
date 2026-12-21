@@ -4,3 +4,5 @@
 self-hosted-runner:
   labels:
     - performance
+    # GitHub-hosted Xcode 27 image (#206). Hosted, but newer than actionlint's label list.
+    - xcode-27

@@ -53,6 +53,6 @@ still run the Dynamic Type pass.
 
 - One pusher on `main` (latest-ref CI cancels in-flight ios-ui).
 - Do not watch hosted CI; poll when a run finished or a later slice needs it.
-- UI CI stays on GitHub `macos-26`. This Mac / Air / Ubuntu 2015 are local only.
+- UI CI runs on GitHub `xcode-27` with the Xcode `.xcode-version` pins (#206). This Mac / Air / Ubuntu 2015 are local only.
 
 Typical waits: macos-build 50–90 min · matrix 60–90 min · local suites 30–90 min · branch protection 15 min.

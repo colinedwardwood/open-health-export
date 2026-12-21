@@ -15,10 +15,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   darwin-package:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/select-xcode
       - name: Install broker tools
         run: brew install mosquitto
       - name: Test Darwin package targets
@@ -33,21 +34,23 @@ jobs:
   package-tests-ios:
     # #38: the package suites on an iOS simulator, so `#if os(iOS)` code is compiled
     # and run. `swift test` above only ever sees macOS.
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/select-xcode
       - name: Run ExportCoreTests and HealthKitSourceTests on an iOS simulator
         run: ./scripts/ios-package-tests.sh
 
   ios-build:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           # The build number is the commit count (#32).
           fetch-depth: 0
+      - uses: ./.github/actions/select-xcode
       - name: Install build tools
         run: brew install xcodegen
       - name: Generate Xcode project
@@ -85,12 +88,13 @@ jobs:
   smoke-launch:
     # #37: the configuration a new install gets. Release build, fresh simulator, no
     # launch arguments or UI-test hooks, one attempt and no retries.
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
+      - uses: ./.github/actions/select-xcode
       - name: Install build tools
         run: brew install xcodegen
       - name: Generate Xcode project
@@ -117,7 +121,7 @@ jobs:
 
   ios-ui:
     needs: ios-build
-    runs-on: macos-26
+    runs-on: xcode-27
     # The suite ran to the wall on one runner. Shards cover both required device
     # families, and reuse the products built once above.
     timeout-minutes: 90
@@ -129,6 +133,7 @@ jobs:
         family: [iPhone]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/select-xcode
       - name: Collect the built products
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -221,20 +226,22 @@ jobs:
           retention-days: 7
 
   from-source:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/select-xcode
       - name: Install the tools the README names
         run: brew install xcodegen
       - name: Build from source the way the README says
         run: ./scripts/build-from-source.sh
 
   mac-companion:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/select-xcode
       - name: Install build tools
         run: brew install xcodegen
       - name: Generate Xcode project
@@ -252,13 +259,14 @@ jobs:
   release-artifact-scan:
     # #200: AppStore is the configuration that ships (Release plus the paywall), so
     # it gets every check Release gets, plus scripts/check-appstore-build.sh.
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           # The build number is the commit count (scripts/version-settings.sh).
           fetch-depth: 0
+      - uses: ./.github/actions/select-xcode
       - name: Install build tools
         run: brew install xcodegen
       - name: Generate Xcode project
