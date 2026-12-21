@@ -151,14 +151,41 @@ final class ExporterUITests: XCTestCase {
 
     /// Apple's sheet appears only for types whose permission is still undecided, so a
     /// simulator that already answered goes straight on.
+    /// iOS 26 offers "Turn On All" and an Allow button in the navigation bar. iOS 27
+    /// offers a "Select All N Topics" row, relabels Allow "Continue" once every topic is
+    /// selected, and builds that button only once its list is scrolled to the end.
     private func allowHealthSheetIfShown() {
-        let turnOnAll = app.descendants(matching: .any)["Turn On All"]
-        guard turnOnAll.waitForExistence(timeout: 10) else { return }
-        turnOnAll.tap()
-        let allow = app.navigationBars.buttons["Allow"].exists
-            ? app.navigationBars.buttons["Allow"]
-            : app.buttons["Allow"]
-        if allow.waitForExistence(timeout: uiWait) {
+        let selectAllID = "UIA.Health.AuthSheet.AllCategoryButton"
+        let toggle = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == 'Turn On All' OR identifier == %@", selectAllID)
+        ).firstMatch
+        guard toggle.waitForExistence(timeout: 10) else { return }
+        let iOS27Sheet = toggle.identifier == selectAllID
+        toggle.tap()
+        let allow = app.buttons.matching(
+            NSPredicate(format: "identifier == 'UIA.Health.Allow.Button' OR label == 'Allow'")
+        ).firstMatch
+        if !iOS27Sheet { _ = allow.waitForExistence(timeout: uiWait) }
+        // Drag the sheet, not the app behind it: rows off screen report a placeholder
+        // frame, so only hittable counts.
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        for _ in 0 ..< 12 where !(allow.exists && allow.isHittable) {
+            bottom.press(forDuration: 0.05, thenDragTo: top, withVelocity: .fast, thenHoldForDuration: 0)
+        }
+        XCTAssertTrue(allow.isHittable, "The Health sheet's Allow never came on screen")
+        allow.tap()
+        if iOS27Sheet { allowAllHistoryIfAsked() }
+    }
+
+    /// iOS 27 then asks how much history to share: all of it, so exports aren't limited
+    /// to the last 30 days, then Allow (enabled once a choice is made).
+    private func allowAllHistoryIfAsked() {
+        let allHistory = app.staticTexts["All Recorded Data and Future Data"]
+        guard allHistory.waitForExistence(timeout: 5) else { return }
+        allHistory.tap()
+        let allow = app.buttons["Allow"]
+        if allow.waitForEnabled(timeout: uiWait) {
             allow.tap()
         }
     }
@@ -653,6 +680,10 @@ final class ExporterUITests: XCTestCase {
     private func changeDataSelection() throws -> XCUIElement {
         XCTAssertFalse(app.buttons["data-save"].exists)
         let search = app.searchFields.firstMatch
+        // iOS 27 keeps the search field out of view until the list is pulled down.
+        for _ in 0 ..< 3 where !search.exists {
+            app.collectionViews.firstMatch.swipeDown()
+        }
         XCTAssertTrue(search.waitForExistence(timeout: uiWait))
         search.tap()
         search.typeText("glucose\n")
