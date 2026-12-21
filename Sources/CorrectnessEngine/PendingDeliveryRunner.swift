@@ -16,6 +16,8 @@ public struct PendingDeliveryRunner: Sendable {
     public var destinationName: String
     public var clock: any Clock
     public var scope: DestinationExportScope?
+    /// What started the run that drains this queue, for History's notes (#302).
+    public var trigger: RunTrigger
     #if DEBUG
     public var faults: any ExportFaultInjector = NoExportFaults()
     #endif
@@ -25,13 +27,15 @@ public struct PendingDeliveryRunner: Sendable {
         store: any StateStore,
         destinationName: String = "local-file",
         clock: any Clock = SystemClock(),
-        scope: DestinationExportScope? = nil
+        scope: DestinationExportScope? = nil,
+        trigger: RunTrigger = .manual
     ) {
         self.destination = destination
         self.store = store
         self.destinationName = destinationName
         self.clock = clock
         self.scope = scope
+        self.trigger = trigger
     }
 
     @discardableResult
@@ -155,7 +159,8 @@ public struct PendingDeliveryRunner: Sendable {
             faults: faults,
             clock: clock,
             scope: grant,
-            skipRangeGate: skipRangeGate
+            skipRangeGate: skipRangeGate,
+            trigger: trigger
         )
         #else
         let receipt = try await DeliveryExecutor.send(
@@ -165,7 +170,8 @@ public struct PendingDeliveryRunner: Sendable {
             store: store,
             clock: clock,
             scope: grant,
-            skipRangeGate: skipRangeGate
+            skipRangeGate: skipRangeGate,
+            trigger: trigger
         )
         #endif
         #if DEBUG

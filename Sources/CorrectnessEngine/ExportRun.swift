@@ -1205,7 +1205,8 @@ public struct ExportRun: Sendable {
                 store: store,
                 faults: faults,
                 clock: clock,
-                scope: scope
+                scope: scope,
+                trigger: trigger
             )
             #else
             receipt = try await DeliveryExecutor.send(
@@ -1214,7 +1215,8 @@ public struct ExportRun: Sendable {
                 destinationName: destinationName,
                 store: store,
                 clock: clock,
-                scope: scope
+                scope: scope,
+                trigger: trigger
             )
             #endif
         } catch let error as DestinationSendError {
@@ -1323,7 +1325,8 @@ public struct ExportRun: Sendable {
             faults: faults,
             clock: clock,
             scope: dest.scope,
-            skipRangeGate: url.path != pending.payloadURL
+            skipRangeGate: url.path != pending.payloadURL,
+            trigger: trigger
         )
         #else
         return try await DeliveryExecutor.send(
@@ -1333,7 +1336,8 @@ public struct ExportRun: Sendable {
             store: store,
             clock: clock,
             scope: dest.scope,
-            skipRangeGate: url.path != pending.payloadURL
+            skipRangeGate: url.path != pending.payloadURL,
+            trigger: trigger
         )
         #endif
     }

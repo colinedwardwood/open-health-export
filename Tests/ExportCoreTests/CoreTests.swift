@@ -3595,7 +3595,8 @@ private func runUntilProcessExitSeam() async throws {
         destination: .testing(LocalFileSink(directory: dir)),
         destinationName: "local-file",
         store: store,
-        clock: FrozenClock(instant: Date(timeIntervalSince1970: 1_700_000_000))
+        clock: FrozenClock(instant: Date(timeIntervalSince1970: 1_700_000_000)),
+        trigger: .bgProcessing
     )
     #expect(!receipt.sidecarsWritten)
     #expect(receipt.accepted == 1)
@@ -3605,6 +3606,7 @@ private func runUntilProcessExitSeam() async throws {
     )
     #expect(notice.runID.rawValue == batchID.rawValue)
     #expect(notice.facts.destinationID == "local-file")
+    #expect(notice.trigger == .bgProcessing)
 }
 
 /// The streaming sidecar writers exist only to keep a full page out of memory, so they

@@ -17,7 +17,8 @@ enum DeliveryExecutor {
         store: any StateStore,
         clock: any Clock = SystemClock(),
         scope: DestinationExportScope? = nil,
-        skipRangeGate: Bool = false
+        skipRangeGate: Bool = false,
+        trigger: RunTrigger = .manual
     ) async throws -> DeliveryReceipt {
         try await sendImpl(
             batch: batch,
@@ -27,6 +28,7 @@ enum DeliveryExecutor {
             clock: clock,
             scope: scope,
             skipRangeGate: skipRangeGate,
+            trigger: trigger,
             beforeAckObservation: {}
         )
     }
@@ -40,7 +42,8 @@ enum DeliveryExecutor {
         faults: any ExportFaultInjector,
         clock: any Clock = SystemClock(),
         scope: DestinationExportScope? = nil,
-        skipRangeGate: Bool = false
+        skipRangeGate: Bool = false,
+        trigger: RunTrigger = .manual
     ) async throws -> DeliveryReceipt {
         try await sendImpl(
             batch: batch,
@@ -50,6 +53,7 @@ enum DeliveryExecutor {
             clock: clock,
             scope: scope,
             skipRangeGate: skipRangeGate,
+            trigger: trigger,
             beforeAckObservation: { try faults.hit(.afterDestinationWriteBeforeAck) }
         )
     }
@@ -80,6 +84,7 @@ enum DeliveryExecutor {
         clock: any Clock,
         scope: DestinationExportScope?,
         skipRangeGate: Bool,
+        trigger: RunTrigger,
         beforeAckObservation: () throws -> Void
     ) async throws -> DeliveryReceipt {
         if let scope, !batch.metric.rawValue.isEmpty {
@@ -111,13 +116,13 @@ enum DeliveryExecutor {
             if receipt.traceparentAutoDisabled {
                 await journalNotice(
                     RunEvent.traceparentAutoDisabledOutcomeKind, detail: "retried_without_header",
-                    batch: batch, destinationName: destinationName, store: store, clock: clock
+                    batch: batch, destinationName: destinationName, trigger: trigger, store: store, clock: clock
                 )
             }
             if !receipt.sidecarsWritten {
                 await journalNotice(
                     RunEvent.sidecarsNotWrittenOutcomeKind, detail: "",
-                    batch: batch, destinationName: destinationName, store: store, clock: clock
+                    batch: batch, destinationName: destinationName, trigger: trigger, store: store, clock: clock
                 )
             }
             try beforeAckObservation()
@@ -206,6 +211,7 @@ enum DeliveryExecutor {
         detail: String,
         batch: PendingBatch,
         destinationName: String,
+        trigger: RunTrigger,
         store: any StateStore,
         clock: any Clock
     ) async {
@@ -215,6 +221,7 @@ enum DeliveryExecutor {
                     runID: RunID(rawValue: batch.id.rawValue),
                     outcomeKind: outcomeKind,
                     detail: detail,
+                    trigger: trigger,
                     wallTimeEpoch: clock.now().timeIntervalSince1970,
                     facts: RunHistoryFacts(destinationID: destinationName, metric: batch.metric.rawValue)
                 )

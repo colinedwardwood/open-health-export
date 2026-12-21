@@ -670,7 +670,8 @@ public struct ReconcileSweep: Sendable {
             store: store,
             clock: clock,
             scope: dest.scope,
-            skipRangeGate: url.path != pending.payloadURL
+            skipRangeGate: url.path != pending.payloadURL,
+            trigger: trigger
         )
     }
 
