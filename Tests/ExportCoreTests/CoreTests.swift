@@ -4987,27 +4987,29 @@ private func anchorHoldFixture(
 /// same binary runs on both, and an iPad reads its own Health store, so "this
 /// iPhone" on an iPad was wrong about the device and about whose data it meant.
 @Test func copyNamesTheDeviceItIsRunningOn() {
-    DeviceNoun.configure(idiomIsPad: false)
-    #expect(DeviceNoun.current == "iPhone")
-    #expect(DataFlowExplainer.title.english == "Where this iPhone sends health data")
-    #expect(DataBrowser.noDataCopy == "No data on this iPhone")
-    #expect(HealthAuthorizationPriming.title.english == "Next, iPhone will ask for permission")
-    #expect(CredentialDisclosure.copy.contains("only on this iPhone"))
-    DeviceNoun.configure(idiomIsPad: true)
-    #expect(DeviceNoun.current == "iPad")
-    #expect(DataFlowExplainer.title.english == "Where this iPad sends health data")
-    #expect(DataBrowser.noDataCopy == "No data on this iPad")
-    #expect(HealthAuthorizationPriming.title.english == "Next, iPad will ask for permission")
-    #expect(CredentialDisclosure.copy.contains("only on this iPad"))
-    #expect(
-        UserFacingErrorObject
-            .make(archetype: .healthLocked, destinationLabel: "Archive folder")
-            .cause
-            .english
-            .hasPrefix("The iPad")
-    )
-    // Back to the default so this test cannot change what any other one reads.
-    DeviceNoun.configure(idiomIsPad: false)
+    // Scoped to this test's task: `configure(idiomIsPad:)` is process-wide, and
+    // flipping it raced every test running in parallel that reads device copy.
+    DeviceNoun.$scopedIdiomIsPad.withValue(false) {
+        #expect(DeviceNoun.current == "iPhone")
+        #expect(DataFlowExplainer.title.english == "Where this iPhone sends health data")
+        #expect(DataBrowser.noDataCopy == "No data on this iPhone")
+        #expect(HealthAuthorizationPriming.title.english == "Next, iPhone will ask for permission")
+        #expect(CredentialDisclosure.copy.contains("only on this iPhone"))
+    }
+    DeviceNoun.$scopedIdiomIsPad.withValue(true) {
+        #expect(DeviceNoun.current == "iPad")
+        #expect(DataFlowExplainer.title.english == "Where this iPad sends health data")
+        #expect(DataBrowser.noDataCopy == "No data on this iPad")
+        #expect(HealthAuthorizationPriming.title.english == "Next, iPad will ask for permission")
+        #expect(CredentialDisclosure.copy.contains("only on this iPad"))
+        #expect(
+            UserFacingErrorObject
+                .make(archetype: .healthLocked, destinationLabel: "Archive folder")
+                .cause
+                .english
+                .hasPrefix("The iPad")
+        )
+    }
 }
 
 /// A repair sweep is the same fan-out as an export, and its per-sink rows are
