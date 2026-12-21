@@ -2,6 +2,30 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "%@ from %@": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ from %@"
+          }
+        }
+      }
+    },
+    "%@; %@": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@; %@"
+          }
+        }
+      }
+    },
     "%lld types": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
@@ -26,14 +50,14 @@
         }
       }
     },
-    "Apple Health lets %@ read %@ only from %@ onward, so nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then %@.": {
+    "Apple Health lets %@ read only recent history: %@. Nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then %@.": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apple Health lets %@ read %@ only from %@ onward, so nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then %@."
+            "value": "Apple Health lets %@ read only recent history: %@. Nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then %@."
           }
         }
       }
@@ -224,18 +248,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Automatic and manual"
-          }
-        }
-      }
-    },
-    "between %@ and %@": {
-      "comment": "Sources copy (LocalizedCopy)",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "between %@ and %@"
           }
         }
       }

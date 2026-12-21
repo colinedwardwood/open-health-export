@@ -126,7 +126,8 @@ private func producedCopy() -> [LocalizedCopy] {
     }
     copy += [UnlockState.sourceBuild, .unlocked, .locked, .revoked].map(UnlockDecision.summary)
     for days in [["heartRate": "2026-11-21"], ["heartRate": "2026-11-21", "stepCount": "2026-11-21"],
-                 ["heartRate": "2026-11-20", "stepCount": "2026-11-21"]] {
+                 ["heartRate": "2026-11-20", "stepCount": "2026-11-21"],
+                 Dictionary(uniqueKeysWithValues: ["heartRate", "stepCount", "bodyMass", "activeEnergyBurned"].map { ($0, "2026-11-21") })] {
         if let notice = StatusNotices.limitedHistoryNotice(
             Dictionary(uniqueKeysWithValues: days.map { (MetricID(rawValue: $0.key), $0.value) })
         ) {

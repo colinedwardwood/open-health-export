@@ -16,22 +16,22 @@ import Testing
     #expect(notice.id == "limited-health-history")
     #expect(notice.tone == .attention)
     #expect(notice.title.english == "Health shares only recent history")
-    #expect(notice.detail.english == "Apple Health lets \(ProductName.display) read Heart rate only from 2026-11-21 onward, so nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then \(ProductName.display).")
+    #expect(notice.detail.english == "Apple Health lets \(ProductName.display) read only recent history: Heart rate from 2026-11-21. Nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then \(ProductName.display).")
 }
 
-@Test func severalLimitedTypesStartingTheSameDayShareThatDay() throws {
-    let notice = try #require(StatusNotices.limitedHistoryNotice([
-        MetricID(rawValue: "heartRate"): "2026-11-21",
-        MetricID(rawValue: "stepCount"): "2026-11-21",
-    ]))
-    #expect(notice.detail.english.contains("read 2 types only from 2026-11-21 onward"))
-}
-
-@Test func severalLimitedTypesStartingOnDifferentDaysGiveTheSpan() throws {
+@Test func eachLimitedTypeIsNamedWithItsOwnFirstDay() throws {
     let notice = try #require(StatusNotices.limitedHistoryNotice([
         MetricID(rawValue: "heartRate"): "2026-11-20",
         MetricID(rawValue: "stepCount"): "2026-11-23",
-        MetricID(rawValue: "bodyMass"): "2026-11-21",
+        MetricID(rawValue: "bodyMass"): "2026-11-20",
     ]))
-    #expect(notice.detail.english.contains("read 3 types only from between 2026-11-20 and 2026-11-23 onward"))
+    #expect(notice.detail.english.contains("read only recent history: Heart rate, Weight from 2026-11-20; Step count from 2026-11-23. Nothing earlier"))
+}
+
+@Test func manyTypesLimitedFromOneDayAreCounted() throws {
+    let metrics = ["heartRate", "stepCount", "bodyMass", "activeEnergyBurned"]
+    let notice = try #require(StatusNotices.limitedHistoryNotice(
+        Dictionary(uniqueKeysWithValues: metrics.map { (MetricID(rawValue: $0), "2026-11-21") })
+    ))
+    #expect(notice.detail.english.contains("read only recent history: 4 types from 2026-11-21. Nothing earlier"))
 }

@@ -749,6 +749,9 @@ public enum HealthKitAuthorization {
     /// restriction. On iOS 27 the person can share only the past 30 days;
     /// `earliestAuthorizedSampleDate(for:)` names, per type, the first day the app may
     /// read. Types with full history are left out, and before iOS 27 nothing is limited.
+    /// The SDK header (HKHealthStore.h) says a type is returned "only when the caller has
+    /// been granted limited read access to that type", so a date here is the person's
+    /// choice, which they can change in Health, not a gap in the data.
     public static func earliestAuthorizedDays(
         for metrics: [MetricID],
         store: HKHealthStore = HKHealthStore(),
