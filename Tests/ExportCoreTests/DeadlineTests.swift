@@ -18,11 +18,19 @@ private func uncancellableWait(seconds: Double) -> Task<Void, Never> {
     }
 }
 
-@Test func deadlineReturnsWhileTheWorkIgnoresCancellation() async throws {
+@Test(.timeLimit(.minutes(2))) func deadlineReturnsWhileTheWorkIgnoresCancellation() async throws {
     let clock = ContinuousClock()
     let start = clock.now
     let cancelledAt = Stamp()
-    let wait = uncancellableWait(seconds: 60)
+    // A control timer set for the same 100 ms on its own queue. On a loaded runner
+    // both fire late together (11.8 s and 21.9 s have been seen, #289), so the checks
+    // below measure the deadline against the control, not against the wall clock.
+    let controlFiredAt = Stamp()
+    DispatchQueue(label: "DeadlineTests.control").asyncAfter(deadline: .now() + .milliseconds(100)) {
+        controlFiredAt.set(clock.now)
+    }
+    // Long enough that even a badly loaded runner fires both timers before it ends.
+    let wait = uncancellableWait(seconds: 300)
     // The deadline's timer cancels the work, and the handler runs right there on the
     // timer's queue, so this stamp is when the deadline fired, whatever the pool is doing.
     let work = Task.detached {
@@ -34,14 +42,15 @@ private func uncancellableWait(seconds: Double) -> Task<Void, Never> {
     }
     await Deadline.wait(for: work, atMost: .milliseconds(100))
     let returned = clock.now - start
-    // The contract: the deadline fires on time, not when the work ends. On a loaded iOS
-    // simulator runner even this timer fired 2.2 s after a 100 ms deadline, so the bound
-    // is 10 s: about five times that, and still a sixth of the 60 s the work takes.
     let fired = try #require(cancelledAt.value, "the deadline never cancelled the work")
-    #expect(fired - start < .seconds(10))
-    // Getting the waiting task scheduled again is up to the runner (one loaded runner
-    // took 6.8 s); it only has to be well short of the 60 s the work takes.
-    #expect(returned < .seconds(30))
+    while controlFiredAt.value == nil { try await Task.sleep(for: .milliseconds(10)) }
+    let late = try #require(controlFiredAt.value) - start
+    // The contract: the deadline fires on time, as on time as any timer this runner
+    // gets, not when the work ends.
+    #expect(fired - start < late + .seconds(2), "the deadline fired \(fired - start) in; a plain timer took \(late)")
+    // Getting the waiting task scheduled again is up to the pool as well (one loaded
+    // runner took 6.8 s with its timers on time).
+    #expect(returned < late + .seconds(15), "the wait returned \(returned) in; a plain timer took \(late)")
 }
 
 private final class Stamp: @unchecked Sendable {

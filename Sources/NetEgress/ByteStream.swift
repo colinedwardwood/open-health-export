@@ -176,11 +176,6 @@ public struct StreamEndpoint: Sendable, Equatable {
         if !usesTLS || AddressClassifying.hostnameLooksLikeMDNS(host) {
             return .requireLocal
         }
-        switch AddressClassifying.classify(host) {
-        case .loopback, .privateRFC1918, .linkLocal:
-            return .requireLocal
-        case .publicUnicast, .unknown:
-            return .unrestricted
-        }
+        return AddressClassifying.classify(host).isLocal ? .requireLocal : .unrestricted
     }
 }

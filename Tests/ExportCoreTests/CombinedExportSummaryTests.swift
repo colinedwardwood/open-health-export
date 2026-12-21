@@ -65,3 +65,60 @@ import Watchdog
     #expect(snapshot.lastOutcome == "partial")
     #expect(snapshot.state == .partial)
 }
+
+/// #278: one destination held back by the lock while another delivered is not a
+/// locked device for the Shortcut, though each type's combined outcome reads locked.
+@Test func aShortcutReportsALockedDeviceOnlyWhenEveryDestinationWasLocked() {
+    #expect(CombinedExportSummary.kind([.blockedDeviceLocked, .success]) == .blockedDeviceLocked)
+    #expect(!CombinedExportSummary.everyDestinationLocked(
+        combined: [.blockedDeviceLocked, .blockedDeviceLocked],
+        attempted: ["local-file": [.success, .success], "mqtt": [.blockedDeviceLocked, .blockedDeviceLocked]]
+    ))
+    #expect(CombinedExportSummary.everyDestinationLocked(
+        combined: [.blockedDeviceLocked],
+        attempted: ["local-file": [.blockedDeviceLocked], "mqtt": [.blockedDeviceLocked]]
+    ))
+    #expect(!CombinedExportSummary.everyDestinationLocked(combined: []))
+    #expect(!CombinedExportSummary.everyDestinationLocked(combined: [.blockedDeviceLocked, .success]))
+}
+
+/// A locked Health read, or a one-destination run, records no per-destination rows:
+/// the combined outcome alone answers.
+@Test func aLockedReadWithNoDestinationRowsIsTheLock() {
+    #expect(CombinedExportSummary.everyDestinationLocked(combined: [.blockedDeviceLocked, .blockedDeviceLocked]))
+    #expect(!CombinedExportSummary.everyDestinationLocked(combined: [.blockedLowPower]))
+}
+
+/// Disjoint scopes and queue-only delivery: a destination with no outcome of its own
+/// for a type has no entry, so it neither makes the run locked nor hides the lock.
+@Test func aDestinationThatWasNotAttemptedSaysNothingAboutTheLock() {
+    #expect(CombinedExportSummary.everyDestinationLocked(
+        combined: [.blockedDeviceLocked],
+        attempted: ["mqtt": [.blockedDeviceLocked]]
+    ))
+    #expect(!CombinedExportSummary.everyDestinationLocked(
+        combined: [.success],
+        attempted: ["local-file": [.success]]
+    ))
+}
+
+/// Destinations that could not be rebuilt count by why: the lock, or anything else.
+@Test func unreconstructedDestinationsCountAsLockedOnlyForTheLock() {
+    #expect(CombinedExportSummary.everyDestinationLocked(
+        combined: [],
+        unreconstructed: ["https": .deviceLocked, "mqtt": .deviceLocked]
+    ))
+    #expect(!CombinedExportSummary.everyDestinationLocked(
+        combined: [],
+        unreconstructed: ["https": .deviceLocked, "mqtt": .internalFault]
+    ))
+    #expect(CombinedExportSummary.everyDestinationLocked(
+        combined: [.blockedDeviceLocked],
+        unreconstructed: ["https": .deviceLocked]
+    ))
+    #expect(!CombinedExportSummary.everyDestinationLocked(
+        combined: [.success],
+        attempted: ["local-file": [.success]],
+        unreconstructed: ["https": .deviceLocked]
+    ))
+}

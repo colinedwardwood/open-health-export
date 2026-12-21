@@ -43,8 +43,8 @@ public enum UserFacingFailure {
         if case let SetupError.testFailed(step) = error {
             return .make(archetype: archetype(failedAt: step), destinationLabel: destinationLabel)
         }
-        if let send = error as? DestinationSendError,
-           let archetype = UserFacingErrorArchetype.fromErrorClass(send.errorClass) {
+        if let errorClass = ErrorClass.classifying(error),
+           let archetype = UserFacingErrorArchetype.fromErrorClass(errorClass) {
             return .make(archetype: archetype, destinationLabel: destinationLabel)
         }
         if error is StorageFailure {
@@ -181,7 +181,7 @@ public enum StatusDashboard {
         relative: (TimeInterval) -> String
     ) -> LocalizedCopy {
         let last = snapshot.lastSuccessEpoch.map { LocalizedCopy.Argument.text(relative($0)) }
-        let reason = humanReason(snapshot.errorClass)
+        let reason = humanReason(snapshot.errorClass, destinationID: snapshot.destinationID)
         switch state {
         case .healthy:
             return last.map { LocalizedCopy("Delivered %@.", $0) } ?? "Delivered."
@@ -211,11 +211,11 @@ public enum StatusDashboard {
         }
     }
 
-    /// The manifest's sentence for a known error class; nothing for an unknown one,
-    /// so a raw class name never reaches the screen.
-    static func humanReason(_ raw: String?) -> LocalizedCopy? {
+    /// The manifest's sentence for a known error class on this destination; nothing for
+    /// an unknown class, so a raw class name never reaches the screen.
+    static func humanReason(_ raw: String?, destinationID: String?) -> LocalizedCopy? {
         guard let raw, let known = ErrorClass(rawValue: raw), known != .none else { return nil }
-        let copy = ErrorClassManifest.record(for: known).userFacingCopy
+        let copy = ErrorClassManifest.userFacingCopy(for: known, destinationID: destinationID)
         return copy.isEmpty ? nil : LocalizedCopy(verbatimKey: copy)
     }
 }

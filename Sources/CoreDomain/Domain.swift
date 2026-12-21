@@ -513,6 +513,12 @@ public struct RunOutcome: Sendable, Equatable, CustomStringConvertible {
         case migrationPending
     }
 
+    /// The kind one destination's failure derives: a sink held back by the lock reads
+    /// as `blockedDeviceLocked`, not a bare `failed`, as a one-sink run does (#278).
+    public static func kind(ofFailure errorClass: ErrorClass) -> Kind {
+        derive(from: RunTally(failed: 1, terminalError: errorClass)).kind
+    }
+
     public let kind: Kind
     public let partialCause: String?
     public let ackEvidence: AckEvidence

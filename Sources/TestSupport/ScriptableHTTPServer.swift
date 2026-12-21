@@ -134,14 +134,7 @@ public final class ScriptableHTTPServer: @unchecked Sendable {
 
     private func acceptLoop() {
         while listenFD >= 0 {
-            var addr = sockaddr_in()
-            var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-            let client = withUnsafeMutablePointer(to: &addr) { pointer in
-                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    accept(listenFD, $0, &len)
-                }
-            }
-            if client < 0 {
+            guard let client = LoopbackListener.accept(listenFD) else {
                 if listenFD < 0 { return }
                 continue
             }
@@ -334,21 +327,7 @@ private enum POSIXSockets {
     }
 
     static func send(_ fd: Int32, _ data: Data) throws -> Int {
-        try data.withUnsafeBytes { raw in
-            var sent = 0
-            let total = raw.count
-            let base = raw.bindMemory(to: UInt8.self).baseAddress!
-            while sent < total {
-                let n: Int
-                #if canImport(Darwin)
-                n = Darwin.send(fd, base + sent, total - sent, 0)
-                #else
-                n = Glibc.send(fd, base + sent, total - sent, 0)
-                #endif
-                if n <= 0 { throw ScriptableHTTPError.closed }
-                sent += n
-            }
-            return sent
-        }
+        guard LoopbackListener.sendAll(fd, data) else { throw ScriptableHTTPError.closed }
+        return data.count
     }
 }

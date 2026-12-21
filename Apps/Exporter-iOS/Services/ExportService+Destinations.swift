@@ -48,11 +48,7 @@ extension ExportService {
         )
         try await requestScopeAuthorizationIfConfigured("companion")
         let context = try await DayZone.context(store: store)
-        let source = HealthKitAnchoredSource(
-            context: context,
-            limit: samplePageLimit(),
-            window: HealthKitQueryWindow(scope: scope)
-        )
+        let source = anchoredSource(context: context, window: HealthKitQueryWindow(scope: scope))
         let observations = HealthKitDayObservationSource(context: context, limit: samplePageLimit())
         let statistics = HealthKitStatisticsSource(context: context)
         let now = Date().ISO8601Format()
@@ -149,11 +145,7 @@ extension ExportService {
         var lines: [String] = []
         let scope = try await destinationScope("mqtt")
         try ExportScopeGate.requireConfigured(scope)
-        let source = HealthKitAnchoredSource(
-            context: context,
-            limit: samplePageLimit(),
-            window: HealthKitQueryWindow(scope: scope)
-        )
+        let source = anchoredSource(context: context, window: HealthKitQueryWindow(scope: scope))
         let observations = HealthKitDayObservationSource(context: context)
         let statistics = HealthKitStatisticsSource(context: context)
         let snapshotURL = StatusSnapshotLocation.url(destinationID: "mqtt")
@@ -260,11 +252,7 @@ extension ExportService {
         var lines: [String] = []
         let scope = try await destinationScope(destinationID)
         try ExportScopeGate.requireConfigured(scope)
-        let source = HealthKitAnchoredSource(
-            context: context,
-            limit: samplePageLimit(),
-            window: HealthKitQueryWindow(scope: scope)
-        )
+        let source = anchoredSource(context: context, window: HealthKitQueryWindow(scope: scope))
         let observations = HealthKitDayObservationSource(context: context)
         let statistics = HealthKitStatisticsSource(context: context)
         let snapshotURL = StatusSnapshotLocation.url(destinationID: destinationID)

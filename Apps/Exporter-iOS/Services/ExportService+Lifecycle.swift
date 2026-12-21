@@ -213,7 +213,7 @@ extension ExportService {
         reloadStatusWidget()
     }
 
-    private func removeIfPresent(_ url: URL) throws {
+    func removeIfPresent(_ url: URL) throws {
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         try FileManager.default.removeItem(at: url)
     }

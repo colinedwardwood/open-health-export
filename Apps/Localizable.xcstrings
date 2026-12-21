@@ -2,6 +2,78 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Daily totals": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily totals"
+          }
+        }
+      }
+    },
+    "Daily totals use days in %@.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daily totals use days in %@."
+          }
+        }
+      }
+    },
+    "Use %@ instead": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use %@ instead"
+          }
+        }
+      }
+    },
+    "Totals already sent keep their old time zone. Your Health history is sent again so its daily totals use the new days.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Totals already sent keep their old time zone. Your Health history is sent again so its daily totals use the new days."
+          }
+        }
+      }
+    },
+    "Use %@ for daily totals?": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use %@ for daily totals?"
+          }
+        }
+      }
+    },
+    "This can take as long as your first export. Nothing your destinations already received is deleted.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This can take as long as your first export. Nothing your destinations already received is deleted."
+          }
+        }
+      }
+    },
     "%@ failed. %@": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
@@ -3968,6 +4040,66 @@
         }
       }
     },
+    "Couldn't reach this destination. Check its address, that it's running, and that this device is on a network that can reach it.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reach this destination. Check its address, that it's running, and that this device is on a network that can reach it."
+          }
+        }
+      }
+    },
+    "Couldn't reach the MQTT broker. Check its address, that it's running, and that this device is on a network that can reach it.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reach the MQTT broker. Check its address, that it's running, and that this device is on a network that can reach it."
+          }
+        }
+      }
+    },
+    "Couldn't reach the server. Check its address, that it's running, and that this device is on a network that can reach it.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reach the server. Check its address, that it's running, and that this device is on a network that can reach it."
+          }
+        }
+      }
+    },
+    "Couldn't reach Home Assistant. Check its address, that it's running, and that this device is on a network that can reach it.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reach Home Assistant. Check its address, that it's running, and that this device is on a network that can reach it."
+          }
+        }
+      }
+    },
+    "Local Network access is off for this app, so it cannot reach this destination on your network. That is different from the destination being off or on another network. Allow Local Network in Settings, then test again.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local Network access is off for this app, so it cannot reach this destination on your network. That is different from the destination being off or on another network. Allow Local Network in Settings, then test again."
+          }
+        }
+      }
+    },
     "Delivered %@.": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
@@ -6776,6 +6908,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "The collector accepted the test. Here is what an export would carry once sending is added."
+          }
+        }
+      }
+    },
+    "Nothing more is sent here. Its saved password, token or certificate is deleted from this device. Data already sent stays where it is.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing more is sent here. Its saved password, token or certificate is deleted from this device. Data already sent stays where it is."
           }
         }
       }

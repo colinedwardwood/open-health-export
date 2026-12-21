@@ -7,27 +7,8 @@ import EnginePorts
 import Foundation
 import SinkLocalFile
 import StorageSQLite
+import TestSupport
 import Testing
-
-/// Returns its one page after a pause, so two runs that start together are both
-/// reading before either commits: the window #31 is about.
-private struct SlowOnePageSource: SampleSource {
-    var page: SamplePage
-
-    func page(metric: MetricID, afterAnchor: Data?) async throws -> SamplePage {
-        try await Task.sleep(for: .milliseconds(150))
-        guard afterAnchor != page.anchorBlob else {
-            return SamplePage(
-                samples: [],
-                tombstones: [],
-                metric: metric,
-                anchorBlob: page.anchorBlob,
-                observedThrough: page.observedThrough
-            )
-        }
-        return page
-    }
-}
 
 /// #31: foreground catch-up, an observer wake, a Shortcut or the Control Centre control
 /// can start the same metric's export at once. The second run must wait and then start
@@ -48,7 +29,7 @@ private struct SlowOnePageSource: SampleSource {
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     let store = try SQLiteStateStore(path: root.appendingPathComponent("state.sqlite").path)
     let run = ExportRun(
-        source: SlowOnePageSource(page: page),
+        source: SlowOnePageSource(page: page, delay: .milliseconds(150)),
         destination: .testing(LocalFileSink(directory: out)),
         store: store,
         metric: metric,

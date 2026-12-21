@@ -329,7 +329,7 @@ private func backfillCheckpoint(
     #expect(manifest.types[0].windowEndDay == "2024-02-01")
 }
 
-@Test func ux25ArchiveLiveActivityDismissesWithinFifteenToThirtyMinutes() throws {
+@Test func ux25ArchiveLiveActivityCopyIsReadyButNotDeclaredIn1_0() throws {
     #expect(ArchiveLiveActivity.dismissalSeconds >= 15 * 60)
     #expect(ArchiveLiveActivity.dismissalSeconds <= 30 * 60)
     let line = NamedWorkProgress.archive(completedMonths: 1, totalMonths: 3, type: 2, types: 4)
@@ -349,27 +349,14 @@ private func backfillCheckpoint(
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
-    let appInfo = try String(
-        contentsOf: root.appendingPathComponent("Apps/Exporter-iOS/Info.plist"),
-        encoding: .utf8
-    )
-    #expect(appInfo.contains("NSSupportsLiveActivities"))
-    let session = try String(
-        contentsOf: root.appendingPathComponent(
-            "Apps/Exporter-iOS/ArchiveLiveActivitySession.swift"
-        ),
-        encoding: .utf8
-    )
-    #expect(session.contains("dismissalPolicy: .after"))
-    #expect(session.contains("ArchiveLiveActivity.dismissalSeconds"))
-    let widget = try String(
-        contentsOf: root.appendingPathComponent(
-            "Apps/StatusWidget/ArchiveLiveActivityWidget.swift"
-        ),
-        encoding: .utf8
-    )
-    #expect(widget.contains("ActivityConfiguration(for: ArchiveLiveActivityAttributes.self)"))
-    #expect(widget.contains(".privacySensitive()"))
+    // #217: nothing starts a Live Activity or submits continued-processing backfill
+    // in 1.0 (D-20 lists the Live Activity as a 1.0.x Should), so neither the app nor
+    // the widget declares them.
+    for plist in ["Apps/Exporter-iOS/Info.plist", "Apps/StatusWidget/Info.plist"] {
+        let text = try String(contentsOf: root.appendingPathComponent(plist), encoding: .utf8)
+        #expect(!text.contains("NSSupportsLiveActivities"), "\(plist)")
+        #expect(!text.contains("$(PRODUCT_BUNDLE_IDENTIFIER_ROOT).backfill"), "\(plist)")
+    }
 }
 
 @Test func backfillUpgradesV1CheckpointThenResumes() async throws {

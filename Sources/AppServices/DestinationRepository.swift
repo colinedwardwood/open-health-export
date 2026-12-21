@@ -216,6 +216,16 @@ public struct DestinationRepository: Sendable {
         }
     }
 
+    /// #241: records every configured destination as owed its whole grant again, for
+    /// when the state that said what was sent has been forgotten by a day-zone re-pin.
+    public func recordFullBackfillOwed() async throws {
+        for scope in try await allScopes() {
+            if let widening = ScopeWidening.between(old: nil, new: scope) {
+                try pendingBackfill.record(widening)
+            }
+        }
+    }
+
     public func pendingBackfills() -> [ScopeWidening] {
         pendingBackfill.pending()
     }

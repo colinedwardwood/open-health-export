@@ -563,6 +563,10 @@ public final class SQLiteStateStore: StateStore, @unchecked Sendable {
 }
 
 private final class SQLiteTransaction: StateTransaction {
+    /// The obligation states still owed a delivery: the SQL form of
+    /// `DeliveryState.releasesObligation == false`.
+    private static let owedStates = "('pending', 'inFlight', 'retryWaiting', 'blockedNeedsUser')"
+
     unowned let store: SQLiteStateStore
 
     init(store: SQLiteStateStore) {
@@ -822,7 +826,7 @@ private final class SQLiteTransaction: StateTransaction {
         try stepDone(update)
 
         let owed = try store.prepare(
-            "SELECT COUNT(*) FROM delivery_obligations WHERE batch_id = ? AND state IN ('pending', 'inFlight', 'retryWaiting', 'blockedNeedsUser');"
+            "SELECT COUNT(*) FROM delivery_obligations WHERE batch_id = ? AND state IN \(Self.owedStates);"
         )
         defer { sqlite3_finalize(owed) }
         bindText(owed, 1, receipt.deliveryID.batchID.rawValue)
@@ -846,6 +850,39 @@ private final class SQLiteTransaction: StateTransaction {
         try stepDone(delete)
         return DeliverySettlement(batchReleased: true, payloadPathsToUnlink: [path])
     }
+
+    func purgeDeliveries(destinationID: DestinationID) throws -> DeliverySettlement {
+        let update = try store.prepare(
+            "UPDATE delivery_obligations SET state = 'purged' WHERE destination_id = ? AND state IN \(Self.owedStates);"
+        )
+        defer { sqlite3_finalize(update) }
+        bindText(update, 1, destinationID.rawValue)
+        try stepDone(update)
+        guard sqlite3_changes(store.db) > 0 else { return DeliverySettlement(batchReleased: false) }
+        // The batches this destination no longer owes that nobody else is owed either.
+        let released = """
+            FROM pending_batches WHERE batch_id IN (
+                SELECT batch_id FROM delivery_obligations WHERE destination_id = ?1 AND state = 'purged'
+            ) AND NOT EXISTS (
+                SELECT 1 FROM delivery_obligations o
+                WHERE o.batch_id = pending_batches.batch_id AND o.state IN \(Self.owedStates)
+            )
+            """
+        let select = try store.prepare("SELECT payload_url \(released) ORDER BY rowid;")
+        defer { sqlite3_finalize(select) }
+        bindText(select, 1, destinationID.rawValue)
+        var paths: [String] = []
+        while sqlite3_step(select) == SQLITE_ROW {
+            paths.append(payloadPath(select, 0))
+        }
+        guard !paths.isEmpty else { return DeliverySettlement(batchReleased: false) }
+        let delete = try store.prepare("DELETE \(released);")
+        defer { sqlite3_finalize(delete) }
+        bindText(delete, 1, destinationID.rawValue)
+        try stepDone(delete)
+        return DeliverySettlement(batchReleased: true, payloadPathsToUnlink: paths)
+    }
+
 
     func pendingBatches() throws -> [PendingBatch] {
         let stmt = try store.prepare(
@@ -1595,6 +1632,16 @@ private final class SQLiteTransaction: StateTransaction {
         let pinned = hasDays ? "UTC" : candidate
         try upsertStateMeta("day_zone", value: pinned)
         return pinned
+    }
+
+    func repinDayZone(_ zone: String) throws {
+        for table in ["cursors", "census", "dirty", "emitted_index", "backfill_checkpoints", "anchor_holds", "gaps"] {
+            try store.exec("DELETE FROM \(table);")
+        }
+        try store.exec(
+            "DELETE FROM state_meta WHERE key = 'indexHorizonDay' OR key LIKE 'verifiedThrough:%' OR key LIKE 'current_day:%';"
+        )
+        try upsertStateMeta("day_zone", value: zone)
     }
 
     func loadAggregateEmitSeq(bucketKey: String) throws -> Int? {

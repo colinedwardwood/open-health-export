@@ -25,14 +25,44 @@ import WireFormat
 /// The automatic fan-out: one page per type to every destination the trigger allows,
 /// the scheduled full reconcile, and the queue and trailing-reconcile follow-ups.
 extension ExportService {
+    /// One pass's lines, plus what the Shortcut needs to tell a
+    /// locked device from a partial delivery (#278): the outcomes each destination
+    /// produced itself (never the combined fallback) and the destinations that could
+    /// not be rebuilt, with why.
+    struct OnePagePass {
+        var lines: [String]
+        /// Each type's combined outcome, without the trailing-reconcile lines.
+        var kinds: [RunOutcome.Kind] = []
+        var attemptedKindsByDestination: [String: [RunOutcome.Kind]] = [:]
+        var unreconstructed: [String: ErrorClass] = [:]
+
+        /// Whether the lock held back everything this pass tried (#278).
+        var everyDestinationLocked: Bool {
+            CombinedExportSummary.everyDestinationLocked(
+                combined: kinds,
+                attempted: attemptedKindsByDestination,
+                unreconstructed: unreconstructed
+            )
+        }
+    }
+
     func runOnePageEachMetric(
         metrics: [MetricID]? = nil,
         trigger: RunTrigger = .manual,
         onProgress: (@Sendable (Int, Int) async -> Void)? = nil
     ) async throws -> [String] {
+        try await runOnePagePass(metrics: metrics, trigger: trigger, onProgress: onProgress).lines
+    }
+
+    func runOnePagePass(
+        metrics: [MetricID]? = nil,
+        trigger: RunTrigger = .manual,
+        windowHours: Int? = nil,
+        onProgress: (@Sendable (Int, Int) async -> Void)? = nil
+    ) async throws -> OnePagePass {
         let plannedIDs = plannedDestinations(trigger: trigger)
         guard !plannedIDs.isEmpty else {
-            return [ExportPlan.manualOnlyExportLine]
+            return OnePagePass(lines: [ExportPlan.manualOnlyExportLine])
         }
         defer {
             for destinationID in plannedIDs {
@@ -64,20 +94,24 @@ extension ExportService {
             } catch {
                 // An enabled destination whose configuration or credential can no
                 // longer be rebuilt is not exporting, and saying nothing would let
-                // the other destinations' success stand in for it.
-                unreconstructed[destinationID] =
-                    (error as? DestinationSendError)?.errorClass ?? .internalFault
+                // the other destinations' success stand in for it. A keychain the lock
+                // keeps closed is the lock, not a fault (#278).
+                unreconstructed[destinationID] = LaunchFailureRecorder.errorClass(for: error)
             }
         }
         for (destinationID, errorClass) in unreconstructed.sorted(by: { $0.key < $1.key }) {
-            status.recordDestinationFailureSnapshot(destinationID, errorClass: errorClass)
-            await status.notifyDestinationFailure(
+            let kind = status.recordDestinationFailureSnapshot(destinationID, errorClass: errorClass)
+            await status.notifyUnrebuiltDestination(
+                kind,
                 destinationID: destinationID,
                 destinationLabel: destinationLabel(destinationID)
             )
         }
         guard !destinations.isEmpty else {
-            return ["blocked: No destination could be reconstructed for this export."]
+            return OnePagePass(
+                lines: ["blocked: No destination could be reconstructed for this export."],
+                unreconstructed: unreconstructed
+            )
         }
         let scopes = destinations.compactMap(\.scope)
         for scope in scopes {
@@ -117,12 +151,13 @@ extension ExportService {
             )
         }
         let context = try await DayZone.context(store: store)
-        let source = HealthKitAnchoredSource(
+        let pageLimit = samplePageLimit(windowHours: windowHours)
+        let source = anchoredSource(
             context: context,
-            limit: samplePageLimit(),
-            window: HealthKitQueryWindow(union: scopes)
+            window: HealthKitQueryWindow(union: scopes),
+            limit: pageLimit
         )
-        let observations = HealthKitDayObservationSource(context: context, limit: samplePageLimit())
+        let observations = HealthKitDayObservationSource(context: context, limit: pageLimit)
         let statistics = HealthKitStatisticsSource(context: context)
         let now = Date().ISO8601Format()
         let exporterId = try AppFiles.installationID()
@@ -132,6 +167,7 @@ extension ExportService {
         var lines: [String] = []
         var kinds: [RunOutcome.Kind] = []
         var kindsByDestination: [String: [RunOutcome.Kind]] = [:]
+        var attemptedKindsByDestination: [String: [RunOutcome.Kind]] = [:]
         for (index, metric) in metrics.enumerated() {
             await onProgress?(index + 1, metrics.count)
             let primary = destinations[0]
@@ -169,7 +205,16 @@ extension ExportService {
                 // A destination answers for itself. Reporting the combined outcome
                 // against every sink told people a working archive folder had
                 // failed because an unrelated server was unreachable.
-                let own = result.kind(for: destination.id) ?? outcome.kind
+                // A fan-out that reported rows owed this metric only to the destinations
+                // it has rows for; the others were not part of it (#278).
+                let attempted = result.kind(for: destination.id)
+                guard let own = attempted ?? (result.destinations.isEmpty ? outcome.kind : nil)
+                else { continue }
+                // What this destination produced itself, never the combined fallback:
+                // the Shortcut's lock check reads these (#278).
+                if let attempted {
+                    attemptedKindsByDestination[destination.id, default: []].append(attempted)
+                }
                 kindsByDestination[destination.id, default: []].append(own)
                 await notifyIfFailed(
                     own,
@@ -251,7 +296,12 @@ extension ExportService {
         reloadStatusWidget()
         lines.insert(CombinedExportSummary.copy(kinds), at: 0)
         lines.append("Files: \(dest?.path ?? scratch.path)")
-        return lines
+        return OnePagePass(
+            lines: lines,
+            kinds: kinds,
+            attemptedKindsByDestination: attemptedKindsByDestination,
+            unreconstructed: unreconstructed
+        )
     }
 
     /// O-9: a low-priority full reconcile on a daily cadence, skipped when the

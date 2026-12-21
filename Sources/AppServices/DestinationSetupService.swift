@@ -430,6 +430,9 @@ public protocol DestinationSetupFiles: Sendable {
     func writeHTTPSRecord(_ record: HTTPSVerificationRecord, destinationID: String) throws
     func mqttRecord() -> MQTTVerificationRecord?
     func writeMQTTRecord(_ record: MQTTVerificationRecord) throws
+    /// Removes the saved record; a missing one is not an error (#215).
+    func removeHTTPSRecord(_ destinationID: String) throws
+    func removeMQTTRecord() throws
     /// Writes the client certificate, or removes the saved one when nil.
     func writeMQTTClientCertificate(_ pkcs12: Data?) throws
     func companionRecord() -> CompanionVerificationRecord?
@@ -775,6 +778,46 @@ public struct DestinationSetupService: Sendable {
         files.removeOTLPRecord()
         snapshots.remove(destinationID: Self.otlpDestinationID)
         snapshots.reloadStatusWidget()
+    }
+
+    // MARK: Removal
+
+    /// The network destinations Remove covers here (#215). OTLP, the archive folder
+    /// and the Mac companion each have their own removal.
+    public static let removableNetworkDestinationIDs: Set<String> = ["https", "home-assistant", "mqtt"]
+
+    /// Removes a network destination and everything saved for it: its Keychain items,
+    /// its record (which holds its certificate pin), the MQTT client certificate, the
+    /// deliveries still owed to it, any owed history backfill, and its status. Data
+    /// already sent stays where it went. Each step is safe to repeat, so a removal
+    /// that stops on an error can be retried.
+    public func removeNetworkDestination(_ destinationID: String) async throws {
+        guard Self.removableNetworkDestinationIDs.contains(destinationID) else {
+            throw SetupError.notEnabled
+        }
+        if destinationID == "mqtt" {
+            try await secrets(IdentifierRoot.qualified("mqtt")).deleteAll()
+            try files.writeMQTTClientCertificate(nil)
+            try files.removeMQTTRecord()
+        } else {
+            try await secrets(DestinationRepository.keychainService(destinationID)).deleteAll()
+            try files.removeHTTPSRecord(destinationID)
+        }
+        try await forgetOwedWork(destinationID)
+        snapshots.remove(destinationID: destinationID)
+        snapshots.reloadStatusWidget()
+    }
+
+    /// Drops the deliveries and history backfill still owed to a removed destination,
+    /// and unlinks payloads no other destination needs.
+    public func forgetOwedWork(_ destinationID: String) async throws {
+        let settlement = try await store().transact {
+            try $0.purgeDeliveries(destinationID: DestinationID(rawValue: destinationID))
+        }
+        for path in settlement.payloadPathsToUnlink {
+            try? FileManager.default.removeItem(atPath: path)
+        }
+        try repository.backfillCompleted(for: [destinationID])
     }
 
     // MARK: Portable configuration

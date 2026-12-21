@@ -24,15 +24,19 @@ private func catalogStrings() throws -> [String: [String: Any]] {
     return try #require(json["strings"] as? [String: [String: Any]])
 }
 
-private func flatten(_ copy: LocalizedCopy) -> [LocalizedCopy] {
+/// `copy` and every copy nested in its arguments.
+func flatten(_ copy: LocalizedCopy) -> [LocalizedCopy] {
     [copy] + copy.arguments.flatMap { argument -> [LocalizedCopy] in
         if case let .copy(inner) = argument { flatten(inner) } else { [] }
     }
 }
 
-private func event(_ kind: RunOutcome.Kind, errorClass: String?, trigger: RunTrigger, records: Int) -> RunEvent {
+func historyEvent(
+    _ kind: RunOutcome.Kind, errorClass: String?, trigger: RunTrigger, records: Int,
+    destinationID: String = "local-file"
+) -> RunEvent {
     var facts = RunHistoryFacts.empty
-    facts.destinationID = "local-file"
+    facts.destinationID = destinationID
     return RunEvent(
         runID: RunID(rawValue: "r"),
         outcomeKind: kind.rawValue,
@@ -64,13 +68,23 @@ private func producedCopy() -> [LocalizedCopy] {
     for kind in RunOutcome.Kind.allCases {
         for errorClass in classes {
             for records in 0...2 {
-                let row = HistoryPresentation.row(event(kind, errorClass: errorClass, trigger: .manual, records: records))
+                let row = HistoryPresentation.row(historyEvent(kind, errorClass: errorClass, trigger: .manual, records: records))
                 copy += [row.result]
             }
         }
     }
+    // These two classes read differently per destination (#256).
+    for destinationID in DestinationRepository.healthDestinationIDs {
+        for errorClass in [ErrorClass.destinationUnreachable, .localNetworkDenied] {
+            let row = HistoryPresentation.row(historyEvent(
+                .failed, errorClass: errorClass.rawValue, trigger: .manual, records: 0,
+                destinationID: destinationID
+            ))
+            copy += [row.result]
+        }
+    }
     copy += RunTrigger.allCases.map(HistoryPresentation.trigger)
-    let delivered = event(.success, errorClass: nil, trigger: .manual, records: 1)
+    let delivered = historyEvent(.success, errorClass: nil, trigger: .manual, records: 1)
     for count in 1...2 {
         copy.append(HistoryPresentation.emptyCopy(Array(repeating: delivered, count: count), filter: .problems))
     }
@@ -101,6 +115,8 @@ private func producedCopy() -> [LocalizedCopy] {
     copy.append("All destinations")
     copy += [WipeCopy.title, WipeCopy.confirmTitle, WipeCopy.receivedLimit, WipeCopy.healthLimit, WipeCopy.healthPath,
              WipeCopy.macLimit, WipeCopy.noneReceived]
+    copy += [DayZoneCopy.header, DayZoneCopy.pinned("x"), DayZoneCopy.action("x"), DayZoneCopy.footer,
+             DayZoneCopy.confirmTitle("x"), DayZoneCopy.confirmMessage]
     let inventory = WipeInventory(destinationCount: 1, credentialCount: 1, queuedRecords: 1, queuedBytes: 1,
                                   runCount: 1, ledgerCount: 1, received: [])
     copy.append(WipeCopy.counts(inventory))
