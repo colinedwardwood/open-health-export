@@ -7,7 +7,7 @@
 #   - version, build and commit agree (scripts/check-built-versions.sh), commit is clean
 #   - the app links StoreKit
 #   - Info.plist declares no Health write access and no Bonjour browsing (#301)
-#   - each required-reason API the binary imports is in PrivacyInfo.xcprivacy (#301)
+#   - each required-reason API the app or widget imports is in that bundle's privacy manifest (#301)
 #   - signed builds only: Apple Distribution, no get-task-allow, the App Group on app
 #     and widget, and HealthKit with background delivery on the app
 #
@@ -59,21 +59,31 @@ done
 executable="$app/$(read_key "$app" CFBundleExecutable)"
 grep -q '/StoreKit.framework/' <<<"$(otool -L "$executable")" || fail "the app does not link StoreKit"
 
-# #301: every required-reason API the binary imports is declared in its privacy manifest.
-# policycheck (checkRequiredReasonAPIs) is the source of truth and scans the sources; this
-# catches the C symbols it can't see, such as ones an SDK links in. Keep the two in step.
-symbols="$(nm -u "$executable")"
-require_reason() {
-  local pattern="$1" category="$2"
-  if grep -q -e "$pattern" <<<"$symbols" && ! grep -q "$category" "$app/PrivacyInfo.xcprivacy"; then
-    fail "the app imports $pattern but PrivacyInfo.xcprivacy doesn't declare $category"
-  fi
-}
-require_reason '_mach_absolute_time\|systemUptime' NSPrivacyAccessedAPICategorySystemBootTime
-require_reason '_statfs\|_statvfs\|_fstatfs\|systemFreeSize\|volumeAvailableCapacity' NSPrivacyAccessedAPICategoryDiskSpace
-require_reason '_getattrlist' NSPrivacyAccessedAPICategoryFileTimestamp
-require_reason 'activeInputModes' NSPrivacyAccessedAPICategoryActiveKeyboards
-require_reason 'NSUserDefaults' NSPrivacyAccessedAPICategoryUserDefaults
+# #301: every required-reason API each shipped binary (the app and its widget) imports is
+# declared in that bundle's own privacy manifest. policycheck (checkRequiredReasonAPIs) is
+# the source of truth and scans the sources; this catches the C symbols it can't see, such
+# as ones an SDK links in. Keep the two in step.
+reasons=(
+  '_mach_absolute_time\|systemUptime' NSPrivacyAccessedAPICategorySystemBootTime
+  '_statfs\|_statvfs\|_fstatfs\|systemFreeSize\|volumeAvailableCapacity' NSPrivacyAccessedAPICategoryDiskSpace
+  '_getattrlist' NSPrivacyAccessedAPICategoryFileTimestamp
+  'activeInputModes' NSPrivacyAccessedAPICategoryActiveKeyboards
+  'NSUserDefaults' NSPrivacyAccessedAPICategoryUserDefaults
+)
+for bundle in "$app" "${widgets[@]}"; do
+  name="$(basename "$bundle")"
+  manifest="$bundle/PrivacyInfo.xcprivacy"
+  [[ -f "$manifest" ]] || { fail "$name has no PrivacyInfo.xcprivacy"; continue; }
+  binary="$bundle/$(read_key "$bundle" CFBundleExecutable)"
+  # A Debug build keeps the code in a .debug.dylib beside a stub; Release has one binary.
+  debug_dylib="$binary.debug.dylib"
+  symbols="$(nm -u "$binary"; [[ ! -f "$debug_dylib" ]] || nm -u "$debug_dylib")"
+  for ((i = 0; i < ${#reasons[@]}; i += 2)); do
+    if grep -q -e "${reasons[i]}" <<<"$symbols" && ! grep -q "${reasons[i+1]}" "$manifest"; then
+      fail "$name imports ${reasons[i]} but its PrivacyInfo.xcprivacy doesn't declare ${reasons[i+1]}"
+    fi
+  done
+done
 
 if $signed; then
   for bundle in "$app" "${widgets[@]}"; do
