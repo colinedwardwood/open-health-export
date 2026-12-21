@@ -59,6 +59,19 @@ public enum UnlockDecision {
         return lastKnown ?? .locked
     }
 
+    /// #298: what onboarding says, before setup, about what's free and what the unlock
+    /// adds, so nobody learns it from Status afterwards. Nil when there is nothing to buy.
+    public static func freeTierCopy(_ state: UnlockState, price: String?) -> LocalizedCopy? {
+        guard !state.isUnlocked else { return nil }
+        guard let price else {
+            return "Free: Export now and the Control Centre button. A one-time unlock adds automatic exports and Shortcuts."
+        }
+        return LocalizedCopy(
+            "Free: Export now and the Control Centre button. A one-time unlock for %@ adds automatic exports and Shortcuts.",
+            .text(price)
+        )
+    }
+
     /// What Status and Settings say about it.
     public static func summary(_ state: UnlockState) -> LocalizedCopy {
         switch state {

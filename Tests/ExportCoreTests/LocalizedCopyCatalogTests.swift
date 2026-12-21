@@ -125,6 +125,7 @@ private func producedCopy() -> [LocalizedCopy] {
         copy.append(WipeCopy.receivedLine(range))
     }
     copy += [UnlockState.sourceBuild, .unlocked, .locked, .revoked].map(UnlockDecision.summary)
+    copy += [nil, "$1"].compactMap { UnlockDecision.freeTierCopy(.locked, price: $0) }
     copy += UserFacingFixAction.allCases.map { LocalizedCopy(verbatimKey: $0.label) }
     for refresh in BackgroundRefreshAvailability.allCases {
         for lowPower in [false, true] {

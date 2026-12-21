@@ -36,6 +36,24 @@ import Testing
     #expect(UnlockDecision.state(isStoreBuild: true, hasEntitlement: true, wasRevoked: true, lastKnown: nil) == .revoked)
 }
 
+/// #298: onboarding names what's free and what the unlock adds, with the App Store's
+/// price when StoreKit has it, and says nothing where there is nothing to buy.
+@Test func onboardingSaysWhatIsFreeOnlyWhereThereIsSomethingToBuy() {
+    #expect(UnlockDecision.freeTierCopy(.sourceBuild, price: "$14.99") == nil)
+    #expect(UnlockDecision.freeTierCopy(.unlocked, price: "$14.99") == nil)
+    let priced = UnlockDecision.freeTierCopy(.locked, price: "£14.99")?.english
+    #expect(priced == "Free: Export now and the Control Centre button. A one-time unlock for £14.99 adds automatic exports and Shortcuts.")
+    let unpriced = UnlockDecision.freeTierCopy(.revoked, price: nil)?.english
+    #expect(unpriced == "Free: Export now and the Control Centre button. A one-time unlock adds automatic exports and Shortcuts.")
+}
+
+/// The free-tier sentence names Export now and the Control Centre button by hand. If a
+/// trigger changes tier, this fails so the sentence is rewritten with it.
+@Test func theFreeTierSentenceNamesExactlyTheManualTriggers() {
+    let named: Set<RunTrigger> = [.manual, .widgetControl]
+    #expect(Set(RunTrigger.allCases.filter(AutomationGate.isManual)) == named)
+}
+
 @Test func aRevokedUnlockKeepsEverythingAndSaysSo() {
     #expect(UnlockDecision.summary(.revoked).english.contains("unchanged"))
     #expect(!UnlockState.revoked.isUnlocked)

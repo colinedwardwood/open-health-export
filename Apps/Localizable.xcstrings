@@ -26,6 +26,30 @@
         }
       }
     },
+    "Free: Export now and the Control Centre button. A one-time unlock adds automatic exports and Shortcuts.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free: Export now and the Control Centre button. A one-time unlock adds automatic exports and Shortcuts."
+          }
+        }
+      }
+    },
+    "Free: Export now and the Control Centre button. A one-time unlock for %@ adds automatic exports and Shortcuts.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free: Export now and the Control Centre button. A one-time unlock for %@ adds automatic exports and Shortcuts."
+          }
+        }
+      }
+    },
     "Use %@ instead": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",

@@ -23,31 +23,55 @@ struct UnlockSection: View {
                 // In a stack, as Export now is: a prominent button as a bare list row
                 // doesn't scale with Dynamic Type.
                 VStack(spacing: 12) {
-                    Button {
-                        Task { await store.purchase() }
-                    } label: {
-                        Text(store.product.map { "Unlock for \($0.displayPrice)" } ?? "Unlock")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .disabled(store.purchasing)
-                    .accessibilityIdentifier("unlock-buy")
+                    UnlockBuyButton(store: store, prominent: true, identifier: "unlock-buy")
                 }
                 .padding(.vertical, 4)
                 Button("Restore purchase") { Task { await store.restore() } }
                     .accessibilityIdentifier("unlock-restore")
             }
-            if let message = store.message {
-                Text(message)
-                    .foregroundStyle(.secondaryText)
-                    .accessibilityIdentifier("unlock-message")
-            }
+            UnlockMessage(store: store)
         } footer: {
             if store.state != .sourceBuild {
                 SectionFooter("One payment, no subscription. Family Sharing is included. Updates are never part of the unlock.")
             }
         }
         .task { await store.loadProduct() }
+    }
+}
+
+/// Buy, with the App Store's localized price once StoreKit has it.
+struct UnlockBuyButton: View {
+    let store: PurchaseStore
+    let prominent: Bool
+    let identifier: String
+
+    var body: some View {
+        let button = Button {
+            Task { await store.purchase() }
+        } label: {
+            Text(store.displayPrice.map { "Unlock for \($0)" } ?? "Unlock")
+                .frame(maxWidth: .infinity)
+        }
+        .controlSize(.large)
+        .disabled(store.purchasing)
+        .accessibilityIdentifier(identifier)
+        if prominent {
+            button.buttonStyle(.borderedProminent)
+        } else {
+            button.buttonStyle(.bordered)
+        }
+    }
+}
+
+/// What the last Buy or Restore said, wherever the unlock is offered.
+struct UnlockMessage: View {
+    let store: PurchaseStore
+
+    var body: some View {
+        if let message = store.message {
+            Text(message)
+                .foregroundStyle(.secondaryText)
+                .accessibilityIdentifier("unlock-message")
+        }
     }
 }

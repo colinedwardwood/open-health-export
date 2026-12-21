@@ -21,6 +21,9 @@ final class PurchaseStore {
     private(set) var purchasing = false
     private(set) var message: String?
 
+    /// The App Store's localized price, once StoreKit has answered.
+    var displayPrice: String? { product?.displayPrice }
+
     @ObservationIgnored private var updates: Task<Void, Never>?
 
     private init() {
