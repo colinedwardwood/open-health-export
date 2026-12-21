@@ -57,6 +57,13 @@ private func event(
     let retried = HistoryPresentation.row(notice)
     #expect(retried.result == "Sent again without the trace header, which the destination refused.")
     #expect(!retried.isProblem)
+    // A note is not a delivered run, and a trace-header retry is not a problem.
+    #expect(
+        HistoryPresentation.emptyCopy([notice, delivered.event], filter: .problems).english
+            == "No problems in the last 90 days. 1 run delivered."
+    )
+    let ranked = RunHistory.problemsFirst([delivered.event, notice])
+    #expect(ranked.map(\.outcomeKind) == [RunEvent.traceparentAutoDisabledOutcomeKind, "success"])
 }
 
 @Test func rowsSayWhatHappenedInWords() {

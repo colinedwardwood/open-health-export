@@ -627,7 +627,8 @@ public struct RunEvent: Sendable, Equatable {
 
     public var isProblemOutcome: Bool {
         switch outcomeKind {
-        case "success", "successNothingDue", RunEvent.queuedOutcomeKind:
+        case "success", "successNothingDue", RunEvent.queuedOutcomeKind,
+             RunEvent.traceparentAutoDisabledOutcomeKind:
             false
         default:
             true
@@ -642,6 +643,14 @@ public struct RunEvent: Sendable, Equatable {
     public static let sidecarsNotWrittenOutcomeKind = "sidecars_not_written"
     /// A destination refused the trace header, so the batch was sent again without it.
     public static let traceparentAutoDisabledOutcomeKind = "traceparent_auto_disabled"
+
+    /// A note about a delivered batch, not a run of its own. History lists it as one
+    /// row, and it takes one place in the cap, so a note that repeats every run can't
+    /// grow the list without bound. It is never counted as a delivered run.
+    public var isNotice: Bool {
+        outcomeKind == Self.sidecarsNotWrittenOutcomeKind
+            || outcomeKind == Self.traceparentAutoDisabledOutcomeKind
+    }
 
     /// One of the per-destination rows written under a parent read.
     public var isDestinationChild: Bool {

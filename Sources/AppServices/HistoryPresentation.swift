@@ -46,7 +46,7 @@ public enum HistoryPresentation {
         guard !events.isEmpty, filter == .problems else {
             return LocalizedCopy(verbatimKey: RunHistoryDetail.emptyStateCopy)
         }
-        let delivered = events.map(row).filter { !$0.isProblem }.count
+        let delivered = events.filter { !$0.isNotice }.map(row).filter { !$0.isProblem }.count
         return LocalizedCopy(
             "No problems in the last 90 days. %lld runs delivered.",
             .number(delivered),
@@ -82,7 +82,7 @@ public enum HistoryPresentation {
             trigger: trigger(event.trigger),
             result: note?.result
                 ?? result(kind, records: event.samplesCommitted, errorClass: event.errorClass, destinationID: destinationID),
-            isProblem: note?.isProblem ?? isProblem(kind),
+            isProblem: event.isNotice ? event.isProblemOutcome : isProblem(kind),
             state: note?.state ?? state(kind),
             event: event
         )
@@ -91,12 +91,12 @@ public enum HistoryPresentation {
     /// Journal rows that note something about a delivered batch rather than report a run.
     static func notice(
         _ outcomeKind: String
-    ) -> (result: LocalizedCopy, isProblem: Bool, state: DestinationDisplayState)? {
+    ) -> (result: LocalizedCopy, state: DestinationDisplayState)? {
         switch outcomeKind {
         case RunEvent.sidecarsNotWrittenOutcomeKind:
-            ("The JSON Lines file was saved, but the CSV beside it wasn't.", true, .partial)
+            ("The JSON Lines file was saved, but the CSV beside it wasn't.", .partial)
         case RunEvent.traceparentAutoDisabledOutcomeKind:
-            ("Sent again without the trace header, which the destination refused.", false, .healthy)
+            ("Sent again without the trace header, which the destination refused.", .healthy)
         default:
             nil
         }
