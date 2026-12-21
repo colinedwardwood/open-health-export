@@ -725,6 +725,39 @@ private struct DeviceLockedSource: SampleSource {
     #expect(snapshot.errorClass == ErrorClass.lowPowerMode.rawValue)
 }
 
+private struct AccessNotDeterminedSource: SampleSource {
+    func page(metric: MetricID, afterAnchor: Data?) async throws -> SamplePage {
+        throw SourceAccessNotDetermined()
+    }
+}
+
+/// #296: iOS 27 throws for a type Health was never asked to allow. That is nothing due,
+/// not an internal fault, and not a read that proves the type is fresh.
+@Test func aReadHealthWasNeverAskedToAllowIsNothingDue() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-not-determined-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = MemoryStateStore()
+    let run = ExportRun(
+        source: AccessNotDeterminedSource(),
+        destination: .testing(LocalFileSink(directory: root)),
+        store: store,
+        metric: MetricCatalog.heartRate.id,
+        scratchDirectory: root,
+        envelope: testEnvelope(),
+        trigger: .appForeground
+    )
+
+    let outcome = try await run.run()
+
+    #expect(outcome.kind == .successNothingDue)
+    #expect(!outcome.readExecuted)
+    let event = try #require(store.transaction.journal.last)
+    #expect(event.outcomeKind == RunOutcome.Kind.successNothingDue.rawValue)
+    #expect(event.errorClass == nil)
+    #expect(store.transaction.pending.isEmpty)
+}
+
 private struct HealthDataRestrictedSource: SampleSource {
     func page(metric: MetricID, afterAnchor: Data?) async throws -> SamplePage {
         throw DestinationSendError.healthDataRestricted

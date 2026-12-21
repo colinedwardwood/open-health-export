@@ -842,8 +842,9 @@ public struct ExportRun: Sendable {
         }
     }
 
-    /// Journals a failed read. A deferral (locked device, restricted store, Low Power,
-    /// waiting for Wi-Fi) ends the run quietly; anything else is rethrown. A failure the
+    /// Journals a failed read. A read Health was never asked to allow is nothing due. A
+    /// deferral (locked device, restricted store, Low Power, waiting for Wi-Fi) ends the
+    /// run quietly; anything else is rethrown. A failure the
     /// source didn't classify is journalled with the error it was, so a fault can be
     /// traced to its framework error instead of only "internalFault".
     private func recordReadFailure(
@@ -851,6 +852,14 @@ public struct ExportRun: Sendable {
         startedAt: Date,
         owed: [RunDestination] = []
     ) async throws -> RunOutcome {
+        if error is SourceAccessNotDetermined {
+            // Not a read that came back empty, so `readExecuted` stays false: it says
+            // nothing about how fresh this type is.
+            let tally = RunTally(nothingDue: true)
+            let outcome = RunOutcome.derive(from: tally)
+            try await record(outcome: outcome, tally: tally, receipt: nil, startedAt: startedAt)
+            return outcome
+        }
         let errorClass: ErrorClass
         let cause: String
         if let classified = ErrorClass.classifying(error) {
