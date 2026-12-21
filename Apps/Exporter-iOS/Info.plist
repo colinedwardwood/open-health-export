@@ -59,12 +59,6 @@
 	</array>
 	<key>NSHealthShareUsageDescription</key>
 	<string>This app reads the Health types you select so it can export them to destinations you configure. It does not diagnose or treat any condition.</string>
-	<key>NSHealthUpdateUsageDescription</key>
-	<string>This app does not write health records. Apple requires this statement because the HealthKit capability is enabled.</string>
-	<key>NSBonjourServices</key>
-	<array>
-		<string>_ohx-recv._tcp</string>
-	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>KeepMyMetrics connects to servers on your local network that you set up as destinations, such as an MQTT broker, Home Assistant or an HTTPS server. It does not accept incoming connections.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
