@@ -356,4 +356,14 @@ public struct TransparencyService: Sendable {
         let preview = lines.isEmpty ? prettyText : lines.joined(separator: "\n") + "\n\n" + prettyText
         return (preview, payload)
     }
+
+    /// #120: per-destination sends and losses over the last seven days, from the ledger.
+    public func deliveryAccounts(destinations: [String]) async throws -> [DeliveryAccount] {
+        let ledger = try await store().transact { try $0.loadLedger() }
+        return DeliveryAccounting.accounts(
+            ledger: ledger,
+            destinations: destinations,
+            nowEpoch: now().timeIntervalSince1970
+        )
+    }
 }

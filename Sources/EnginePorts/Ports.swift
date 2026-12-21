@@ -787,6 +787,10 @@ public protocol StateTransaction: AnyObject {
         limit: Int
     ) throws -> [PendingDelivery]
     func hasDeliveryObligations(batchID: BatchID) throws -> Bool
+    /// #120: the destinations still owed this batch, sorted, so a loss is counted
+    /// against each one that never got it and not against one that already has it.
+    /// Nil when the batch carries no per-destination obligations at all.
+    func outstandingDestinations(batchID: BatchID) throws -> [String]?
     func settleDelivery(_ receipt: DestinationDeliveryReceipt) throws -> DeliverySettlement
     /// Drops every delivery still owed to a destination the person removed (#215).
     /// A batch no other destination is owed is released, and its payload is returned

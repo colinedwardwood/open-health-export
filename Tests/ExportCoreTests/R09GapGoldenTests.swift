@@ -40,6 +40,7 @@ import TestSupport
     let evicted = try QueueAdmission.makeRoom(
         for: 3,
         on: tx,
+        atEpoch: 0,
         policy: QueuePolicy(cap: 10, lowWatermark: 4)
     )
     #expect(evicted.map(\.id.rawValue) == ["queue-1", "queue-2"])

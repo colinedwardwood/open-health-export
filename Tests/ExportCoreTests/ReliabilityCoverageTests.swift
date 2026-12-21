@@ -85,6 +85,7 @@ private func coverageISODay(_ offset: Int) -> String {
     let evicted = try QueueAdmission.makeRoom(
         for: 1,
         on: tx,
+        atEpoch: 0,
         policy: QueuePolicy(cap: 30, lowWatermark: 1)
     )
     #expect(Set(evicted.map(\.id.rawValue)) == ["early", "late"])
@@ -123,7 +124,7 @@ private func coverageISODay(_ offset: Int) -> String {
                 try tx.enqueuePending(batch)
                 read += records
                 evicted.append(
-                    contentsOf: try QueueAdmission.makeRoom(for: 0, on: tx, policy: policy)
+                    contentsOf: try QueueAdmission.makeRoom(for: 0, on: tx, atEpoch: 0, policy: policy)
                 )
             case 2:
                 if let batch = try tx.pendingBatches().first {

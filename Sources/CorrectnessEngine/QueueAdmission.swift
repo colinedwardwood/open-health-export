@@ -139,10 +139,14 @@ public enum QueueAdmission {
         return .normal
     }
 
+    /// The ledger outcome of a batch evicted to make room (#120).
+    public static let evictedOutcome = "queue_eviction"
+
     @discardableResult
     public static func makeRoom(
         for incomingBytes: Int,
         on tx: any StateTransaction,
+        atEpoch: TimeInterval,
         policy: QueuePolicy = .production
     ) throws -> [PendingBatch] {
         let queued = try tx.queuedBytes()
@@ -161,18 +165,50 @@ public enum QueueAdmission {
             throw QueueAdmissionError.blocked
         }
         for victim in victims {
-            try tx.evict(
-                victim.id,
-                recording: GapRecord(
-                    evicting: victim,
-                    rangeDescription: [
-                        "queue_eviction",
-                        victim.rangeStartDay ?? "unknown",
-                        victim.rangeEndDay ?? "unknown",
-                    ].joined(separator: ":")
-                )
+            try QueueLoss.evict(
+                victim,
+                rangeDescription: [
+                    evictedOutcome,
+                    victim.rangeStartDay ?? "unknown",
+                    victim.rangeEndDay ?? "unknown",
+                ].joined(separator: ":"),
+                outcomeKind: evictedOutcome,
+                atEpoch: atEpoch,
+                on: tx
             )
         }
         return victims
+    }
+}
+
+/// #120: a batch dropped from the queue is a loss for every destination still owed
+/// it, so it writes one ledger row per such destination. The per-destination
+/// delivery summary counts those rows, and a destination that already had the batch
+/// is not charged for it.
+enum QueueLoss {
+    /// `unattributed` names who lost a batch that carries no per-destination
+    /// obligations; nil writes no row for one.
+    static func evict(
+        _ batch: PendingBatch,
+        rangeDescription: String,
+        outcomeKind: String,
+        atEpoch: TimeInterval,
+        unattributed: String? = nil,
+        on tx: any StateTransaction
+    ) throws {
+        let losers = try tx.outstandingDestinations(batchID: batch.id)
+            ?? unattributed.map { [$0] } ?? []
+        try tx.evict(batch.id, recording: GapRecord(evicting: batch, rangeDescription: rangeDescription))
+        for destination in losers {
+            try tx.appendLedger(
+                EgressEntry(
+                    destination: destination,
+                    sampleCount: batch.expectedRecords,
+                    outcomeKind: outcomeKind,
+                    byteCount: batch.byteCount,
+                    wallTimeEpoch: atEpoch
+                )
+            )
+        }
     }
 }
