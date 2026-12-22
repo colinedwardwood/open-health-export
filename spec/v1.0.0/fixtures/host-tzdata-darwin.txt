@@ -1,5 +1,4 @@
-# One line per Darwin host that runs policycheck: GitHub xcode-27 runners (2026b),
-# the macOS 27.0 release Mac (2026c), macOS 27.3 developer Macs (2026f).
+2025b
 2026b
 2026c
 2026f
