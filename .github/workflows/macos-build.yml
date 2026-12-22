@@ -178,6 +178,7 @@ jobs:
           DEVICE_FAMILY: ${{ matrix.family }}
         run: |
           DESTINATION_ID="$(bash scripts/ui-test-simulator.sh "$DEVICE_FAMILY")"
+          echo "UI_SIMULATOR_ID=$DESTINATION_ID" >> "$GITHUB_ENV"
           # Boot before xcodebuild, not during it. Left to boot lazily, the first
           # `app.launch()` races the runtime coming up and reads as "Timed out
           # while launching application via Xcode" after 85s, which fails the
@@ -215,6 +216,16 @@ jobs:
           echo "Broker received ${canaries} test canaries and ${batches} export batches."
           test "$canaries" -ge 1 || { echo "::error::MQTT step publishCanary: the broker never saw the connection test"; exit 1; }
           test "$batches" -ge 1 || { echo "::error::MQTT step export: the broker saw no export batch"; exit 1; }
+      # The app logs nothing itself, so a hang inside a system service (Health,
+      # notifications) leaves no trace in the result bundle. The simulator's own log
+      # for those services and the app process says where it stopped.
+      - name: Keep the simulator's system log when a case fails
+        if: failure() && env.UI_SIMULATOR_ID != ''
+        run: |
+          xcrun simctl spawn "$UI_SIMULATOR_ID" log show --last 90m --style compact \
+            --predicate 'process == "healthd" OR subsystem BEGINSWITH "com.apple.healthkit" OR subsystem BEGINSWITH "com.apple.usernotifications" OR process CONTAINS[c] "exporter"' \
+            > "$RUNNER_TEMP/ohe-ui-simulator.log" 2>&1 || true
+          wc -l "$RUNNER_TEMP/ohe-ui-simulator.log"
       # xcodebuild's summary names the failing case but not the assertion, which
       # leaves a red UI run with nothing to diagnose it from.
       - name: Keep the UI result bundle when a case fails
@@ -222,7 +233,9 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ios-ui-${{ matrix.family }}-xcresult-${{ matrix.shard }}
-          path: ${{ runner.temp }}/ohe-ui.xcresult
+          path: |
+            ${{ runner.temp }}/ohe-ui.xcresult
+            ${{ runner.temp }}/ohe-ui-simulator.log
           retention-days: 7
 
   from-source:
