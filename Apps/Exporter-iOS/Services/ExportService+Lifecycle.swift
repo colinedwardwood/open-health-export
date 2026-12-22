@@ -7,6 +7,7 @@ import CompanionWire
 import CoreDomain
 import CoreTemporal
 import CorrectnessEngine
+import Darwin
 import DestinationTrust
 import EnginePorts
 import FileWriteKit
@@ -81,7 +82,11 @@ extension ExportService {
     func recoverInterruptedExports() async throws -> String? {
         let store = try stateStore(try AppFiles.applicationSupportRoot())
         let now = Date().timeIntervalSince1970
-        let sealed = try await InterruptedRunRecovery.seal(store: store, nowEpoch: now)
+        let sealed = try await InterruptedRunRecovery.seal(
+            store: store,
+            nowEpoch: now,
+            openedBeforeEpoch: ProcessLaunch.epoch
+        )
         guard let first = sealed.min(by: { $0.startedAtEpoch < $1.startedAtEpoch }) else {
             return nil
         }
@@ -217,4 +222,20 @@ extension ExportService {
         guard FileManager.default.fileExists(atPath: url.path) else { return }
         try FileManager.default.removeItem(at: url)
     }
+}
+
+/// When this process started, read from the kernel, so it holds however late it is
+/// first read. Interrupted-run recovery seals only runs opened before it (UX-26).
+enum ProcessLaunch {
+    static let epoch: TimeInterval = {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+        // Unreadable: every open run counts as a leftover, the old behaviour.
+        guard sysctl(&mib, u_int(mib.count), &info, &size, nil, 0) == 0 else {
+            return .greatestFiniteMagnitude
+        }
+        let start = info.kp_proc.p_starttime
+        return TimeInterval(start.tv_sec) + TimeInterval(start.tv_usec) / 1_000_000
+    }()
 }
