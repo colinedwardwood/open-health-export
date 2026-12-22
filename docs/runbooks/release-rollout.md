@@ -30,12 +30,13 @@ Only the `AppStore` configuration ships: it compiles the paywall (`OHE_STORE_BUI
 sets `MARKETING_VERSION` 1.0.0. Debug, Release and from-source builds stay unlocked.
 
 1. On the release machine, from a clean clone of `main` with the pinned Xcode
-   (`.xcode-version`) selected:
+   (`.xcode-version`, version and build) selected:
    ```
+   sudo xcode-select -s "$(scripts/select-xcode.sh)"                # once, if another is selected
    security unlock-keychain ~/Library/Keychains/login.keychain-db   # once per SSH session
    ./scripts/archive-appstore.sh                                     # --no-upload to stop before upload
    ```
-2. The script refuses a dirty tree, another Xcode, or a commit not on `origin/main`. The build
+2. The script refuses a dirty tree, another Xcode version or build, or a commit not on `origin/main`. The build
    number is the commit count (`scripts/version-settings.sh`), so each archive needs a new
    commit on `main`.
 3. Before uploading it runs `scripts/check-appstore-build.sh` on the exported IPA: store

@@ -7,7 +7,7 @@
 #
 # usage: scripts/archive-appstore.sh [--no-upload]
 #
-# Refuses to run on a dirty tree, on an Xcode other than .xcode-version, or on a commit
+# Refuses to run on a dirty tree, on an Xcode other than the version and build .xcode-version pins, or on a commit
 # that is not on origin/main (VERSIONING.md hotfix rule: build numbers are the commit
 # count, so only main keeps them monotonic).
 #
@@ -28,9 +28,8 @@ die() { echo "archive-appstore: $*" >&2; exit 1; }
 
 [[ -z "$(git status --porcelain)" ]] || die "the working tree is not clean; commit or stash first"
 
-pinned="$(tr -d '[:space:]' < .xcode-version)"
-installed="$(xcodebuild -version | sed -n 's/^Xcode //p')"
-[[ "$installed" == "$pinned" ]] || die "Xcode $installed is selected; .xcode-version pins $pinned"
+# The exact version and build CI built and tested (#206).
+scripts/select-xcode.sh --check || die "select the pinned Xcode: sudo xcode-select -s \"\$(scripts/select-xcode.sh)\""
 
 git fetch --quiet origin main
 git merge-base --is-ancestor HEAD origin/main || die "HEAD is not on origin/main"
