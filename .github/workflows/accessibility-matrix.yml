@@ -16,7 +16,7 @@ concurrency:
 jobs:
   full-state-matrix:
     name: full-state-matrix (${{ matrix.family }}, ${{ matrix.shard }})
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -26,6 +26,7 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/select-xcode
       - name: Install build tools
         run: brew install xcodegen
       - name: Generate Xcode project

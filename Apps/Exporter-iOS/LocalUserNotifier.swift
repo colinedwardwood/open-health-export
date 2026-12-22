@@ -35,6 +35,10 @@ private actor NotificationCooldowns {
 final class LocalUserNotifier: UserNotifier, Sendable {
     /// Notices arrive quietly, and the person hasn't been asked for alerts yet.
     func canOfferAlerts() async -> Bool {
+        #if DEBUG
+        // What a fresh install reads: not asked yet.
+        if UITestFixtures.skipsNotifications { return true }
+        #endif
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         return status == .provisional || status == .notDetermined
     }
@@ -48,11 +52,17 @@ final class LocalUserNotifier: UserNotifier, Sendable {
     }
 
     func authorizationDenied() async -> Bool {
-        await UNUserNotificationCenter.current().notificationSettings()
+        #if DEBUG
+        if UITestFixtures.skipsNotifications { return false }
+        #endif
+        return await UNUserNotificationCenter.current().notificationSettings()
             .authorizationStatus == .denied
     }
 
     func notify(_ notice: UserNotice) async throws -> NoticeDelivery {
+        #if DEBUG
+        if UITestFixtures.skipsNotifications { return .posted }
+        #endif
         let copy = NoticeCopy.render(notice)
         let center = UNUserNotificationCenter.current()
         // UX-35: quiet (provisional) delivery until the person asks for alerts. Asking
@@ -90,6 +100,9 @@ final class LocalUserNotifier: UserNotifier, Sendable {
         snapshot: DestinationStatusSnapshot,
         now: Date = Date()
     ) async throws -> NoticeDelivery {
+        #if DEBUG
+        if UITestFixtures.skipsNotifications { return .notRequired }
+        #endif
         let center = UNUserNotificationCenter.current()
         let identifier = "exportOverdue.\(snapshot.destinationID)"
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
