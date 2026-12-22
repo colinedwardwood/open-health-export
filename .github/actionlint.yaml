@@ -4,5 +4,7 @@
 self-hosted-runner:
   labels:
     - performance
-    # GitHub-hosted Xcode 27 image (#206). Hosted, but newer than actionlint's label list.
+    # GitHub-hosted Xcode 27 image (#206). Hosted, but newer than actionlint's label list:
+    # jobs on it report "Image: xcode-27-arm64" from actions/runner-images
+    # (xcode-27-arm64/20261216.0451) in the "GitHub Actions" runner group.
     - xcode-27
