@@ -35,20 +35,24 @@ final class ExporterUITests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.terminate()
-        app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1", Self.skipHealthPrompt: "1"]
+        app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1"]
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
+        Self.skipNotifications(app)
         app.launch()
     }
 
-    private static let skipHealthPrompt = "OHE_UI_SKIP_HEALTH_PROMPT"
+    private static func skipNotifications(_ app: XCUIApplication) {
+        app.launchEnvironment["OHE_UI_SKIP_NOTIFICATIONS"] = "1"
+    }
 
-    /// Every launch sets `UITestFixtures.skipsHealthPrompt`; tests that replace the
-    /// environment would otherwise drop it.
+    /// Every launch sets `UITestFixtures.skipsNotifications`: tests that replace the
+    /// environment would otherwise drop it. `setUp()` does the same by hand, because
+    /// calling this from there sends `self` across isolation.
     private func launchApp() {
-        app.launchEnvironment[Self.skipHealthPrompt] = "1"
+        Self.skipNotifications(app)
         app.launch()
     }
 
@@ -104,7 +108,7 @@ final class ExporterUITests: XCTestCase {
     }
 
     /// #45: a new person reaches a successful first export from launch, with the
-    /// disclosure before Health priming, in eight taps or fewer of our own.
+    /// disclosure before Apple's Health sheet, in eight taps or fewer of our own.
     func testFirstRunReachesAFirstExport() {
         app.terminate()
         app.launchEnvironment = [
@@ -137,6 +141,7 @@ final class ExporterUITests: XCTestCase {
         XCTAssertFalse(app.buttons["health-priming-continue"].exists)
         tap("disclosure-continue")
         tap("health-priming-continue")
+        allowHealthSheetIfShown()
         // The simulator's Health store is usually empty, which is the "nothing came
         // back" ending; a store with data ends on the summary. Both are a finished
         // first export, and both offer Done.
@@ -155,6 +160,47 @@ final class ExporterUITests: XCTestCase {
         XCTAssertTrue(app.buttons["status-export-now"].waitForExistence(timeout: uiWait))
         XCTAssertLessThanOrEqual(taps, 8)
         XCTAssertLessThanOrEqual(Date().timeIntervalSince(started), 90)
+    }
+
+    /// Apple's sheet appears only for types whose permission is still undecided, so a
+    /// simulator that already answered goes straight on.
+    /// iOS 26 offers "Turn On All" and an Allow button in the navigation bar. iOS 27
+    /// offers a "Select All N Topics" row, relabels Allow "Continue" once every topic is
+    /// selected, and builds that button only once its list is scrolled to the end.
+    private func allowHealthSheetIfShown() {
+        let selectAllID = "UIA.Health.AuthSheet.AllCategoryButton"
+        let toggle = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == 'Turn On All' OR identifier == %@", selectAllID)
+        ).firstMatch
+        guard toggle.waitForExistence(timeout: 10) else { return }
+        let iOS27Sheet = toggle.identifier == selectAllID
+        toggle.tap()
+        let allow = app.buttons.matching(
+            NSPredicate(format: "identifier == 'UIA.Health.Allow.Button' OR label == 'Allow'")
+        ).firstMatch
+        if !iOS27Sheet { _ = allow.waitForExistence(timeout: uiWait) }
+        // Drag the sheet, not the app behind it: rows off screen report a placeholder
+        // frame, so only hittable counts.
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        for _ in 0 ..< 12 where !(allow.exists && allow.isHittable) {
+            bottom.press(forDuration: 0.05, thenDragTo: top, withVelocity: .fast, thenHoldForDuration: 0)
+        }
+        XCTAssertTrue(allow.isHittable, "The Health sheet's Allow never came on screen")
+        allow.tap()
+        if iOS27Sheet { allowAllHistoryIfAsked() }
+    }
+
+    /// iOS 27 then asks how much history to share: all of it, so exports aren't limited
+    /// to the last 30 days, then Allow (enabled once a choice is made).
+    private func allowAllHistoryIfAsked() {
+        let allHistory = app.staticTexts["All Recorded Data and Future Data"]
+        guard allHistory.waitForExistence(timeout: 5) else { return }
+        allHistory.tap()
+        let allow = app.buttons["Allow"]
+        if allow.waitForEnabled(timeout: uiWait) {
+            allow.tap()
+        }
     }
 
     /// #47: a Files destination is added from a clean state in six taps or fewer, each
@@ -183,6 +229,9 @@ final class ExporterUITests: XCTestCase {
         XCTAssertTrue(save.waitForExistence(timeout: uiWait))
         XCTAssertFalse(save.isEnabled)
         tap(app.buttons["files-choose-folder"])
+        // Enabling asks Apple Health for the new destination's types; on a fresh
+        // simulator (CI) the sheet appears and must be answered.
+        allowHealthSheetIfShown()
         let lastStep = identified("test-step-confirmBytes")
         XCTAssertTrue(lastStep.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
         XCTAssertTrue(
@@ -343,6 +392,8 @@ final class ExporterUITests: XCTestCase {
             let save = app.buttons["network-save"]
             XCTAssertTrue(save.waitForEnabled(timeout: uiWait))
             save.tap()
+            // Saving the first destination asks for Health access on a fresh install.
+            allowHealthSheetIfShown()
             XCTAssertTrue(app.buttons["destinations-row-mqtt"].waitForExistence(timeout: uiWait), "save: \(visibleIdentifiers())")
             exportNowAndExpectDelivered(timeout: 120)
             return
@@ -517,6 +568,7 @@ final class ExporterUITests: XCTestCase {
         let healthContinue = app.buttons["health-priming-continue"]
         if healthContinue.waitForExistence(timeout: uiWait) {
             healthContinue.tap()
+            allowHealthSheetIfShown()
         }
         let settings = app.buttons["shell-settings"].firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
@@ -549,11 +601,9 @@ final class ExporterUITests: XCTestCase {
     /// and All shows each run with its detail in words.
     func testHistoryShowsProblemsFirstAndRunDetail() throws {
         app.terminate()
-        // Health is never asked in UI tests, so the export reads the sample dataset.
         app.launchEnvironment = [
             "OHE_RESET_SEEDED_SURFACES": "1",
             "OHE_SEED_LOCAL_EXPORT_FOLDER": "1",
-            "OHE_UI_SYNTHETIC_SAMPLES": "1",
         ]
         app.launchArguments = [
             "-ohe.disclosureAcknowledged", "true",
@@ -577,6 +627,7 @@ final class ExporterUITests: XCTestCase {
         launchDataWithArchive()
         let dataSave = try changeDataSelection()
         dataSave.tap()
+        allowHealthSheetIfShown()
         XCTAssertTrue(dataSave.waitForNonExistence(timeout: uiWait), "Save stayed after saving")
         XCTAssertFalse(identified("data-save-error").exists)
     }
@@ -1184,6 +1235,7 @@ final class ExporterUITests: XCTestCase {
         XCTAssertTrue(files.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
         files.tap()
         app.buttons["files-choose-folder"].tap()
+        allowHealthSheetIfShown()
         let save = app.buttons["files-save"]
         XCTAssertTrue(save.waitForEnabled(timeout: 30), visibleIdentifiers().joined(separator: ","))
         save.tap()

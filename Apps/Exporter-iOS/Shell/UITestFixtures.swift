@@ -41,10 +41,11 @@ enum UITestFixtures {
         environment["OHE_SEED_LOCAL_EXPORT_FOLDER"] == "1"
     }
 
-    /// `OHE_UI_SKIP_HEALTH_PROMPT=1`: asking Health for access returns at once. Apple's
-    /// sheet is not the app's to test, and on CI simulators it can hang without showing.
-    static var skipsHealthPrompt: Bool {
-        environment["OHE_UI_SKIP_HEALTH_PROMPT"] == "1"
+    /// `OHE_UI_SKIP_NOTIFICATIONS=1`: notices, the overdue alarm and the launch-time
+    /// permission read are not handed to the notification service. Setup and export wait on that hand-off, and on a loaded CI
+    /// simulator the service can stop answering, which stalls the test it lands in.
+    static var skipsNotifications: Bool {
+        environment["OHE_UI_SKIP_NOTIFICATIONS"] == "1"
     }
 
     /// `OHE_UI_SYNTHETIC_SAMPLES=1`: exports read the sample dataset in place of

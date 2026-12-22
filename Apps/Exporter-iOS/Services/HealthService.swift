@@ -114,14 +114,6 @@ struct HealthService: Sendable {
                 forKey: SettingKey.disclosureAcknowledged.rawValue
             )
         ) else { return }
-        try await requestReadAccess(metrics: metrics)
-    }
-
-    /// The one place the app asks Health for read access.
-    func requestReadAccess(metrics: [MetricID]) async throws {
-        #if DEBUG
-        if UITestFixtures.skipsHealthPrompt { return }
-        #endif
         try await HealthKitAuthorization.requestReadAccess(metrics: metrics)
     }
 

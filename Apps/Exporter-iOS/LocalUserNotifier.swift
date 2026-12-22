@@ -48,11 +48,17 @@ final class LocalUserNotifier: UserNotifier, Sendable {
     }
 
     func authorizationDenied() async -> Bool {
-        await UNUserNotificationCenter.current().notificationSettings()
+        #if DEBUG
+        if UITestFixtures.skipsNotifications { return false }
+        #endif
+        return await UNUserNotificationCenter.current().notificationSettings()
             .authorizationStatus == .denied
     }
 
     func notify(_ notice: UserNotice) async throws -> NoticeDelivery {
+        #if DEBUG
+        if UITestFixtures.skipsNotifications { return .posted }
+        #endif
         let copy = NoticeCopy.render(notice)
         let center = UNUserNotificationCenter.current()
         // UX-35: quiet (provisional) delivery until the person asks for alerts. Asking
@@ -90,6 +96,9 @@ final class LocalUserNotifier: UserNotifier, Sendable {
         snapshot: DestinationStatusSnapshot,
         now: Date = Date()
     ) async throws -> NoticeDelivery {
+        #if DEBUG
+        if UITestFixtures.skipsNotifications { return .notRequired }
+        #endif
         let center = UNUserNotificationCenter.current()
         let identifier = "exportOverdue.\(snapshot.destinationID)"
         center.removePendingNotificationRequests(withIdentifiers: [identifier])

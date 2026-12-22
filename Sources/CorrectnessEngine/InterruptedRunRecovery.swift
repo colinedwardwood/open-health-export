@@ -8,12 +8,16 @@ import Foundation
 /// UX-26: a killed export cannot write its own outcome. Next launch seals every
 /// leftover `open_runs` row as `cancelledBySystem` with the partial extent it had.
 public enum InterruptedRunRecovery {
+    /// Only runs opened before `openedBeforeEpoch`, the current process's start, are
+    /// leftovers. A run this process opened is still going: recovery can run after an
+    /// export has started, and sealing it would report a live run as cancelled.
     public static func seal(
         store: any StateStore,
-        nowEpoch: TimeInterval
+        nowEpoch: TimeInterval,
+        openedBeforeEpoch: TimeInterval
     ) async throws -> [OpenRun] {
         try await store.transact { tx in
-            let open = try tx.loadOpenRuns()
+            let open = try tx.loadOpenRuns().filter { $0.startedAtEpoch < openedBeforeEpoch }
             for run in open {
                 let durationMillis = max(0, Int(((nowEpoch - run.startedAtEpoch) * 1000).rounded()))
                 try tx.appendJournal(
