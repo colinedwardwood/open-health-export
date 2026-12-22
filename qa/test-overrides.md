@@ -26,6 +26,7 @@ absent. `No` rows point at a numbered manual step below.
 | `OHE_SEED_LOCAL_EXPORT_FOLDER` | The Files picker, which XCUITest cannot drive | No: manual step M2 |
 | `OHE_SEED_ICLOUD_FOLDER` | A folder under iCloud Drive chosen in the picker | No: manual step M2 |
 | `OHE_FAIL_DATA_SAVE` | A real storage failure when saving Data types | Yes: `testDataAsksBeforeASensitiveTypeAndSaves` saves with the hook off |
+| `OHE_UI_SKIP_NOTIFICATIONS` | Handing notices and the overdue alarm to the notification service, and reading its permission state (answered as a fresh install), which can stop answering on a loaded CI simulator | No: manual step M4 |
 | `OHE_UI_SYNTHETIC_SAMPLES` | Real HealthKit samples, which a simulator does not have: exports read the sample dataset stamped now | No: the delivery path after the source is real, and a real-device export (soak, #210) reads HealthKit |
 | `OHE_SEED_ANCHOR_HOLD` | A held type (`cursorLost` or `replaySuspected`): a real hold needs a lost cursor or a replay the simulator cannot produce. The seed writes a real hold to the state store once per launch, so both choices run the production path | No: manual step M12 |
 | `OHE_SEED_LIMITED_HISTORY` | iOS 27's limited Health history grant (`earliestAuthorizedSampleDate`), which a simulator cannot be made to report (#254) | No: launch pass 1.6 on an iOS 27 device |

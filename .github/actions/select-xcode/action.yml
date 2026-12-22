@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
+# SPDX-License-Identifier: FSL-1.1-ALv2
+
+name: Select the pinned Xcode
+description: >-
+  Selects the Xcode version and build .xcode-version pins (#206) for the job's later
+  steps, and fails if the runner image does not carry it.
+runs:
+  using: composite
+  steps:
+    - name: Select the pinned Xcode
+      shell: bash
+      run: scripts/select-xcode.sh
