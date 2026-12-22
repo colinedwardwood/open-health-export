@@ -185,6 +185,7 @@ jobs:
           # shard for a reason that has nothing to do with the app.
           xcrun simctl boot "$DESTINATION_ID" || true
           xcrun simctl bootstatus "$DESTINATION_ID" -b
+          bash scripts/warm-simulator-health.sh "$DESTINATION_ID"
           # One simulator per runner. Three clones on a runner this size timed out
           # launching the app, which reads as a test failure and is not one. The
           # parallelism lives in the shards now, where it costs no simulator memory.
