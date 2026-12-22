@@ -93,7 +93,7 @@ open-health-exporter/
   Package.swift                     # single package, many targets, one Package.resolved
   Package.resolved                  # committed
   .swift-version                    # 6.3.3   (swiftly, Linux/core path)
-  .xcode-version                    # 26.6 + exact build number (asserted at build start)
+  .xcode-version                    # "27.2 27B52": version + exact build (scripts/select-xcode.sh)
   project.yml                       # generator input; the ONLY place target/scheme names live
   Brand.xcconfig                    # the ONLY place the brand lives
   Sources/
@@ -746,7 +746,11 @@ Two further precisions, because over-claiming here would be worse than under-cla
 **1. Toolchain pinning.**
 
 - `.swift-version` = `6.3.3`, consumed by `swiftly` for the Linux and core paths.
-- `.xcode-version` = `26.6` plus the exact build number. **This is not redundant with
+- `.xcode-version` = `27.2 27B52`, the version and exact build (#206). Every macOS CI job runs
+  on the `xcode-27` image and selects it with `scripts/select-xcode.sh`, and
+  `scripts/archive-appstore.sh` refuses any other, so CI, the soak build and the archive share
+  one SDK. The HealthKit identifier pin (`qa/healthkit-sdk-identifiers.json`) names the same
+  build, and its live-header test runs only under it. **This is not redundant with
   `.swift-version`**: on Apple platforms the SDK always comes from the currently selected Xcode,
   and Xcode's Swift toolchain is always a distinct build from the swift.org toolchain of the same
   nominal version [45]. Pinning only `.swift-version` produces a build that is reproducible on

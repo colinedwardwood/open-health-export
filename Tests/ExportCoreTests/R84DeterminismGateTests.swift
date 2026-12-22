@@ -69,7 +69,7 @@ private enum R84DeterminismFixture {
     #expect(script.contains("does not claim Darwin x86_64"))
     #expect(workflow.contains("ubuntu-24.04"))
     #expect(workflow.contains("ubuntu-24.04-arm"))
-    #expect(workflow.contains("macos-26"))
+    #expect(workflow.contains("xcode-27"))
     #expect(workflow.contains("actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"))
     #expect(workflow.contains("./.github/actions/setup-swift"))
     #expect(workflow.contains("contents: read"))
