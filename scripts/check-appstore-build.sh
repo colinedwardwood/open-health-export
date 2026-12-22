@@ -70,6 +70,16 @@ reasons=(
   'activeInputModes' NSPrivacyAccessedAPICategoryActiveKeyboards
   'NSUserDefaults' NSPrivacyAccessedAPICategoryUserDefaults
 )
+# A category counts as declared only with at least one reason, as policycheck treats it.
+declares_reason() {
+  python3 -I -c '
+import plistlib, sys
+with open(sys.argv[1], "rb") as f:
+    entries = plistlib.load(f).get("NSPrivacyAccessedAPITypes", [])
+sys.exit(0 if any(e.get("NSPrivacyAccessedAPIType") == sys.argv[2]
+                  and e.get("NSPrivacyAccessedAPITypeReasons") for e in entries) else 1)
+' "$1" "$2"
+}
 for bundle in "$app" "${widgets[@]}"; do
   name="$(basename "$bundle")"
   manifest="$bundle/PrivacyInfo.xcprivacy"
@@ -79,8 +89,8 @@ for bundle in "$app" "${widgets[@]}"; do
   debug_dylib="$binary.debug.dylib"
   symbols="$(nm -u "$binary"; [[ ! -f "$debug_dylib" ]] || nm -u "$debug_dylib")"
   for ((i = 0; i < ${#reasons[@]}; i += 2)); do
-    if grep -q -e "${reasons[i]}" <<<"$symbols" && ! grep -q "${reasons[i+1]}" "$manifest"; then
-      fail "$name imports ${reasons[i]} but its PrivacyInfo.xcprivacy doesn't declare ${reasons[i+1]}"
+    if grep -q -e "${reasons[i]}" <<<"$symbols" && ! declares_reason "$manifest" "${reasons[i+1]}"; then
+      fail "$name imports ${reasons[i]} but its PrivacyInfo.xcprivacy doesn't declare ${reasons[i+1]} with a reason"
     fi
   done
 done
