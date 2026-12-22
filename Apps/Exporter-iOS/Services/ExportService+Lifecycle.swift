@@ -7,6 +7,7 @@ import CompanionWire
 import CoreDomain
 import CoreTemporal
 import CorrectnessEngine
+import Darwin
 import DestinationTrust
 import EnginePorts
 import FileWriteKit

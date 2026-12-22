@@ -44,7 +44,7 @@ until health_types_seen "$lookback" || (( $(elapsed) >= cap )); do
   sleep 10
   lookback=30
 done
-echo "healthd answered after $(elapsed)s"
+(( $(elapsed) < cap )) && echo "healthd answered after $(elapsed)s"
 
 settled=false
 quiet=0

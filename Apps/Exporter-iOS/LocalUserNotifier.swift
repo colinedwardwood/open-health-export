@@ -35,6 +35,10 @@ private actor NotificationCooldowns {
 final class LocalUserNotifier: UserNotifier, Sendable {
     /// Notices arrive quietly, and the person hasn't been asked for alerts yet.
     func canOfferAlerts() async -> Bool {
+        #if DEBUG
+        // What a fresh install reads: not asked yet.
+        if UITestFixtures.skipsNotifications { return true }
+        #endif
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
         return status == .provisional || status == .notDetermined
     }
