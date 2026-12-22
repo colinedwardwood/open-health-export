@@ -41,6 +41,14 @@ enum UITestFixtures {
         environment["OHE_SEED_LOCAL_EXPORT_FOLDER"] == "1"
     }
 
+    /// `OHE_UI_SKIP_NOTIFICATIONS=1`: notices, the overdue alarm and the permission reads
+    /// are not handed to the notification service, and the reads answer as a fresh install
+    /// does. Setup and export wait on that hand-off, and on a loaded CI simulator the
+    /// service can stop answering, which stalls the test it lands in.
+    static var skipsNotifications: Bool {
+        environment["OHE_UI_SKIP_NOTIFICATIONS"] == "1"
+    }
+
     /// `OHE_UI_SYNTHETIC_SAMPLES=1`: exports read the sample dataset in place of
     /// HealthKit, which is empty on a simulator, so a UI test can deliver real records
     /// to a real receiver (#211). The records are not marked demo.

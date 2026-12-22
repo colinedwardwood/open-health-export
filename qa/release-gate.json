@@ -62,7 +62,7 @@
     "tier-two-exportrun (4)",
     "utc-fixed-offset (ubuntu-24.04, true)",
     "utc-fixed-offset (ubuntu-24.04-arm, true)",
-    "utc-fixed-offset (macos-26, false)",
+    "utc-fixed-offset (xcode-27, false)",
     "full-state-matrix (iPhone, 0)",
     "full-state-matrix (iPhone, 1)",
     "full-state-matrix (iPhone, 2)",
