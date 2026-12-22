@@ -831,7 +831,8 @@ public protocol StateTransaction: AnyObject {
     /// `maximumRuns`. Returns how many rows went, so a caller can assert it happened.
     func pruneJournal(sinceEpoch: TimeInterval, maximumRuns: Int) throws -> Int
     func unprojectedJournal(limit: Int) throws -> [RunEvent]
-    func markJournalProjected(runIDs: [RunID], atEpoch: TimeInterval) throws
+    /// By journal row, not run ID: every run of one type shares `run-<metric>` (#319).
+    func markJournalProjected(journalIDs: [Int64], atEpoch: TimeInterval) throws
     func appendLedger(_ entry: EgressEntry) throws
     func loadLedger() throws -> [EgressEntry]
     func upsertCensus(_ row: CensusRow) throws

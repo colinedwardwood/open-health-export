@@ -621,7 +621,7 @@ import Testing
     stored.journalID = 1
     #expect(unprojected == [stored])
     try await store.transact { tx in
-        try tx.markJournalProjected(runIDs: [event.runID], atEpoch: 99)
+        try tx.markJournalProjected(journalIDs: [1], atEpoch: 99)
         try tx.appendLedger(
             EgressEntry(
                 destination: "otlp",
@@ -664,7 +664,7 @@ import Testing
         stored.journalID = 1
         #expect(try await reopened.transact { try $0.unprojectedJournal(limit: 10) } == [stored])
         try await reopened.transact {
-            try $0.markJournalProjected(runIDs: [event.runID], atEpoch: 100)
+            try $0.markJournalProjected(journalIDs: [1], atEpoch: 100)
         }
     }
     do {
@@ -680,10 +680,30 @@ import Testing
     try await store.transact { tx in
         try tx.appendJournal(first)
         try tx.appendJournal(second)
-        try tx.markJournalProjected(runIDs: [first.runID], atEpoch: 5)
+        try tx.markJournalProjected(journalIDs: [1], atEpoch: 5)
     }
     let leftover = try await store.transact { try $0.unprojectedJournal(limit: 8) }
     #expect(leftover.map(\.runID.rawValue) == ["b"])
+}
+
+@Test func projectingOneRunLeavesALaterRunOfTheSameTypeUnprojected() async throws {
+    // #319: every run of one type shares `run-<metric>`; marking by run ID would mark
+    // the second run as projected without ever sending it.
+    let path = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-otlp-same-run-\(UUID().uuidString).sqlite")
+        .path
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    let store = try SQLiteStateStore(path: path)
+    let first = otlpRunEvent(id: "run-heartRate", wall: 1)
+    let second = otlpRunEvent(id: "run-heartRate", wall: 2)
+    try await store.transact { tx in
+        try tx.appendJournal(first)
+        try tx.appendJournal(second)
+        let batch = try tx.unprojectedJournal(limit: 1)
+        try tx.markJournalProjected(journalIDs: batch.compactMap(\.journalID), atEpoch: 5)
+    }
+    let leftover = try await store.transact { try $0.unprojectedJournal(limit: 8) }
+    #expect(leftover.map(\.wallTimeEpoch) == [2])
 }
 
 @Test func enabledOTLPRejectsNonSuccessStatus() async throws {

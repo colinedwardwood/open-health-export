@@ -333,9 +333,9 @@ public final class MemoryTransaction: StateTransaction {
         Array(journal.filter { $0.projectedAtEpoch == nil }.prefix(max(0, limit)))
     }
 
-    public func markJournalProjected(runIDs: [RunID], atEpoch: TimeInterval) throws {
-        let ids = Set(runIDs)
-        for index in journal.indices where ids.contains(journal[index].runID) {
+    public func markJournalProjected(journalIDs: [Int64], atEpoch: TimeInterval) throws {
+        let ids = Set(journalIDs)
+        for index in journal.indices where journal[index].journalID.map(ids.contains) == true {
             if journal[index].projectedAtEpoch == nil {
                 journal[index].projectedAtEpoch = atEpoch
             }

@@ -1305,14 +1305,15 @@ private final class SQLiteTransaction: StateTransaction {
         return try readJournalRows(stmt)
     }
 
-    func markJournalProjected(runIDs: [RunID], atEpoch: TimeInterval) throws {
-        for runID in runIDs {
-            let stmt = try store.prepare(
-                "UPDATE journal SET projected_at_epoch = ? WHERE run_id = ? AND projected_at_epoch IS NULL;"
-            )
-            defer { sqlite3_finalize(stmt) }
+    func markJournalProjected(journalIDs: [Int64], atEpoch: TimeInterval) throws {
+        let stmt = try store.prepare(
+            "UPDATE journal SET projected_at_epoch = ? WHERE id = ? AND projected_at_epoch IS NULL;"
+        )
+        defer { sqlite3_finalize(stmt) }
+        for journalID in journalIDs {
+            sqlite3_reset(stmt)
             sqlite3_bind_double(stmt, 1, atEpoch)
-            bindText(stmt, 2, runID.rawValue)
+            sqlite3_bind_int64(stmt, 2, journalID)
             try stepDone(stmt)
         }
     }
