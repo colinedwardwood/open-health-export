@@ -6,7 +6,6 @@ import CompanionReceive
 import CoreDomain
 import EnginePorts
 import Foundation
-import HealthKitSource
 import MetricCatalog
 import Observation
 
@@ -154,7 +153,7 @@ final class OnboardingModel {
     func requestHealthAccess() async {
         work = .running("Waiting for Apple Health…")
         do {
-            try await HealthKitAuthorization.requestReadAccess(
+            try await services.health.requestReadAccess(
                 metrics: selected.sorted { $0.rawValue < $1.rawValue }
             )
             _ = try await services.health.observeAuthorizationChanges()
@@ -205,7 +204,7 @@ final class OnboardingModel {
                 startInclusive: OnboardingPlan.defaultScopeStart(now: Date(), calendar: .current)
             )
             try await services.destinations.applyScope(scope, previousMetrics: previous)
-            try await HealthKitAuthorization.requestReadAccess(
+            try await services.health.requestReadAccess(
                 metrics: selected.sorted { $0.rawValue < $1.rawValue }
             )
             work = .idle

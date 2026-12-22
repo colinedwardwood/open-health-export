@@ -41,6 +41,12 @@ enum UITestFixtures {
         environment["OHE_SEED_LOCAL_EXPORT_FOLDER"] == "1"
     }
 
+    /// `OHE_UI_SKIP_HEALTH_PROMPT=1`: asking Health for access returns at once. Apple's
+    /// sheet is not the app's to test, and on CI simulators it can hang without showing.
+    static var skipsHealthPrompt: Bool {
+        environment["OHE_UI_SKIP_HEALTH_PROMPT"] == "1"
+    }
+
     /// `OHE_UI_SYNTHETIC_SAMPLES=1`: exports read the sample dataset in place of
     /// HealthKit, which is empty on a simulator, so a UI test can deliver real records
     /// to a real receiver (#211). The records are not marked demo.
