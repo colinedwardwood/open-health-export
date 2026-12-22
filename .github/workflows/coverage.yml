@@ -10,18 +10,19 @@ permissions:
   contents: read
 concurrency:
   # Coverage reports the current ref, not every historical SHA. macos-build keeps
-  # per-SHA groups on main; this workflow must not occupy a macos-26 slot for a
+  # per-SHA groups on main; this workflow must not occupy a macOS slot for a
   # commit that has already been replaced.
   group: coverage-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   focused-coverage:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
+      - uses: ./.github/actions/select-xcode
       - name: Test with coverage
         run: swift test --enable-code-coverage
       - name: Publish modules and enforce focused gates
