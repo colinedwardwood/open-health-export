@@ -617,7 +617,9 @@ import Testing
     let event = otlpRunEvent()
     try await store.transact { try $0.appendJournal(event) }
     let unprojected = try await store.transact { try $0.unprojectedJournal(limit: 10) }
-    #expect(unprojected == [event])
+    var stored = event
+    stored.journalID = 1
+    #expect(unprojected == [stored])
     try await store.transact { tx in
         try tx.markJournalProjected(runIDs: [event.runID], atEpoch: 99)
         try tx.appendLedger(
@@ -658,7 +660,9 @@ import Testing
     }
     do {
         let reopened = try SQLiteStateStore(path: url.path)
-        #expect(try await reopened.transact { try $0.unprojectedJournal(limit: 10) } == [event])
+        var stored = event
+        stored.journalID = 1
+        #expect(try await reopened.transact { try $0.unprojectedJournal(limit: 10) } == [stored])
         try await reopened.transact {
             try $0.markJournalProjected(runIDs: [event.runID], atEpoch: 100)
         }

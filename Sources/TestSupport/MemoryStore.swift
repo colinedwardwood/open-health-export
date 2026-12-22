@@ -8,6 +8,7 @@ import RunJournal
 
 public final class MemoryTransaction: StateTransaction {
     public var journal: [RunEvent] = []
+    private var lastJournalID: Int64 = 0
     public var ledger: [EgressEntry] = []
     public var cursors: [MetricID: CursorSnapshot] = [:]
     public var backfillCheckpoints: [String: Data] = [:]
@@ -293,6 +294,9 @@ public final class MemoryTransaction: StateTransaction {
     }
 
     public func appendJournal(_ event: RunEvent) throws {
+        var event = event
+        lastJournalID += 1
+        event.journalID = lastJournalID
         journal.append(event)
         // OBS-02: same policy as the SQLite store, so a test that passes here is not
         // passing because the in-memory double is more permissive.
