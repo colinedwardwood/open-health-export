@@ -2918,7 +2918,16 @@ private struct OneExportFault: ExportFaultInjector {
     #expect(open[0].samplesRead == 1)
     #expect(open[0].samplesCommitted == 0)
 
-    let sealed = try await InterruptedRunRecovery.seal(store: store, nowEpoch: 1_704_100_440)
+    // A run the current process opened is still going, so it is not sealed.
+    let startedAt = open[0].startedAtEpoch
+    #expect(try await InterruptedRunRecovery.seal(
+        store: store, nowEpoch: 1_704_100_440, openedBeforeEpoch: startedAt
+    ).isEmpty)
+    #expect(try await store.transact { try $0.loadOpenRuns() }.count == 1)
+
+    let sealed = try await InterruptedRunRecovery.seal(
+        store: store, nowEpoch: 1_704_100_440, openedBeforeEpoch: startedAt + 1
+    )
     #expect(sealed.count == 1)
     #expect(try await store.transact { try $0.loadOpenRuns() }.isEmpty)
     let event = try #require(try await store.transact { try $0.loadJournal().last })
@@ -2927,7 +2936,9 @@ private struct OneExportFault: ExportFaultInjector {
     #expect(event.errorClass == ErrorClass.cancelledBySystem.rawValue)
     #expect(event.samplesRead == 1)
     #expect(RunHistoryDetail.listLine(event).hasPrefix("Interrupted"))
-    #expect(try await InterruptedRunRecovery.seal(store: store, nowEpoch: 1_704_100_441).isEmpty)
+    #expect(try await InterruptedRunRecovery.seal(
+        store: store, nowEpoch: 1_704_100_441, openedBeforeEpoch: startedAt + 1
+    ).isEmpty)
 }
 
 @Test func completedExportClosesTheOpenRunLease() async throws {
@@ -4157,7 +4168,7 @@ private func anchorHoldFixture(
         byteCount: 8
     )
     let victims = try await store.transact { tx in
-        let evicted = try QueueAdmission.makeRoom(for: incoming.byteCount, on: tx, policy: policy)
+        let evicted = try QueueAdmission.makeRoom(for: incoming.byteCount, on: tx, atEpoch: 0, policy: policy)
         try tx.commitBatch(incoming, advancing: CursorAdvance(page: page, epoch: 2))
         return evicted
     }
@@ -4173,6 +4184,7 @@ private func anchorHoldFixture(
             _ = try QueueAdmission.makeRoom(
                 for: 100,
                 on: tx,
+                atEpoch: 0,
                 policy: policy
             )
         }
@@ -4223,7 +4235,7 @@ private func anchorHoldFixture(
         byteCount: 8
     )
     let victims = try await store.transact { tx in
-        let evicted = try QueueAdmission.makeRoom(for: incoming.byteCount, on: tx, policy: policy)
+        let evicted = try QueueAdmission.makeRoom(for: incoming.byteCount, on: tx, atEpoch: 0, policy: policy)
         try tx.commitBatch(incoming, advancing: CursorAdvance(page: page, epoch: 2))
         return evicted
     }
@@ -4234,7 +4246,7 @@ private func anchorHoldFixture(
     )
     await #expect(throws: QueueAdmissionError.blocked) {
         try await store.transact { tx in
-            _ = try QueueAdmission.makeRoom(for: 21, on: tx, policy: policy)
+            _ = try QueueAdmission.makeRoom(for: 21, on: tx, atEpoch: 0, policy: policy)
         }
     }
     #expect(try store.transaction.pendingBatches().map(\.id.rawValue)

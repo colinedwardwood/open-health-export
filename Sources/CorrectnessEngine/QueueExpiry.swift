@@ -26,6 +26,8 @@ public struct QueueExpiryResult: Sendable, Equatable {
 /// R-44's hard exposure bound when HealthKit revocation remains unobservable.
 public enum QueueExpiry {
     public static let timeToLive: TimeInterval = 7 * 24 * 60 * 60
+    /// The ledger outcome of a batch that outlived `timeToLive` (#120).
+    public static let expiredOutcome = "queue_ttl_expired"
 
     static func apply(
         nowEpoch: TimeInterval,
@@ -39,21 +41,13 @@ public enum QueueExpiry {
         guard !expired.isEmpty else { return (.none, []) }
 
         for batch in expired {
-            try tx.evict(
-                batch.id,
-                recording: GapRecord(
-                    evicting: batch,
-                    rangeDescription: "queue_ttl_expired"
-                )
-            )
-            try tx.appendLedger(
-                EgressEntry(
-                    destination: destination,
-                    sampleCount: batch.expectedRecords,
-                    outcomeKind: "queue_ttl_expired",
-                    byteCount: batch.byteCount,
-                    wallTimeEpoch: nowEpoch
-                )
+            try QueueLoss.evict(
+                batch,
+                rangeDescription: expiredOutcome,
+                outcomeKind: expiredOutcome,
+                atEpoch: nowEpoch,
+                unattributed: destination,
+                on: tx
             )
         }
         let result = QueueExpiryResult(
@@ -64,7 +58,7 @@ public enum QueueExpiry {
         try tx.appendJournal(
             RunEvent(
                 runID: RunID(rawValue: "queue-expiry"),
-                outcomeKind: "queue_ttl_expired",
+                outcomeKind: expiredOutcome,
                 detail: "",
                 trigger: .launch,
                 samplesRead: 0,

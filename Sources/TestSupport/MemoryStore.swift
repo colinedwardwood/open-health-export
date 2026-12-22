@@ -136,6 +136,14 @@ public final class MemoryTransaction: StateTransaction {
         fanoutDeliveries.keys.contains { $0.batchID == batchID }
     }
 
+    public func outstandingDestinations(batchID: BatchID) throws -> [String]? {
+        let obligations = fanoutDeliveries.values.filter { $0.id.batchID == batchID }
+        guard !obligations.isEmpty else { return nil }
+        return obligations.filter { !$0.state.releasesObligation }
+            .map(\.id.destinationID.rawValue)
+            .sorted()
+    }
+
     public func settleDelivery(
         _ receipt: DestinationDeliveryReceipt
     ) throws -> DeliverySettlement {

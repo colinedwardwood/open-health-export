@@ -459,7 +459,7 @@ public struct ExportRun: Sendable {
             }
         )
         let enqueue = try await store.transact { tx -> (victims: [PendingBatch], undatable: [String]) in
-            let evicted = try QueueAdmission.makeRoom(for: pending.byteCount, on: tx)
+            let evicted = try QueueAdmission.makeRoom(for: pending.byteCount, on: tx, atEpoch: applyEpoch)
             try tx.commitFanout(
                 pending,
                 destinations: try owed.map {
@@ -1176,7 +1176,7 @@ public struct ExportRun: Sendable {
             observedThrough: clock.now()
         )
         try await store.transact { tx in
-            _ = try QueueAdmission.makeRoom(for: pending.byteCount, on: tx)
+            _ = try QueueAdmission.makeRoom(for: pending.byteCount, on: tx, atEpoch: applyEpoch)
             try tx.commitFanout(
                 pending,
                 destinations: [

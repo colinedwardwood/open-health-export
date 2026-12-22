@@ -6736,6 +6736,17 @@
         }
       }
     },
+    "Delivery, last 7 days": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delivery, last 7 days"
+          }
+        }
+      }
+    },
     "Network activity": {
       "extractionState": "manual",
       "localizations": {
