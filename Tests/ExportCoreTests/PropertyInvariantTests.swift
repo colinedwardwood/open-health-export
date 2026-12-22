@@ -461,6 +461,7 @@ private func statefulExportTrace(seed: Int, steps: Int = 24) async throws -> Sta
         try QueueAdmission.makeRoom(
             for: 3,
             on: $0,
+            atEpoch: 0,
             policy: QueuePolicy(cap: 10, lowWatermark: 4)
         )
     }

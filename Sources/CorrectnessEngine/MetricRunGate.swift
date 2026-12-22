@@ -39,6 +39,24 @@ actor MetricRunGate {
         }
     }
 
+    /// #241: every metric's gate at once, for a change no run of any metric may
+    /// straddle. Taken in one fixed order, so two such callers cannot each hold part of
+    /// what the other waits for; single-metric holders never take a second gate.
+    nonisolated func holdingAll<T: Sendable>(
+        _ metrics: Set<MetricID>,
+        _ body: () async throws -> T
+    ) async throws -> T {
+        try await holdingInOrder(metrics.sorted { $0.rawValue < $1.rawValue }[...], body)
+    }
+
+    private nonisolated func holdingInOrder<T: Sendable>(
+        _ metrics: ArraySlice<MetricID>,
+        _ body: () async throws -> T
+    ) async throws -> T {
+        guard let first = metrics.first else { return try await body() }
+        return try await holding(first) { try await holdingInOrder(metrics.dropFirst(), body) }
+    }
+
     private var busy: Set<MetricID> = []
     private var waiters: [MetricID: [CheckedContinuation<Void, Never>]] = [:]
 

@@ -130,3 +130,15 @@ private struct SomethingElse: Error {}
         #expect(!object.actions.isEmpty)
     }
 }
+
+/// #278: a keychain the lock keeps sealed explains itself as the lock, not as
+/// "something unexpected".
+@Test func aLockedKeychainExplainsItselfAsTheLock() {
+    #expect(ErrorClass.classifying(SecretStoreError.locked) == .deviceLocked)
+    #expect(ErrorClass.classifying(SecretStoreError.notFound) == nil)
+    #expect(ErrorClass.classifying(DestinationSendError.deviceLocked) == .deviceLocked)
+    #expect(
+        UserFacingFailure.object(for: SecretStoreError.locked, destinationLabel: "MQTT").archetype
+            == .healthLocked
+    )
+}

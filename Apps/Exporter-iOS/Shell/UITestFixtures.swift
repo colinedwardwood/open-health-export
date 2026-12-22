@@ -3,6 +3,7 @@
 
 import AppServices
 import CoreDomain
+import CorrectnessEngine
 import EnginePorts
 import FileWriteKit
 import Foundation
@@ -38,6 +39,53 @@ enum UITestFixtures {
     /// the Files picker, which UI tests can't drive.
     static var seedsLocalExportFolder: Bool {
         environment["OHE_SEED_LOCAL_EXPORT_FOLDER"] == "1"
+    }
+
+    /// `OHE_UI_SKIP_NOTIFICATIONS=1`: notices, the overdue alarm and the permission reads
+    /// are not handed to the notification service, and the reads answer as a fresh install
+    /// does. Setup and export wait on that hand-off, and on a loaded CI simulator the
+    /// service can stop answering, which stalls the test it lands in.
+    static var skipsNotifications: Bool {
+        environment["OHE_UI_SKIP_NOTIFICATIONS"] == "1"
+    }
+
+    /// `OHE_UI_SYNTHETIC_SAMPLES=1`: exports read the sample dataset in place of
+    /// HealthKit, which is empty on a simulator, so a UI test can deliver real records
+    /// to a real receiver (#211). The records are not marked demo.
+    static var readsSyntheticSamples: Bool {
+        environment["OHE_UI_SYNTHETIC_SAMPLES"] == "1"
+    }
+
+    /// The sample dataset's quantity samples, stamped now, so they fall inside the scope
+    /// of a destination added moments ago. The dataset spreads them over 30 days, which a
+    /// new destination's scope refuses. Other record kinds and deletions are left out.
+    /// Its anchors carry a per-launch token: a cursor left in `state.sqlite` by an
+    /// earlier launch or test reads as a fresh start, so the dataset is sent again,
+    /// while a second export in the same launch finds nothing new.
+    struct SyntheticRecentSource: SampleSource {
+        private static let launchAnchor = Data("ohe-ui-synthetic:\(UUID().uuidString)".utf8)
+        private let dataset = DemoSampleSource(now: Date())
+
+        func page(metric: MetricID, afterAnchor: Data?) async throws -> SamplePage {
+            let fromThisLaunch = afterAnchor == Self.launchAnchor
+            let page = try await dataset.page(
+                metric: metric,
+                afterAnchor: fromThisLaunch ? afterAnchor : nil
+            )
+            let now = Date()
+            let stamp = now.ISO8601Format()
+            let samples = page.samples.map { sample -> SampleRecord in
+                var sample = sample
+                sample.start = stamp
+                sample.end = stamp
+                sample.observedAt = stamp
+                return sample
+            }
+            return SamplePage(
+                samples: samples, tombstones: [], metric: page.metric,
+                anchorBlob: Self.launchAnchor, observedThrough: now
+            )
+        }
     }
 
     /// `OHE_FAIL_DATA_SAVE=1`: saving the Data screen's types fails, so UI tests reach

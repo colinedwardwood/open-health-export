@@ -275,6 +275,9 @@ private func reconcileAfterFlyingToTokyo(
     let metric = MetricCatalog.stepCount.id
     let uuid = lateEveningSteps().key.uuid
     let store = MemoryStateStore()
+    // Pinned to the zone the sweep runs in, so the run goes ahead: the labels below
+    // are the mismatch under test, written in Los Angeles before the move.
+    _ = try store.transaction.pinDayZone("Asia/Tokyo")
     try store.transaction.upsertCensus(
         CensusRow(metric: metric, day: "2026-01-15", sampleCount: 1, digest: Census.digestUUIDs([uuid]))
     )

@@ -175,7 +175,7 @@ public enum ExportPlan {
         "No supported Health history is available for backfill."
     public static let traceparentAutoDisabledLine =
         "traceparent auto-disabled after a header-plausible failure"
-    public static let queueEvictionPrefix = "queue_eviction:"
+    public static let queueEvictionPrefix = QueueAdmission.evictedOutcome + ":"
 
     /// The enabled destinations this trigger may export to, in display order. A
     /// manual-only destination is left out of every automatic trigger.
@@ -268,7 +268,14 @@ public enum ExportPlan {
 
     /// A stop or purge drops what every sink was owed, so the ledger names them all.
     public static func owedDestinationLabel(_ destinationIDs: [String]) -> String {
-        destinationIDs.isEmpty ? "no enabled destination" : destinationIDs.joined(separator: ",")
+        destinationIDs.isEmpty ? noOwedDestination : destinationIDs.joined(separator: ",")
+    }
+
+    static let noOwedDestination = "no enabled destination"
+
+    /// The destination IDs an `owedDestinationLabel` names (#120).
+    static func owedDestinationIDs(fromLabel label: String) -> [String] {
+        label == noOwedDestination ? [] : label.split(separator: ",").map(String.init)
     }
 
     /// The first day a scope asks for, as a local day in `context`, the zone Health's

@@ -204,7 +204,9 @@ public struct ExportRun: Sendable {
 
     /// Waits for any other run of this metric in the process to finish first (#31).
     public func run() async throws -> RunOutcome {
-        try await MetricRunGate.shared.holding(metric) { try await runHoldingGate() }
+        try await MetricRunGate.shared.holding(metric) {
+            try await DayZone.ifPinned(temporal, in: store) { try await runHoldingGate() }
+        }
     }
 
     private func runHoldingGate() async throws -> RunOutcome {
@@ -244,9 +246,8 @@ public struct ExportRun: Sendable {
             try await record(outcome: outcome, tally: tally, receipt: nil, startedAt: startedAt)
             return outcome
         }
-        if MetricCatalog.isCharacteristic(metric) {
-            return try await runCharacteristic(startedAt: startedAt, mark: mark)
-        }
+        // Checked before any read, characteristics included: a type owed to no
+        // destination must not report a read failure against one (#278).
         let owed = try owedDestinations()
         if owed.isEmpty {
             let outcome = RunOutcome.derive(from: RunTally(nothingDue: true))
@@ -258,6 +259,9 @@ public struct ExportRun: Sendable {
                 timings: timings
             )
             return outcome
+        }
+        if MetricCatalog.isCharacteristic(metric) {
+            return try await runCharacteristic(startedAt: startedAt, owed: owed, mark: mark)
         }
         let effectiveEpoch = max(epoch, typeStatus?.generation ?? epoch)
         let openHold = try await store.transact { try $0.loadAnchorHold(metric: metric) }
@@ -311,7 +315,7 @@ public struct ExportRun: Sendable {
         do {
             page = try await source.page(metric: metric, afterAnchor: prior?.anchorBlob)
         } catch {
-            return try await recordReadFailure(error, startedAt: startedAt)
+            return try await recordReadFailure(error, startedAt: startedAt, owed: owed)
         }
         mark("read")
         try await persistOpenRun(
@@ -455,7 +459,7 @@ public struct ExportRun: Sendable {
             }
         )
         let enqueue = try await store.transact { tx -> (victims: [PendingBatch], undatable: [String]) in
-            let evicted = try QueueAdmission.makeRoom(for: pending.byteCount, on: tx)
+            let evicted = try QueueAdmission.makeRoom(for: pending.byteCount, on: tx, atEpoch: applyEpoch)
             try tx.commitFanout(
                 pending,
                 destinations: try owed.map {
@@ -625,7 +629,9 @@ public struct ExportRun: Sendable {
         failures: [String: DestinationSendError],
         fallbackExpected: Int
     ) -> [DestinationRunRow] {
-        guard owed.count > 1 else { return [] }
+        // A fan-out reports a row for each destination it owed, even when it owed only
+        // one: without rows every other destination would inherit this run's outcome.
+        guard destinations.count > 1 else { return [] }
         let accepted = Dictionary(
             receipts.map { ($0.0.id, $0.1) },
             uniquingKeysWith: { _, latest in latest }
@@ -645,7 +651,7 @@ public struct ExportRun: Sendable {
             if let error = failures[dest.id] {
                 return DestinationRunRow(
                     destinationID: dest.id,
-                    outcomeKind: RunOutcome.Kind.failed.rawValue,
+                    outcomeKind: RunOutcome.kind(ofFailure: error.errorClass).rawValue,
                     detail: error.errorClass.rawValue,
                     expectedRecords: expected,
                     acceptedRecords: 0,
@@ -840,11 +846,15 @@ public struct ExportRun: Sendable {
     /// waiting for Wi-Fi) ends the run quietly; anything else is rethrown. A failure the
     /// source didn't classify is journalled with the error it was, so a fault can be
     /// traced to its framework error instead of only "internalFault".
-    private func recordReadFailure(_ error: Error, startedAt: Date) async throws -> RunOutcome {
+    private func recordReadFailure(
+        _ error: Error,
+        startedAt: Date,
+        owed: [RunDestination] = []
+    ) async throws -> RunOutcome {
         let errorClass: ErrorClass
         let cause: String
-        if let classified = error as? DestinationSendError {
-            errorClass = classified.errorClass
+        if let classified = ErrorClass.classifying(error) {
+            errorClass = classified
             cause = errorClass.rawValue
         } else {
             errorClass = .internalFault
@@ -852,7 +862,28 @@ public struct ExportRun: Sendable {
         }
         let tally = RunTally(failed: 1, terminalError: errorClass, partialCause: cause)
         let outcome = RunOutcome.derive(from: tally)
-        try await record(outcome: outcome, tally: tally, receipt: nil, startedAt: startedAt)
+        // The one read held back every sink this metric was owed to, so each gets its own
+        // row: without them only the primary destination's status moved (#278). A
+        // destination this metric is not owed to keeps its own status, and a run for one
+        // sink has no children, as `destinationRows` has none: the parent is its row.
+        let children = destinations.count < 2 ? [] : owed.map {
+            DestinationRunRow(
+                destinationID: $0.id,
+                outcomeKind: outcome.kind.rawValue,
+                detail: cause,
+                expectedRecords: 0,
+                acceptedRecords: 0,
+                errorClass: errorClass.rawValue
+            )
+        }
+        await rowCollector?.record(children)
+        try await record(
+            outcome: outcome,
+            tally: tally,
+            receipt: nil,
+            startedAt: startedAt,
+            children: children
+        )
         if errorClass == .deviceLocked
             || errorClass == .healthDataRestricted
             || errorClass == .lowPowerMode
@@ -1083,6 +1114,7 @@ public struct ExportRun: Sendable {
 
     private func runCharacteristic(
         startedAt: Date,
+        owed: [RunDestination],
         mark: (String) -> Void
     ) async throws -> RunOutcome {
         try await persistOpenRun(phase: "reading", startedAt: startedAt)
@@ -1093,7 +1125,9 @@ public struct ExportRun: Sendable {
                 observedAt: envelope.observedAt
             )
         } catch {
-            return try await recordReadFailure(error, startedAt: startedAt)
+            // The lock held this type back from every destination it was owed to, as
+            // a sample read's failure does (#278).
+            return try await recordReadFailure(error, startedAt: startedAt, owed: owed)
         }
         mark("read")
         guard let snapshot else {
@@ -1142,7 +1176,7 @@ public struct ExportRun: Sendable {
             observedThrough: clock.now()
         )
         try await store.transact { tx in
-            _ = try QueueAdmission.makeRoom(for: pending.byteCount, on: tx)
+            _ = try QueueAdmission.makeRoom(for: pending.byteCount, on: tx, atEpoch: applyEpoch)
             try tx.commitFanout(
                 pending,
                 destinations: [

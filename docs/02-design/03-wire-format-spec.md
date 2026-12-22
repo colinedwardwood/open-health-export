@@ -432,7 +432,7 @@ See §"Aggregation records and bucket key construction" for the full treatment.
 | `bucketStart` | string | R | RFC 3339 UTC, inclusive |
 | `bucketEnd` | string | R | RFC 3339 UTC, **exclusive** |
 | `bucketDurationSeconds` | integer | R | Actual elapsed seconds. 82800 or 90000 for a `P1D` bucket across a DST transition |
-| `tzId` | string | R | The IANA zone the bucket boundaries were computed in — user-selected per export configuration (AR-09). In 1.0 it is the device's zone when the app first exported, pinned for the life of its local state (#223). Travel does not move the day boundary; resetting the app's export state re-pins it to the current zone, and buckets written before carry their old `tzId` |
+| `tzId` | string | R | The IANA zone the bucket boundaries were computed in — user-selected per export configuration (AR-09). In 1.0 it is the device's zone when the app first exported, pinned for the life of its local state (#223). Travel does not move the day boundary. Resetting the app's export state, or choosing Settings → Daily totals → use the current zone after a move (#241), re-pins it to the current zone, and buckets written before carry their old `tzId` |
 | `localStart` | string | R | Local wall clock without offset, e.g. `2026-03-29T00:00:00`. A derived convenience; `bucketStart` is normative |
 | `value` | number | N | `null` is meaningful: the bucket exists and is empty (distinct from the bucket being absent, which means we have not computed it) |
 | `unit` | string | R | |
@@ -686,7 +686,7 @@ fall-back day the value is 90,000. A sample landing in the repeated local hour i
 interval containment and is therefore unambiguous.
 
 **Time zone change mid-window.** If the configured `tzId` changes (in 1.0, only when the app's export
-state is reset and re-pins to the device's current zone), previously emitted
+state is reset, or the person moves daily totals to the device's current zone in Settings, #241), previously emitted
 buckets are **not** recomputed and not deleted. New buckets carry the new `tzId` and therefore a new
 `bucketKey`. The old series simply ends. This is honest and it is visible; the alternative
 (retroactive recomputation) would rewrite history and is forbidden.

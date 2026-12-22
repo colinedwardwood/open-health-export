@@ -79,13 +79,7 @@ public final class LaunchFailureRecorder: @unchecked Sendable {
     /// A locked keychain is a deferral the next unlocked wake retries, so it is
     /// classified as a locked device rather than a fault.
     public static func errorClass(for error: Error) -> ErrorClass {
-        if let secret = error as? SecretStoreError, secret == .locked {
-            return .deviceLocked
-        }
-        if let send = error as? DestinationSendError {
-            return send.errorClass
-        }
-        return .internalFault
+        ErrorClass.classifying(error) ?? .internalFault
     }
 
     /// Kept for `ExportCore` clients written before the move to `CoreDomain`.

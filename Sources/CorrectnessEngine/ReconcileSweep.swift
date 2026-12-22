@@ -177,12 +177,14 @@ public struct ReconcileSweep: Sendable {
         includeRaw: Bool = true
     ) async throws -> RunOutcome {
         try await MetricRunGate.shared.holding(metric) {
-            try await runHoldingGate(
-                days: days,
-                throughDay: throughDay,
-                reason: reason,
-                includeRaw: includeRaw
-            )
+            try await DayZone.ifPinned(temporal, in: store) {
+                try await runHoldingGate(
+                    days: days,
+                    throughDay: throughDay,
+                    reason: reason,
+                    includeRaw: includeRaw
+                )
+            }
         }
     }
 
@@ -412,8 +414,13 @@ public struct ReconcileSweep: Sendable {
                 )
             }
         )
+        let evictedAt = clock.now().timeIntervalSince1970
         let victims = try await store.transact { tx in
-            let evicted = try QueueAdmission.makeRoom(for: pending.byteCount, on: tx)
+            let evicted = try QueueAdmission.makeRoom(
+                for: pending.byteCount,
+                on: tx,
+                atEpoch: evictedAt
+            )
             try tx.enqueueFanout(
                 pending,
                 destinations: try owed.map {
@@ -552,7 +559,7 @@ public struct ReconcileSweep: Sendable {
             if let error = failures[dest.id] {
                 return DestinationRunRow(
                     destinationID: dest.id,
-                    outcomeKind: RunOutcome.Kind.failed.rawValue,
+                    outcomeKind: RunOutcome.kind(ofFailure: error.errorClass).rawValue,
                     detail: error.errorClass.rawValue,
                     expectedRecords: expected,
                     acceptedRecords: 0,

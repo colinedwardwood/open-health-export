@@ -1894,7 +1894,7 @@ func diagnosticBundleDoesNotDependOnTheDegradedSubsystem(
     #expect(intents.contains("struct ExportTypeWindowIntent"))
     #expect(intents.contains("CombinedExportSummary.shortcutKind"))
     #expect(intents.contains("ReturnsValue<ShortcutExportKind>"))
-    #expect(intents.contains("windowHours: windowHours"))
+    #expect(intents.contains("ShortcutExport.run("))
     // #218: the window Shortcut applies its hours to one run, never to the setting.
     #expect(!intents.contains("SettingKey.exportWindowHours"))
     #expect(intents.contains("\"Export now with \\(.applicationName)\""))
@@ -2918,7 +2918,16 @@ private struct OneExportFault: ExportFaultInjector {
     #expect(open[0].samplesRead == 1)
     #expect(open[0].samplesCommitted == 0)
 
-    let sealed = try await InterruptedRunRecovery.seal(store: store, nowEpoch: 1_704_100_440)
+    // A run the current process opened is still going, so it is not sealed.
+    let startedAt = open[0].startedAtEpoch
+    #expect(try await InterruptedRunRecovery.seal(
+        store: store, nowEpoch: 1_704_100_440, openedBeforeEpoch: startedAt
+    ).isEmpty)
+    #expect(try await store.transact { try $0.loadOpenRuns() }.count == 1)
+
+    let sealed = try await InterruptedRunRecovery.seal(
+        store: store, nowEpoch: 1_704_100_440, openedBeforeEpoch: startedAt + 1
+    )
     #expect(sealed.count == 1)
     #expect(try await store.transact { try $0.loadOpenRuns() }.isEmpty)
     let event = try #require(try await store.transact { try $0.loadJournal().last })
@@ -2927,7 +2936,9 @@ private struct OneExportFault: ExportFaultInjector {
     #expect(event.errorClass == ErrorClass.cancelledBySystem.rawValue)
     #expect(event.samplesRead == 1)
     #expect(RunHistoryDetail.listLine(event).hasPrefix("Interrupted"))
-    #expect(try await InterruptedRunRecovery.seal(store: store, nowEpoch: 1_704_100_441).isEmpty)
+    #expect(try await InterruptedRunRecovery.seal(
+        store: store, nowEpoch: 1_704_100_441, openedBeforeEpoch: startedAt + 1
+    ).isEmpty)
 }
 
 @Test func completedExportClosesTheOpenRunLease() async throws {
@@ -4157,7 +4168,7 @@ private func anchorHoldFixture(
         byteCount: 8
     )
     let victims = try await store.transact { tx in
-        let evicted = try QueueAdmission.makeRoom(for: incoming.byteCount, on: tx, policy: policy)
+        let evicted = try QueueAdmission.makeRoom(for: incoming.byteCount, on: tx, atEpoch: 0, policy: policy)
         try tx.commitBatch(incoming, advancing: CursorAdvance(page: page, epoch: 2))
         return evicted
     }
@@ -4173,6 +4184,7 @@ private func anchorHoldFixture(
             _ = try QueueAdmission.makeRoom(
                 for: 100,
                 on: tx,
+                atEpoch: 0,
                 policy: policy
             )
         }
@@ -4223,7 +4235,7 @@ private func anchorHoldFixture(
         byteCount: 8
     )
     let victims = try await store.transact { tx in
-        let evicted = try QueueAdmission.makeRoom(for: incoming.byteCount, on: tx, policy: policy)
+        let evicted = try QueueAdmission.makeRoom(for: incoming.byteCount, on: tx, atEpoch: 0, policy: policy)
         try tx.commitBatch(incoming, advancing: CursorAdvance(page: page, epoch: 2))
         return evicted
     }
@@ -4234,7 +4246,7 @@ private func anchorHoldFixture(
     )
     await #expect(throws: QueueAdmissionError.blocked) {
         try await store.transact { tx in
-            _ = try QueueAdmission.makeRoom(for: 21, on: tx, policy: policy)
+            _ = try QueueAdmission.makeRoom(for: 21, on: tx, atEpoch: 0, policy: policy)
         }
     }
     #expect(try store.transaction.pendingBatches().map(\.id.rawValue)
@@ -5043,14 +5055,20 @@ private func anchorHoldFixture(
                 id: "unreachable",
                 destination: .testing(ThrowingSink(error: .destinationUnreachable))
             ),
+            RunDestination(
+                id: "locked",
+                destination: .testing(ThrowingSink(error: .deviceLocked))
+            ),
         ]
     )
     sweep.rowCollector = rows
     _ = try await sweep.runFullHistory(throughDay: "2024-01-02")
     let reported = await rows.rows()
-    #expect(reported.count == 2)
+    #expect(reported.count == 3)
     #expect(DestinationRunRow.kind(for: "good", in: reported) == RunOutcome.Kind.success)
     #expect(DestinationRunRow.kind(for: "unreachable", in: reported) == RunOutcome.Kind.failed)
+    // #278: a sink the lock held back is the lock, not a failure.
+    #expect(DestinationRunRow.kind(for: "locked", in: reported) == RunOutcome.Kind.blockedDeviceLocked)
     #expect(reported.first { $0.destinationID == "unreachable" }?.errorClass != nil)
 }
 
@@ -6938,3 +6956,222 @@ private struct SilentDiscardSink: DestinationSink {
 func declaredSensors(_ components: [String: Any]) -> [String: Any] {
     components.filter { (($0.value as? [String: Any])?.count ?? 0) > 1 }
 }
+
+/// #278: every sink held back by the lock records `blockedDeviceLocked` as its own
+/// row, not a bare "failed", so a caller can tell "the lock held everything back".
+@Test func destinationsAllHeldBackByTheLockRecordLockedRows() async throws {
+    let metric = MetricID(rawValue: "heartRate")
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-locked-rows-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = MemoryStateStore()
+    let locked = VerifiedDestination.testing(ThrowingSink(error: .deviceLocked))
+    let run = ExportRun(
+        source: FixtureSource(pages: [
+            SamplePage(
+                samples: [heartSample("dddddddd-dddd-dddd-dddd-dddddddddddd")],
+                tombstones: [],
+                metric: metric,
+                anchorBlob: Data([0xD1]),
+                observedThrough: Date(timeIntervalSince1970: 0)
+            ),
+        ]),
+        destination: locked,
+        store: store,
+        metric: metric,
+        scratchDirectory: root.appendingPathComponent("scratch"),
+        destinationName: "https",
+        envelope: testEnvelope(),
+        destinations: ["https", "mqtt", "home-assistant"].map {
+            RunDestination(id: $0, destination: locked)
+        }
+    )
+    let result = try await run.runFanout()
+
+    #expect(result.outcome.kind == .blockedDeviceLocked)
+    #expect(result.destinations.count == 3)
+    for row in result.destinations {
+        #expect(row.outcomeKind == RunOutcome.Kind.blockedDeviceLocked.rawValue, "\(row.destinationID)")
+        #expect(row.errorClass == ErrorClass.deviceLocked.rawValue)
+    }
+    #expect(result.kind(for: "mqtt") == .blockedDeviceLocked)
+}
+
+private struct LockedKeychainSource: SampleSource {
+    func page(metric: MetricID, afterAnchor: Data?) async throws -> SamplePage {
+        throw SecretStoreError.locked
+    }
+}
+
+/// #278: a read the lock stops through a sealed keychain is the same deferral as a
+/// locked Health store: recorded as locked and ended quietly, not thrown as a fault.
+@Test func aReadStoppedByASealedKeychainIsALockedDeferral() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-locked-keychain-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = MemoryStateStore()
+    let outcome = try await ExportRun(
+        source: LockedKeychainSource(),
+        destination: .testing(ThrowingSink(error: .deviceLocked)),
+        store: store,
+        metric: MetricID(rawValue: "heartRate"),
+        scratchDirectory: root,
+        envelope: testEnvelope()
+    ).run()
+    #expect(outcome.kind == .blockedDeviceLocked)
+}
+
+/// #278: a read the lock stops is a row for every destination the run was for, so each
+/// one's own status shows the lock, not only the primary destination's.
+@Test func aLockedReadRecordsALockedRowForEveryDestination() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-locked-read-rows-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let sink = VerifiedDestination.testing(ThrowingSink(error: .deviceLocked))
+    let result = try await ExportRun(
+        source: LockedKeychainSource(),
+        destination: sink,
+        store: MemoryStateStore(),
+        metric: MetricID(rawValue: "heartRate"),
+        scratchDirectory: root,
+        destinationName: "https",
+        envelope: testEnvelope(),
+        destinations: ["https", "mqtt"].map { RunDestination(id: $0, destination: sink) } + [
+            // Granted another type only: this read was never owed to it.
+            RunDestination(
+                id: "home-assistant",
+                destination: sink,
+                scope: try DestinationExportScope(
+                    destinationID: "home-assistant",
+                    metrics: [MetricCatalog.stepCount.id],
+                    startInclusive: Date(timeIntervalSince1970: 0)
+                )
+            ),
+        ]
+    ).runFanout()
+
+    #expect(result.outcome.kind == .blockedDeviceLocked)
+    #expect(result.destinations.map(\.destinationID).sorted() == ["https", "mqtt"])
+    #expect(result.kind(for: "mqtt") == .blockedDeviceLocked)
+    #expect(result.destinations.allSatisfy { $0.errorClass == ErrorClass.deviceLocked.rawValue })
+}
+
+/// A locked read for one sink is one History row, not a parent and a copy of it.
+/// A fan-out owed to one destination of several still reports that one's row, so the
+/// others, which this metric was never owed to, do not inherit its outcome.
+@Test func aLockedReadOwedToOneOfSeveralDestinationsReportsOnlyThatOne() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-locked-read-one-of-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let sink = VerifiedDestination.testing(ThrowingSink(error: .deviceLocked))
+    let result = try await ExportRun(
+        source: LockedKeychainSource(),
+        destination: sink,
+        store: MemoryStateStore(),
+        metric: MetricID(rawValue: "heartRate"),
+        scratchDirectory: root,
+        destinationName: "https",
+        envelope: testEnvelope(),
+        destinations: [
+            RunDestination(id: "https", destination: sink),
+            RunDestination(
+                id: "home-assistant",
+                destination: sink,
+                scope: try DestinationExportScope(
+                    destinationID: "home-assistant",
+                    metrics: [MetricCatalog.stepCount.id],
+                    startInclusive: Date(timeIntervalSince1970: 0)
+                )
+            ),
+        ]
+    ).runFanout()
+
+    #expect(result.destinations.map(\.destinationID) == ["https"])
+    #expect(result.kind(for: "https") == .blockedDeviceLocked)
+    #expect(result.kind(for: "home-assistant") == nil)
+}
+
+private struct LockedCharacteristics: CharacteristicSource {
+    func read(metric: MetricID, observedAt: String) async throws -> CharacteristicRecord? {
+        throw SecretStoreError.locked
+    }
+}
+
+/// A characteristic read the lock stops is reported against every destination it was
+/// owed to, as a sample read is.
+@Test func aLockedCharacteristicReadReportsEveryOwedDestination() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-locked-characteristic-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let sink = VerifiedDestination.testing(ThrowingSink(error: .deviceLocked))
+    let result = try await ExportRun(
+        source: FixtureSource(pages: []),
+        destination: sink,
+        store: MemoryStateStore(),
+        metric: MetricCatalog.biologicalSex.id,
+        scratchDirectory: root,
+        destinationName: "https",
+        envelope: testEnvelope(),
+        characteristics: LockedCharacteristics(),
+        destinations: ["https", "mqtt"].map { RunDestination(id: $0, destination: sink) }
+    ).runFanout()
+
+    #expect(result.outcome.kind == .blockedDeviceLocked)
+    #expect(result.destinations.map(\.destinationID).sorted() == ["https", "mqtt"])
+    #expect(result.kind(for: "mqtt") == .blockedDeviceLocked)
+}
+
+/// A characteristic owed to no destination is not read, so a locked phone records
+/// nothing against a destination that never asked for it.
+@Test func aCharacteristicOwedToNoDestinationIsNotReadWhileLocked() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-locked-characteristic-none-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let sink = VerifiedDestination.testing(ThrowingSink(error: .deviceLocked))
+    let stepsOnly = { (id: String) in
+        try DestinationExportScope(
+            destinationID: id,
+            metrics: [MetricCatalog.stepCount.id],
+            startInclusive: Date(timeIntervalSince1970: 0)
+        )
+    }
+    let result = try await ExportRun(
+        source: FixtureSource(pages: []),
+        destination: sink,
+        store: MemoryStateStore(),
+        metric: MetricCatalog.biologicalSex.id,
+        scratchDirectory: root,
+        destinationName: "https",
+        envelope: testEnvelope(),
+        characteristics: LockedCharacteristics(),
+        destinations: ["https", "mqtt"].map {
+            RunDestination(id: $0, destination: sink, scope: try stepsOnly($0))
+        }
+    ).runFanout()
+
+    #expect(result.outcome.kind == .successNothingDue)
+    #expect(result.destinations.isEmpty)
+}
+
+@Test func aLockedReadForOneDestinationIsOneHistoryRow() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-locked-read-one-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = MemoryStateStore()
+    let sink = VerifiedDestination.testing(ThrowingSink(error: .deviceLocked))
+    let result = try await ExportRun(
+        source: LockedKeychainSource(),
+        destination: sink,
+        store: store,
+        metric: MetricID(rawValue: "heartRate"),
+        scratchDirectory: root,
+        destinationName: "https",
+        envelope: testEnvelope(),
+        destinations: [RunDestination(id: "https", destination: sink)]
+    ).runFanout()
+
+    #expect(result.outcome.kind == .blockedDeviceLocked)
+    #expect(result.destinations.isEmpty)
+    #expect(try store.transaction.loadJournal().count == 1)
+}
+

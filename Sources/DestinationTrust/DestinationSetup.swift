@@ -105,6 +105,8 @@ public struct DestinationSetup: Sendable {
         guard state == .canaryConfirmed else {
             throw SetupError.illegalTransition(from: state, to: .pinned)
         }
+        // #114: a certificate with no readable key gives nothing to hold later sends to.
+        guard !identity.leafSPKISha256.isEmpty else { throw PinError.mismatch }
         displayedIdentity = identity
         pin = PinRecord(
             leafSPKISha256: identity.leafSPKISha256,
@@ -113,7 +115,7 @@ public struct DestinationSetup: Sendable {
             policy: policy
         )
         state = .pinned
-        pendingEvents.append(.pinRecorded(groupedFingerprint: TLSIdentity.grouped(spki(of: identity, under: policy))))
+        pendingEvents.append(.pinRecorded(groupedFingerprint: TLSIdentity.grouped(identity.leafSPKISha256)))
     }
 
     public mutating func pinWithoutTLS() throws {
@@ -137,8 +139,8 @@ public struct DestinationSetup: Sendable {
             if !wasHalted, let pin {
                 pendingEvents.append(
                     .pinChangedAndHalted(
-                        previous: TLSIdentity.grouped(spki(of: pin, under: pin.policy)),
-                        observed: TLSIdentity.grouped(spki(of: identity, under: pin.policy))
+                        previous: TLSIdentity.grouped(pin.leafSPKISha256),
+                        observed: TLSIdentity.grouped(identity.leafSPKISha256)
                     )
                 )
             }
@@ -218,21 +220,6 @@ public struct DestinationSetup: Sendable {
         }
         return VerifiedDestination(sink: sink)
     }
-
-    private func spki(of identity: TLSIdentity, under policy: PinPolicy) -> String {
-        switch policy {
-        case .leaf: identity.leafSPKISha256
-        case .issuer: identity.issuerSPKISha256
-        }
-    }
-
-    private func spki(of record: PinRecord, under policy: PinPolicy) -> String {
-        switch policy {
-        case .leaf: record.leafSPKISha256
-        case .issuer: record.issuerSPKISha256
-        }
-    }
-
 }
 
 public struct VerifiedDestination: Sendable {

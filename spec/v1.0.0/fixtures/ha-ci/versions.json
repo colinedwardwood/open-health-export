@@ -1,6 +1,6 @@
 {
   "windowMonths": 12,
-  "currentStable": "2026.12.2",
+  "currentStable": "2026.12.3",
   "oldestInWindow": "2025.12.5",
   "image": "ghcr.io/home-assistant/home-assistant",
   "mosquittoImage": "eclipse-mosquitto",

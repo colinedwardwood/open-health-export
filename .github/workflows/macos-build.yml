@@ -15,10 +15,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   darwin-package:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/select-xcode
       - name: Install broker tools
         run: brew install mosquitto
       - name: Test Darwin package targets
@@ -27,34 +28,29 @@ jobs:
         env:
           OHE_MQTT_BROKER: mqtt://127.0.0.1:1883
         run: |
-          mosquitto \
-            -c spec/v1.0.0/fixtures/mosquitto/mosquitto.conf \
-            -d
-          for i in $(seq 1 30); do
-            nc -z 127.0.0.1 1883 && break
-            test "$i" -lt 30 || exit 1
-            sleep 1
-          done
+          bash scripts/start-mosquitto.sh
           swift test --filter MosquittoExternalBrokerTests
 
   package-tests-ios:
     # #38: the package suites on an iOS simulator, so `#if os(iOS)` code is compiled
     # and run. `swift test` above only ever sees macOS.
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/select-xcode
       - name: Run ExportCoreTests and HealthKitSourceTests on an iOS simulator
         run: ./scripts/ios-package-tests.sh
 
   ios-build:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           # The build number is the commit count (#32).
           fetch-depth: 0
+      - uses: ./.github/actions/select-xcode
       - name: Install build tools
         run: brew install xcodegen
       - name: Generate Xcode project
@@ -92,12 +88,13 @@ jobs:
   smoke-launch:
     # #37: the configuration a new install gets. Release build, fresh simulator, no
     # launch arguments or UI-test hooks, one attempt and no retries.
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
+      - uses: ./.github/actions/select-xcode
       - name: Install build tools
         run: brew install xcodegen
       - name: Generate Xcode project
@@ -124,7 +121,7 @@ jobs:
 
   ios-ui:
     needs: ios-build
-    runs-on: macos-26
+    runs-on: xcode-27
     # The suite ran to the wall on one runner. Shards cover both required device
     # families, and reuse the products built once above.
     timeout-minutes: 90
@@ -136,22 +133,59 @@ jobs:
         family: [iPhone]
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/select-xcode
       - name: Collect the built products
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: ios-test-products
           path: ${{ runner.temp }}/products
+      # #211: the MQTT case delivers to a real broker. The simulator shares the
+      # runner's network, so the app reaches it on loopback. Only its shard needs one.
+      - name: Find the shard with the MQTT case
+        id: mqtt
+        run: |
+          case=testMQTTShowsTheEntitiesItWillCreateAndNamesTheFailedStep
+          grep -q "func ${case}()" Tests/ExporterUITests/ExporterUITests.swift \
+            || { echo "::error::${case} is gone; update the MQTT broker steps"; exit 1; }
+          # Captured first: under pipefail, grep -q exiting early can SIGPIPE the script.
+          shard="$(bash scripts/ui-test-shard.sh ${{ matrix.shard }} 3)"
+          if [[ "$shard" == *"$case"* ]]; then
+            echo "here=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Start Mosquitto for the MQTT success path
+        if: steps.mqtt.outputs.here == 'true'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          brew install mosquitto
+          bash scripts/start-mosquitto.sh
+          # Each message as its topic, then its payload.
+          messages="$RUNNER_TEMP/mqtt-messages.txt"
+          nohup mosquitto_sub -h 127.0.0.1 -t '#' -q 1 -F '%t %p' > "$messages" 2>&1 &
+          echo "MQTT_SUB_PID=$!" >> "$GITHUB_ENV"
+          # Ready once a probe makes it through the subscription into the file.
+          for i in $(seq 1 30); do
+            mosquitto_pub -h 127.0.0.1 -t ohe-ci/ready -m ready
+            grep -q '^ohe-ci/ready ' "$messages" && break
+            test "$i" -lt 30 || { echo "::error::mosquitto_sub never received the probe"; exit 1; }
+            sleep 1
+          done
+          # xcodebuild strips the TEST_RUNNER_ prefix and hands the rest to the UI test
+          # process, which reads OHE_UI_MQTT_BROKER.
+          echo "TEST_RUNNER_OHE_UI_MQTT_BROKER=mqtt://127.0.0.1:1883" >> "$GITHUB_ENV"
       - name: Test critical iOS UI paths on ${{ matrix.family }} (shard ${{ matrix.shard }} of 3)
         env:
           DEVICE_FAMILY: ${{ matrix.family }}
         run: |
           DESTINATION_ID="$(bash scripts/ui-test-simulator.sh "$DEVICE_FAMILY")"
+          echo "UI_SIMULATOR_ID=$DESTINATION_ID" >> "$GITHUB_ENV"
           # Boot before xcodebuild, not during it. Left to boot lazily, the first
           # `app.launch()` races the runtime coming up and reads as "Timed out
           # while launching application via Xcode" after 85s, which fails the
           # shard for a reason that has nothing to do with the app.
           xcrun simctl boot "$DESTINATION_ID" || true
           xcrun simctl bootstatus "$DESTINATION_ID" -b
+          bash scripts/warm-simulator-health.sh "$DESTINATION_ID"
           # One simulator per runner. Three clones on a runner this size timed out
           # launching the app, which reads as a test failure and is not one. The
           # parallelism lives in the shards now, where it costs no simulator memory.
@@ -168,6 +202,31 @@ jobs:
             -retry-tests-on-failure \
             -resultBundlePath "$RUNNER_TEMP/ohe-ui.xcresult" \
             $(bash scripts/ui-test-shard.sh ${{ matrix.shard }} 3)
+      - name: Count the MQTT batches the broker received
+        # Runs even when the test step fails: this shard carries other known
+        # failures (#201), and the count is the evidence the export reached the broker.
+        if: ${{ !cancelled() && steps.mqtt.outputs.here == 'true' }}
+        run: |
+          messages="$RUNNER_TEMP/mqtt-messages.txt"
+          # Stop the subscriber so everything it received is on disk before counting.
+          kill "$MQTT_SUB_PID" 2>/dev/null || true
+          while kill -0 "$MQTT_SUB_PID" 2>/dev/null; do sleep 1; done
+          canaries="$(grep -c '"reason":"destinationTest"' "$messages" || true)"
+          # A batch payload is NDJSON over several lines and ends in one footer line.
+          batches="$(grep -c '"kind":"batch.footer"' "$messages" || true)"
+          echo "Broker received ${canaries} test canaries and ${batches} export batches."
+          test "$canaries" -ge 1 || { echo "::error::MQTT step publishCanary: the broker never saw the connection test"; exit 1; }
+          test "$batches" -ge 1 || { echo "::error::MQTT step export: the broker saw no export batch"; exit 1; }
+      # The app logs nothing itself, so a hang inside a system service (Health,
+      # notifications) leaves no trace in the result bundle. The simulator's own log
+      # for those services and the app process says where it stopped.
+      - name: Keep the simulator's system log when a case fails
+        if: failure() && env.UI_SIMULATOR_ID != ''
+        run: |
+          xcrun simctl spawn "$UI_SIMULATOR_ID" log show --last 90m --style compact \
+            --predicate 'process == "healthd" OR subsystem BEGINSWITH "com.apple.healthkit" OR subsystem BEGINSWITH "com.apple.usernotifications" OR process == "KeepMyMetrics" OR process == "usernotificationsd" OR process CONTAINS[c] "exporter"' \
+            > "$RUNNER_TEMP/ohe-ui-simulator.log" 2>&1 || true
+          wc -l "$RUNNER_TEMP/ohe-ui-simulator.log"
       # xcodebuild's summary names the failing case but not the assertion, which
       # leaves a red UI run with nothing to diagnose it from.
       - name: Keep the UI result bundle when a case fails
@@ -175,24 +234,28 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ios-ui-${{ matrix.family }}-xcresult-${{ matrix.shard }}
-          path: ${{ runner.temp }}/ohe-ui.xcresult
+          path: |
+            ${{ runner.temp }}/ohe-ui.xcresult
+            ${{ runner.temp }}/ohe-ui-simulator.log
           retention-days: 7
 
   from-source:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/select-xcode
       - name: Install the tools the README names
         run: brew install xcodegen
       - name: Build from source the way the README says
         run: ./scripts/build-from-source.sh
 
   mac-companion:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: ./.github/actions/select-xcode
       - name: Install build tools
         run: brew install xcodegen
       - name: Generate Xcode project
@@ -210,13 +273,14 @@ jobs:
   release-artifact-scan:
     # #200: AppStore is the configuration that ships (Release plus the paywall), so
     # it gets every check Release gets, plus scripts/check-appstore-build.sh.
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           # The build number is the commit count (scripts/version-settings.sh).
           fetch-depth: 0
+      - uses: ./.github/actions/select-xcode
       - name: Install build tools
         run: brew install xcodegen
       - name: Generate Xcode project

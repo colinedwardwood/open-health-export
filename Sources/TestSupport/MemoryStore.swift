@@ -136,6 +136,14 @@ public final class MemoryTransaction: StateTransaction {
         fanoutDeliveries.keys.contains { $0.batchID == batchID }
     }
 
+    public func outstandingDestinations(batchID: BatchID) throws -> [String]? {
+        let obligations = fanoutDeliveries.values.filter { $0.id.batchID == batchID }
+        guard !obligations.isEmpty else { return nil }
+        return obligations.filter { !$0.state.releasesObligation }
+            .map(\.id.destinationID.rawValue)
+            .sorted()
+    }
+
     public func settleDelivery(
         _ receipt: DestinationDeliveryReceipt
     ) throws -> DeliverySettlement {
@@ -469,6 +477,20 @@ public final class MemoryTransaction: StateTransaction {
         let pinned = hasDays ? "UTC" : candidate
         dayZone = pinned
         return pinned
+    }
+
+    public func repinDayZone(_ zone: String) throws {
+        cursors = [:]
+        census = [:]
+        dirty = [:]
+        emittedIndex = [:]
+        backfillCheckpoints = [:]
+        anchorHolds = [:]
+        gaps = []
+        indexHorizonDay = nil
+        verifiedThroughDays = [:]
+        currentDaySent = [:]
+        dayZone = zone
     }
 
     public func loadAggregateEmitSeq(bucketKey: String) throws -> Int? {

@@ -40,6 +40,19 @@ final class ExporterUITests: XCTestCase {
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
+        Self.skipNotifications(app)
+        app.launch()
+    }
+
+    private static func skipNotifications(_ app: XCUIApplication) {
+        app.launchEnvironment["OHE_UI_SKIP_NOTIFICATIONS"] = "1"
+    }
+
+    /// Every launch sets `UITestFixtures.skipsNotifications`: tests that replace the
+    /// environment would otherwise drop it. `setUp()` does the same by hand, because
+    /// calling this from there sends `self` across isolation.
+    private func launchApp() {
+        Self.skipNotifications(app)
         app.launch()
     }
 
@@ -54,7 +67,7 @@ final class ExporterUITests: XCTestCase {
         app.launchArguments = [
             "-ohe.appPrivacyGateEnabled", "false",
         ]
-        app.launch()
+        launchApp()
         let trySample = app.buttons["onboarding-sample-data"]
         XCTAssertTrue(trySample.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
         trySample.tap()
@@ -84,7 +97,7 @@ final class ExporterUITests: XCTestCase {
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
-        app.launch()
+        launchApp()
         let settings = app.buttons["shell-settings"].firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
         settings.tap()
@@ -107,7 +120,7 @@ final class ExporterUITests: XCTestCase {
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         let started = Date()
-        app.launch()
+        launchApp()
         var taps = 0
         func tap(_ identifier: String) {
             let button = app.buttons[identifier]
@@ -151,14 +164,41 @@ final class ExporterUITests: XCTestCase {
 
     /// Apple's sheet appears only for types whose permission is still undecided, so a
     /// simulator that already answered goes straight on.
+    /// iOS 26 offers "Turn On All" and an Allow button in the navigation bar. iOS 27
+    /// offers a "Select All N Topics" row, relabels Allow "Continue" once every topic is
+    /// selected, and builds that button only once its list is scrolled to the end.
     private func allowHealthSheetIfShown() {
-        let turnOnAll = app.descendants(matching: .any)["Turn On All"]
-        guard turnOnAll.waitForExistence(timeout: 10) else { return }
-        turnOnAll.tap()
-        let allow = app.navigationBars.buttons["Allow"].exists
-            ? app.navigationBars.buttons["Allow"]
-            : app.buttons["Allow"]
-        if allow.waitForExistence(timeout: uiWait) {
+        let selectAllID = "UIA.Health.AuthSheet.AllCategoryButton"
+        let toggle = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == 'Turn On All' OR identifier == %@", selectAllID)
+        ).firstMatch
+        guard toggle.waitForExistence(timeout: 10) else { return }
+        let iOS27Sheet = toggle.identifier == selectAllID
+        toggle.tap()
+        let allow = app.buttons.matching(
+            NSPredicate(format: "identifier == 'UIA.Health.Allow.Button' OR label == 'Allow'")
+        ).firstMatch
+        if !iOS27Sheet { _ = allow.waitForExistence(timeout: uiWait) }
+        // Drag the sheet, not the app behind it: rows off screen report a placeholder
+        // frame, so only hittable counts.
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        for _ in 0 ..< 12 where !(allow.exists && allow.isHittable) {
+            bottom.press(forDuration: 0.05, thenDragTo: top, withVelocity: .fast, thenHoldForDuration: 0)
+        }
+        XCTAssertTrue(allow.isHittable, "The Health sheet's Allow never came on screen")
+        allow.tap()
+        if iOS27Sheet { allowAllHistoryIfAsked() }
+    }
+
+    /// iOS 27 then asks how much history to share: all of it, so exports aren't limited
+    /// to the last 30 days, then Allow (enabled once a choice is made).
+    private func allowAllHistoryIfAsked() {
+        let allHistory = app.staticTexts["All Recorded Data and Future Data"]
+        guard allHistory.waitForExistence(timeout: 5) else { return }
+        allHistory.tap()
+        let allow = app.buttons["Allow"]
+        if allow.waitForEnabled(timeout: uiWait) {
             allow.tap()
         }
     }
@@ -175,7 +215,7 @@ final class ExporterUITests: XCTestCase {
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
-        app.launch()
+        launchApp()
         var taps = 0
         func tap(_ element: XCUIElement) {
             XCTAssertTrue(element.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
@@ -218,7 +258,7 @@ final class ExporterUITests: XCTestCase {
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
-        app.launch()
+        launchApp()
         func tap(_ element: XCUIElement) {
             XCTAssertTrue(element.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
             element.tap()
@@ -255,7 +295,7 @@ final class ExporterUITests: XCTestCase {
                 "-ohe.disclosureAcknowledged", "true",
                 "-ohe.appPrivacyGateEnabled", "false",
             ]
-            app.launch()
+            launchApp()
         }
         launch("locked")
         let note = app.buttons["status-unlock-note"]
@@ -291,7 +331,7 @@ final class ExporterUITests: XCTestCase {
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
-        app.launch()
+        launchApp()
         let settings = app.buttons["shell-settings"].firstMatch
         XCTAssertTrue(settings.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
         settings.tap()
@@ -313,17 +353,22 @@ final class ExporterUITests: XCTestCase {
     }
 
     /// #49: the MQTT path lists the Home Assistant entities discovery will create,
-    /// shows QoS once, and a broker that refuses the connection fails at Connect. A
-    /// real broker is exercised by the container contracts and by
-    /// OHE_UI_MQTT_BROKER when a local Mosquitto is available.
+    /// shows QoS once, and a broker that refuses the connection fails at Connect.
+    /// With OHE_UI_MQTT_BROKER set (CI starts Mosquitto, #211), it saves the broker
+    /// instead, exports the sample dataset once, and History shows the run delivered;
+    /// CI then counts the batches the broker received.
     func testMQTTShowsTheEntitiesItWillCreateAndNamesTheFailedStep() throws {
-        app.terminate()
-        app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1"]
-        app.launchArguments = [
-            "-ohe.disclosureAcknowledged", "true",
-            "-ohe.appPrivacyGateEnabled", "false",
-        ]
-        app.launch()
+        let broker = ProcessInfo.processInfo.environment["OHE_UI_MQTT_BROKER"]
+        if broker != nil {
+            // Manual only, so observer wakes don't export to the broker alongside the
+            // test's own export.
+            launchProduct(
+                arguments: ["-ohe.mqtt.exportRole", "manual_only"],
+                environment: ["OHE_UI_SYNTHETIC_SAMPLES": "1"]
+            )
+        } else {
+            launchProduct()
+        }
         app.tabBars.buttons["Destinations"].tap()
         let add = app.buttons["destinations-add"]
         XCTAssertTrue(add.waitForExistence(timeout: uiWait))
@@ -331,7 +376,6 @@ final class ExporterUITests: XCTestCase {
         let mqtt = app.buttons["add-mqtt"]
         XCTAssertTrue(mqtt.waitForExistence(timeout: uiWait))
         mqtt.tap()
-        let broker = ProcessInfo.processInfo.environment["OHE_UI_MQTT_BROKER"]
         type(broker ?? "mqtt://127.0.0.1:1", into: app.textFields["network-address"])
         dismissKeyboard()
         let plain = app.switches["network-plain-http"]
@@ -348,7 +392,10 @@ final class ExporterUITests: XCTestCase {
             let save = app.buttons["network-save"]
             XCTAssertTrue(save.waitForEnabled(timeout: uiWait))
             save.tap()
-            XCTAssertTrue(app.buttons["destinations-row-mqtt"].waitForExistence(timeout: uiWait))
+            // Saving the first destination asks for Health access on a fresh install.
+            allowHealthSheetIfShown()
+            XCTAssertTrue(app.buttons["destinations-row-mqtt"].waitForExistence(timeout: uiWait), "save: \(visibleIdentifiers())")
+            exportNowAndExpectDelivered(timeout: 120)
             return
         }
         let step = identified("test-step-connect")
@@ -372,7 +419,7 @@ final class ExporterUITests: XCTestCase {
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
-        app.launch()
+        launchApp()
         app.tabBars.buttons["Destinations"].tap()
         let add = app.buttons["destinations-add"]
         XCTAssertTrue(add.waitForExistence(timeout: uiWait))
@@ -418,7 +465,7 @@ final class ExporterUITests: XCTestCase {
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
-        app.launch()
+        launchApp()
         app.tabBars.buttons["Destinations"].tap()
         let add = app.buttons["destinations-add"]
         XCTAssertTrue(add.waitForExistence(timeout: uiWait))
@@ -462,7 +509,7 @@ final class ExporterUITests: XCTestCase {
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
-        app.launch()
+        launchApp()
         app.tabBars.buttons["Destinations"].tap()
         let add = app.buttons["destinations-add"]
         XCTAssertTrue(add.waitForExistence(timeout: uiWait))
@@ -510,7 +557,7 @@ final class ExporterUITests: XCTestCase {
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         app.launchEnvironment["OHE_RESET_FIRST_RUN"] = "1"
-        app.launch()
+        launchApp()
         // Through first run quickly with Set up later, so Delete everything has
         // something to reset.
         for id in ["onboarding-start", "onboarding-types-continue", "onboarding-setup-later", "disclosure-continue"] {
@@ -562,23 +609,10 @@ final class ExporterUITests: XCTestCase {
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
-        app.launch()
+        launchApp()
         addFilesDestination()
-        app.tabBars.buttons["Status"].tap()
-        let export = app.buttons["status-export-now"]
-        XCTAssertTrue(export.waitForExistence(timeout: uiWait))
-        export.tap()
-        XCTAssertTrue(export.waitForEnabled(timeout: 90))
-
-        app.tabBars.buttons["History"].tap()
-        let empty = identified("history-empty")
-        XCTAssertTrue(empty.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
-        XCTAssertTrue(empty.label.contains("runs delivered") || empty.label.contains("run delivered"), empty.label)
-        XCTAssertFalse(empty.label.contains("%"), "an unresolved plural reads as \(empty.label)")
-        app.segmentedControls.buttons["All"].tap()
-        let row = app.buttons["history-row"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: uiWait))
-        row.tap()
+        exportNowAndExpectDelivered(timeout: 90)
+        app.buttons["history-row"].firstMatch.tap()
         let result = identified("run-result").firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: uiWait))
         // Detail rows below the result are pushed off screen at the larger sizes (#172).
@@ -659,6 +693,10 @@ final class ExporterUITests: XCTestCase {
     private func changeDataSelection() throws -> XCUIElement {
         XCTAssertFalse(app.buttons["data-save"].exists)
         let search = app.searchFields.firstMatch
+        // iOS 27 keeps the search field out of view until the list is pulled down.
+        for _ in 0 ..< 3 where !search.exists {
+            app.collectionViews.firstMatch.swipeDown()
+        }
         XCTAssertTrue(search.waitForExistence(timeout: uiWait))
         search.tap()
         search.typeText("glucose\n")
@@ -697,7 +735,7 @@ final class ExporterUITests: XCTestCase {
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
-        app.launch()
+        launchApp()
         XCTAssertTrue(
             app.staticTexts["status-headline"].waitForExistence(timeout: uiWait),
             visibleIdentifiers().joined(separator: ",")
@@ -721,7 +759,7 @@ final class ExporterUITests: XCTestCase {
             "OHE_RESET_SEEDED_SURFACES": "1",
             "OHE_SEED_BACKGROUND_REFRESH": "denied",
         ]
-        app.launch()
+        launchApp()
         XCTAssertTrue(
             app.otherElements["status-notice-background-refresh"].waitForExistence(timeout: uiWait)
                 || app.staticTexts["Background App Refresh is not available"].waitForExistence(timeout: uiWait),
@@ -737,7 +775,7 @@ final class ExporterUITests: XCTestCase {
             "OHE_RESET_SEEDED_SURFACES": "1",
             "OHE_SEED_ANCHOR_HOLD": "cursorLost",
         ]
-        app.launch()
+        launchApp()
         let notice = app.descendants(matching: .any)["status-notice-anchor-hold-stepCount"].firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
         XCTAssertTrue(notice.label.contains("Export paused for"), notice.label)
@@ -767,7 +805,7 @@ final class ExporterUITests: XCTestCase {
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
         ]
-        app.launch()
+        launchApp()
         XCTAssertTrue(
             app.staticTexts["shell-error-title"].waitForExistence(timeout: uiWait),
             visibleIdentifiers().joined(separator: ",")
@@ -787,7 +825,7 @@ final class ExporterUITests: XCTestCase {
             "OHE_SEED_DESTINATION_STATUS": "success",
             "OHE_OPEN_URL": "\(appURLScheme)://status?destination=home-assistant",
         ]
-        app.launch()
+        launchApp()
         XCTAssertTrue(
             identified("detail-state").waitForExistence(timeout: uiWait),
             visibleIdentifiers().joined(separator: ",")
@@ -1123,6 +1161,28 @@ final class ExporterUITests: XCTestCase {
 
     // MARK: Helpers
 
+    /// Taps Export now on Status, waits for the run to finish, and checks History says
+    /// it delivered, with its row listed under All.
+    private func exportNowAndExpectDelivered(timeout: TimeInterval) {
+        openTab("status")
+        let export = app.buttons["status-export-now"]
+        XCTAssertTrue(export.waitForExistence(timeout: uiWait), "export: \(visibleIdentifiers())")
+        export.tap()
+        XCTAssertTrue(export.waitForEnabled(timeout: timeout), "export did not finish: \(visibleIdentifiers())")
+
+        openTab("history")
+        let summary = identified("history-empty")
+        let runs = app.buttons.matching(identifier: "history-row")
+        XCTAssertTrue(
+            summary.waitForExistence(timeout: uiWait),
+            "export failed: \(runs.allElementsBoundByIndex.map(\.label))"
+        )
+        XCTAssertTrue(summary.label.contains("runs delivered") || summary.label.contains("run delivered"), summary.label)
+        XCTAssertFalse(summary.label.contains("%"), "an unresolved plural reads as \(summary.label)")
+        app.segmentedControls.buttons["All"].tap()
+        XCTAssertTrue(runs.firstMatch.waitForExistence(timeout: uiWait), "history row")
+    }
+
     /// Past first run, with nothing seeded.
     private func launchProduct(arguments: [String] = [], environment: [String: String] = [:]) {
         app.terminate()
@@ -1131,7 +1191,7 @@ final class ExporterUITests: XCTestCase {
             "-ohe.disclosureAcknowledged", "true",
             "-ohe.appPrivacyGateEnabled", "false",
         ] + arguments
-        app.launch()
+        launchApp()
     }
 
     private func launchStatus(
