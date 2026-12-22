@@ -5027,6 +5027,48 @@ private func anchorHoldFixture(
     #expect(payload.contains(recent.key.uuid))
 }
 
+private struct AccessNotDeterminedDays: BoundedDayObservationSource {
+    func samples(metric: MetricID, day: String) async throws -> [SampleRecord] {
+        throw SourceAccessNotDetermined()
+    }
+
+    func availableDayRange(metric: MetricID) async throws -> ClosedRange<String>? {
+        throw SourceAccessNotDetermined()
+    }
+}
+
+/// #296: reconcile and full reconcile treat a type Health was never asked to allow the
+/// way an export does, as nothing due; backfill rethrows, so the day stays unread.
+@Test func aSweepHealthWasNeverAskedToAllowIsNothingDueButBackfillWaits() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-not-determined-sweep-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let store = MemoryStateStore()
+    let sweep = ReconcileSweep(
+        observations: AccessNotDeterminedDays(),
+        destination: .testing(LocalFileSink(directory: root)),
+        store: store,
+        metric: MetricCatalog.heartRate.id,
+        scratchDirectory: root.appendingPathComponent("scratch"),
+        envelope: testEnvelope()
+    )
+
+    for outcome in [
+        try await sweep.run(throughDay: "2024-01-01"),
+        try await sweep.runFullHistory(throughDay: "2024-01-01"),
+    ] {
+        #expect(outcome.kind == .successNothingDue)
+        let event = try #require(store.transaction.journal.last)
+        #expect(event.outcomeKind == RunOutcome.Kind.successNothingDue.rawValue)
+        #expect(event.errorClass == nil)
+    }
+    await #expect(throws: SourceAccessNotDetermined.self) {
+        _ = try await sweep.runBackfill(days: ["2024-01-01"], mode: .aggregateOnly)
+    }
+    #expect(store.transaction.pending.isEmpty)
+}
+
 /// Copy that names the device has to name the device the person is holding. The
 /// same binary runs on both, and an iPad reads its own Health store, so "this
 /// iPhone" on an iPad was wrong about the device and about whose data it meant.
