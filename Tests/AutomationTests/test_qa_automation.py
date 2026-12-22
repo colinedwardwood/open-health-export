@@ -214,7 +214,7 @@ class ReleaseTests(unittest.TestCase):
         required = [
             "utc-fixed-offset (ubuntu-24.04, true)",
             "utc-fixed-offset (ubuntu-24.04-arm, true)",
-            "utc-fixed-offset (macos-26, false)",
+            "utc-fixed-offset (xcode-27, false)",
         ]
         one_green = {
             "check_runs": [
