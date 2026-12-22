@@ -224,7 +224,7 @@ jobs:
         if: failure() && env.UI_SIMULATOR_ID != ''
         run: |
           xcrun simctl spawn "$UI_SIMULATOR_ID" log show --last 90m --style compact \
-            --predicate 'process == "healthd" OR subsystem BEGINSWITH "com.apple.healthkit" OR subsystem BEGINSWITH "com.apple.usernotifications" OR process CONTAINS[c] "exporter"' \
+            --predicate 'process == "healthd" OR subsystem BEGINSWITH "com.apple.healthkit" OR subsystem BEGINSWITH "com.apple.usernotifications" OR process == "KeepMyMetrics" OR process == "usernotificationsd" OR process CONTAINS[c] "exporter"' \
             > "$RUNNER_TEMP/ohe-ui-simulator.log" 2>&1 || true
           wc -l "$RUNNER_TEMP/ohe-ui-simulator.log"
       # xcodebuild's summary names the failing case but not the assertion, which
