@@ -347,7 +347,10 @@ public struct BackfillJob: Sendable {
                     try await persist(&checkpoint)
                     throw CancellationError()
                 } catch {
-                    checkpoint.progress.pausedReason = "processor_error"
+                    // Health never asked about this type (#296): the day stays unread.
+                    checkpoint.progress.pausedReason = error is SourceAccessNotDetermined
+                        ? "health_access_not_determined"
+                        : "processor_error"
                     try await persist(&checkpoint)
                     throw error
                 }

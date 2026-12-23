@@ -676,6 +676,8 @@ public enum HealthKitSourceError: Error, Sendable, LocalizedError {
                 return DestinationSendError.deviceLocked
             case .errorHealthDataRestricted, .errorNotPermissibleForGuestUserMode:
                 return DestinationSendError.healthDataRestricted
+            case .errorAuthorizationNotDetermined:
+                return SourceAccessNotDetermined()
             default:
                 break
             }

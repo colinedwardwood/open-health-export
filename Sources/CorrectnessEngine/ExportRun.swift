@@ -842,8 +842,9 @@ public struct ExportRun: Sendable {
         }
     }
 
-    /// Journals a failed read. A deferral (locked device, restricted store, Low Power,
-    /// waiting for Wi-Fi) ends the run quietly; anything else is rethrown. A failure the
+    /// Journals a failed read. A read Health was never asked to allow is nothing due. A
+    /// deferral (locked device, restricted store, Low Power, waiting for Wi-Fi) ends the
+    /// run quietly; anything else is rethrown. A failure the
     /// source didn't classify is journalled with the error it was, so a fault can be
     /// traced to its framework error instead of only "internalFault".
     private func recordReadFailure(
@@ -851,16 +852,24 @@ public struct ExportRun: Sendable {
         startedAt: Date,
         owed: [RunDestination] = []
     ) async throws -> RunOutcome {
-        let errorClass: ErrorClass
+        let errorClass: ErrorClass?
         let cause: String
-        if let classified = ErrorClass.classifying(error) {
+        let tally: RunTally
+        if error is SourceAccessNotDetermined {
+            // Not a read that came back empty, so `readExecuted` stays false: it says
+            // nothing about how fresh this type is.
+            errorClass = nil
+            cause = ""
+            tally = RunTally(nothingDue: true)
+        } else if let classified = ErrorClass.classifying(error) {
             errorClass = classified
-            cause = errorClass.rawValue
+            cause = classified.rawValue
+            tally = RunTally(failed: 1, terminalError: classified, partialCause: cause)
         } else {
             errorClass = .internalFault
-            cause = "\(errorClass.rawValue):\(ErrorCode.describe(error))"
+            cause = "\(ErrorClass.internalFault.rawValue):\(ErrorCode.describe(error))"
+            tally = RunTally(failed: 1, terminalError: .internalFault, partialCause: cause)
         }
-        let tally = RunTally(failed: 1, terminalError: errorClass, partialCause: cause)
         let outcome = RunOutcome.derive(from: tally)
         // The one read held back every sink this metric was owed to, so each gets its own
         // row: without them only the primary destination's status moved (#278). A
@@ -873,7 +882,7 @@ public struct ExportRun: Sendable {
                 detail: cause,
                 expectedRecords: 0,
                 acceptedRecords: 0,
-                errorClass: errorClass.rawValue
+                errorClass: errorClass?.rawValue
             )
         }
         await rowCollector?.record(children)
@@ -884,6 +893,7 @@ public struct ExportRun: Sendable {
             startedAt: startedAt,
             children: children
         )
+        guard let errorClass else { return outcome }
         if errorClass == .deviceLocked
             || errorClass == .healthDataRestricted
             || errorClass == .lowPowerMode
