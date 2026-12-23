@@ -248,7 +248,8 @@ def main() -> int:
     require(bool(re.fullmatch(r"sha256:[0-9a-f]{64}", reconciliation.get("evidenceDigest", ""))),
             "reconciliation.evidenceDigest must be sha256:<64 lowercase hex>", errors)
 
-    # #210: deleting and reinstalling clears the saved unlock; one open must bring
+    # #210: deleting and reinstalling clears the saved unlock (and the app's settings);
+    # setting the same destination up again, with no purchase or restore, must bring
     # automatic export back without the paywall.
     reinstalls = [(i, e) for i, e in enumerate(entries) if "reinstall" in e.get("events", [])]
     require(len(reinstalls) == 1, "exactly one diary day must record the reinstall", errors)
@@ -258,9 +259,9 @@ def main() -> int:
         require(index >= 6, "the reinstall must be on day 7 or later", errors)
         check = entry.get("reinstall")
         check = check if isinstance(check, dict) else {}
-        for field in ("resumedAfterOneOpen", "paywallShown"):
+        for field in ("resumedAfterSetup", "paywallShown"):
             require(isinstance(check.get(field), bool), f"entries[{index}].reinstall.{field} must be boolean", errors)
-        reinstall_ok = check.get("resumedAfterOneOpen") is True and check.get("paywallShown") is False
+        reinstall_ok = check.get("resumedAfterSetup") is True and check.get("paywallShown") is False
 
     signoff = result.get("signoff", {})
     for field in ("operator", "reviewer"):

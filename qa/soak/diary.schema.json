@@ -42,11 +42,11 @@
           "evidenceRef": { "type": "string", "minLength": 1 },
           "note": { "type": "string" },
           "reinstall": {
-            "description": "#210: on the day whose events include reinstall (day 7 or later), whether automatic export resumed after one open, and whether the paywall appeared.",
+            "description": "#210: on the day whose events include reinstall (day 7 or later), whether automatic export resumed after the app was set up again (no Export now, no purchase or restore), and whether the paywall appeared.",
             "type": "object",
-            "required": ["resumedAfterOneOpen", "paywallShown"],
+            "required": ["resumedAfterSetup", "paywallShown"],
             "properties": {
-              "resumedAfterOneOpen": { "type": "boolean" },
+              "resumedAfterSetup": { "type": "boolean" },
               "paywallShown": { "type": "boolean" }
             },
             "additionalProperties": false

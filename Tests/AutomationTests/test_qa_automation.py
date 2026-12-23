@@ -469,7 +469,8 @@ class SoakDiffTests(unittest.TestCase):
     def test_code_plist_entitlements_or_toolchain_restart_the_soak(self):
         for path in ["Sources/AppServices/A.swift", "Apps/Exporter-iOS/Info.plist",
                      "Apps/Exporter-iOS/Exporter.entitlements", "Apps/StatusWidget/W.swift",
-                     "project.yml", "Package.resolved", ".xcode-version"]:
+                     "project.yml", "Package.resolved", ".xcode-version",
+                     "scripts/generate-project.sh", "scripts/select-xcode.sh"]:
             with self.subTest(path=path):
                 self.git("reset", "-q", "--hard", "rc1")
                 self.write(path, "x")
@@ -506,6 +507,23 @@ class SoakDiffTests(unittest.TestCase):
                 self.commit()
                 code, out = self.verdict()
                 self.assertIn(code, (10, 20), out)
+
+    def test_every_script_the_archive_runs_before_export_restarts_the_soak(self):
+        # A script that shapes the archive (toolchain, stamp, project generation) can
+        # change the shipped binary; one that only checks the exported IPA can't.
+        text = (ROOT / "scripts" / "archive-appstore.sh").read_text()
+        before_export = text.split("xcodebuild -exportArchive", 1)[0]
+        body = "\n".join(l for l in before_export.splitlines() if not l.lstrip().startswith("#"))
+        scripts = sorted(set(re.findall(r"(?:\./)?(scripts/[\w.-]+\.sh)", body)))
+        scripts.append("scripts/archive-appstore.sh")
+        self.assertGreaterEqual(len(scripts), 4, scripts)
+        for path in scripts:
+            with self.subTest(path=path):
+                self.git("reset", "-q", "--hard", "rc1")
+                self.write(path, "x")
+                self.commit()
+                code, out = self.verdict()
+                self.assertEqual(code, 20, out)
 
     def test_an_unknown_tag_is_a_usage_error(self):
         code, _ = self.verdict("nope")

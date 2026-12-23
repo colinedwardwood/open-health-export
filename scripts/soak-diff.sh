@@ -32,11 +32,14 @@ while IFS= read -r path; do
     *.xcstrings | *.xcassets/* | Apps/Icon/* | NOTICE)
       copy+=("$path") ;;
     # What the app and widget targets in project.yml build from, the packages they link,
-    # the pinned Xcode, and the scripts that stamp and archive the store build.
-    # Tests/AutomationTests checks every project.yml source of those targets lands here.
+    # the pinned Xcode, and the scripts that select the toolchain, stamp, generate the
+    # project and archive the store build. Tests/AutomationTests checks every project.yml
+    # source of those targets, and every script archive-appstore.sh runs before the
+    # archive is exported, lands here.
     Sources/* | Apps/Exporter-iOS/* | Apps/StatusWidget/* | Apps/AppShared/* \
       | project.yml | Package.swift | Package.resolved | .xcode-version | *.xcconfig \
-      | scripts/version-settings.sh | scripts/archive-appstore.sh)
+      | scripts/select-xcode.sh | scripts/version-settings.sh | scripts/generate-project.sh \
+      | scripts/archive-appstore.sh)
       restart+=("$path") ;;
   esac
 done < <(git diff --name-only --no-renames "$base" "$head")

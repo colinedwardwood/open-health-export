@@ -35,11 +35,16 @@ At approximately the same local time each day, append exactly one entry:
 - observed interruption flags (restart, update, offline period, queue gap);
 - value-free issue/evidence references and notes.
 
-On day 7, on one device, delete the app and install it again from TestFlight. Open it
-once and do nothing else: no Export now, no purchase screen. Record the day's event as
-`reinstall`, and record on that entry's `reinstall` whether automatic export resumed
-without another open, and whether the paywall appeared. The soak passes only if
-export resumed and no paywall was shown.
+On day 7, on one device, delete the app and install it again from TestFlight. Deleting
+the app also deletes its settings: the disclosure acknowledgement, the destination and
+its saved unlock. Open it once and set it up again as a new user would: acknowledge the
+disclosure, grant Health access if asked, and add the same destination with the same
+settings. Do nothing else: no Export now, no purchase screen, no Restore. Then leave the
+app closed. Record the day's event as `reinstall`, and record on that entry's
+`reinstall` whether automatic export resumed without another open
+(`resumedAfterSetup`), and whether the paywall appeared at any point. The soak passes
+only if export resumed and no paywall was shown. The diary day still records
+`destinationConfigured: true`, since the destination was configured again that day.
 
 Do not manufacture a missing day. A missing date or continuity break means a new
 21-day window is required. Background wake timing is observational; manually
