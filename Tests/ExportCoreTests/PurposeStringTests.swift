@@ -32,6 +32,15 @@ private func iPhoneInfoPlist() throws -> [String: Any] {
     #expect(localNetwork.contains("MQTT") && localNetwork.contains("Home Assistant"))
 }
 
+/// #301, HK-06: 1.0 never writes to Health and has no Mac companion, so it declares
+/// neither; App Review asks about each key. Nothing adds a companion either:
+/// `DestinationKind.addable` leaves it out (DestinationSetupTests).
+@Test func theIPhoneAppDeclaresNothingForFeatures1Point0DoesNotShip() throws {
+    let plist = try iPhoneInfoPlist()
+    #expect(plist["NSHealthUpdateUsageDescription"] == nil)
+    #expect(plist["NSBonjourServices"] == nil)
+}
+
 @Test func theIPhoneAppLinksNoCameraFrameworks() throws {
     let project = try String(contentsOf: repoRoot.appendingPathComponent("project.yml"), encoding: .utf8)
     #expect(!project.contains("VisionKit.framework"))
