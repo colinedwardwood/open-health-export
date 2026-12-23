@@ -736,11 +736,17 @@ public enum HealthKitAuthorization {
     }
 
     public static func readTypes(for metrics: [MetricID]) -> Set<HKObjectType> {
-        var types = Set(metrics.compactMap(objectType(for:)))
-        if metrics.contains(where: CorrelationConversion.isBloodPressureComponent),
+        Set(metrics.flatMap(readTypes(for:)))
+    }
+
+    /// Every type one metric's export reads: its own type, plus the blood-pressure
+    /// correlation that pairs a systolic or diastolic reading.
+    static func readTypes(for metric: MetricID) -> [HKObjectType] {
+        var types = objectType(for: metric).map { [$0] } ?? []
+        if CorrelationConversion.isBloodPressureComponent(metric),
            let pairing = HKCorrelationType.correlationType(forIdentifier: .bloodPressure)
         {
-            types.insert(pairing)
+            types.append(pairing)
         }
         return types
     }
@@ -759,23 +765,30 @@ public enum HealthKitAuthorization {
     ) async throws -> [MetricID: String] {
         guard HealthKitAvailability.isAvailable() else { return [:] }
         guard #available(iOS 27.0, macOS 27.0, *) else { return [:] }
+        // Probe every type the export reads, so a limit on a supplemental type (the
+        // blood-pressure pairing) is reported against the metrics that read it.
         let types = Dictionary(
-            metrics.compactMap { metric in objectType(for: metric).map { (metric, $0) } },
+            metrics.map { ($0, readTypes(for: $0)) }.filter { !$0.1.isEmpty },
             uniquingKeysWith: { first, _ in first }
         )
         guard !types.isEmpty else { return [:] }
-        let earliest = try await store.earliestAuthorizedSampleDate(for: Set(types.values))
+        let earliest = try await store.earliestAuthorizedSampleDate(
+            for: Set(types.values.joined())
+        )
         return limitedDays(types: types, earliest: earliest, context: context)
     }
 
-    /// Which selected types Health limits, and from which day in `context`'s zone.
-    /// Types Health leaves out of `earliest` have full history.
+    /// Which selected metrics Health limits, and from which day in `context`'s zone.
+    /// A metric is limited if any type it reads is; the latest first day is the one
+    /// that holds for all of them. Types Health leaves out of `earliest` have full history.
     static func limitedDays(
-        types: [MetricID: HKObjectType],
+        types: [MetricID: [HKObjectType]],
         earliest: [HKObjectType: Date],
         context: TemporalContext
     ) -> [MetricID: String] {
-        types.compactMapValues { type in earliest[type].map(context.day(of:)) }
+        types.compactMapValues { types in
+            types.compactMap { earliest[$0] }.max().map(context.day(of:))
+        }
     }
 
     public static func requestReadAccess(

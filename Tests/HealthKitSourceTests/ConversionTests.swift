@@ -252,14 +252,39 @@ import WireFormat
     let earliest = try #require(UTCTimestamp.parse("2026-11-21T03:00:00Z"))
     let losAngeles = try #require(TemporalContext(recordedZone: "America/Los_Angeles"))
     let days = HealthKitAuthorization.limitedDays(
-        types: [MetricCatalog.heartRate.id: heart, MetricID(rawValue: "stepCount"): steps],
+        types: [MetricCatalog.heartRate.id: [heart], MetricID(rawValue: "stepCount"): [steps]],
         earliest: [heart: earliest],
         context: losAngeles
     )
     #expect(days == [MetricCatalog.heartRate.id: "2026-11-20"])
     #expect(HealthKitAuthorization.limitedDays(
-        types: [MetricCatalog.heartRate.id: heart], earliest: [heart: earliest], context: .utc
+        types: [MetricCatalog.heartRate.id: [heart]], earliest: [heart: earliest], context: .utc
     ) == [MetricCatalog.heartRate.id: "2026-11-21"])
+}
+
+/// #254, Codex round 4: the probe covers every type a metric's export reads. A limit on
+/// the blood-pressure pairing alone is reported against systolic and diastolic, and a
+/// metric limited on two types starts on the later day.
+@Test func limitedHistoryCoversTheBloodPressurePairing() throws {
+    let systolic = MetricCatalog.bloodPressureSystolic.id
+    let diastolic = MetricCatalog.bloodPressureDiastolic.id
+    let pairing = try #require(HKCorrelationType.correlationType(forIdentifier: .bloodPressure))
+    let systolicType = try #require(HealthKitAuthorization.objectType(for: systolic))
+    #expect(HealthKitAuthorization.readTypes(for: systolic) == [systolicType, pairing])
+    #expect(HealthKitAuthorization.readTypes(for: [systolic, diastolic]).contains(pairing))
+
+    let early = try #require(UTCTimestamp.parse("2026-11-20T12:00:00Z"))
+    let late = try #require(UTCTimestamp.parse("2026-11-23T12:00:00Z"))
+    let types = [
+        systolic: HealthKitAuthorization.readTypes(for: systolic),
+        diastolic: HealthKitAuthorization.readTypes(for: diastolic),
+    ]
+    #expect(HealthKitAuthorization.limitedDays(
+        types: types, earliest: [pairing: early], context: .utc
+    ) == [systolic: "2026-11-20", diastolic: "2026-11-20"])
+    #expect(HealthKitAuthorization.limitedDays(
+        types: types, earliest: [pairing: early, systolicType: late], context: .utc
+    ) == [systolic: "2026-11-23", diastolic: "2026-11-20"])
 }
 
 @Test func coverageWindowProbeNamesTheDocumentedLimitedHistoryAPI() async throws {
