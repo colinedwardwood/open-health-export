@@ -231,11 +231,18 @@ enum DeliveryExecutor {
                     facts: RunHistoryFacts(
                         destinationID: destinationName,
                         metric: batch.metric.rawValue,
-                        byteCount: batch.byteCount
+                        byteCount: attemptedBytes(batch)
                     )
                 )
             )
         }
+    }
+
+    /// The size of the file this attempt sent. Fan-out can project a narrower payload
+    /// than the canonical batch without updating `byteCount`, so read it from disk.
+    private static func attemptedBytes(_ batch: PendingBatch) -> Int {
+        let size = try? FileManager.default.attributesOfItem(atPath: batch.payloadURL)[.size] as? NSNumber
+        return size?.intValue ?? batch.byteCount
     }
 
     private static func append(

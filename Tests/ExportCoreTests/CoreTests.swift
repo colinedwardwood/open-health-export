@@ -3602,7 +3602,7 @@ private func runUntilProcessExitSeam() async throws {
     try Data().write(to: encodings)
     let store = MemoryStateStore()
     let receipt = try await DeliveryExecutor.send(
-        batch: PendingBatch(id: batchID, payloadURL: payload.path, expectedRecords: 1, byteCount: 321),
+        batch: PendingBatch(id: batchID, payloadURL: payload.path, expectedRecords: 1, byteCount: 1),
         destination: .testing(LocalFileSink(directory: dir)),
         destinationName: "local-file",
         store: store,
@@ -3622,7 +3622,11 @@ private func runUntilProcessExitSeam() async throws {
     #expect(notice.detail != RunEvent.sidecarsCSVWrittenDetail)
     // The History detail for the note shows the batch, not zeros.
     #expect(notice.samplesCommitted == 1)
-    #expect(notice.facts.byteCount == 321)
+    // The size of the file actually sent, which a fan-out projection can make smaller
+    // than the batch's recorded `byteCount`.
+    let sentBytes = try FileManager.default.attributesOfItem(atPath: payload.path)[.size] as? NSNumber
+    #expect(notice.facts.byteCount == sentBytes?.intValue)
+    #expect(notice.facts.byteCount != 1)
 }
 
 /// #302: the CSV is written before the JSON copies, so when only a JSON copy fails the
