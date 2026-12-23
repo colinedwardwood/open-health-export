@@ -25,6 +25,9 @@ final class PurchaseStore {
     var displayPrice: String? { product?.displayPrice }
 
     @ObservationIgnored private var updates: Task<Void, Never>?
+    /// The one product request in flight. Buy and the screen's `.task` both await it,
+    /// so a second request can't finish later and overwrite the first's answer.
+    @ObservationIgnored private var productLoad: Task<Product?, Never>?
 
     private init() {
         state = Self.cachedState()
@@ -107,7 +110,18 @@ final class PurchaseStore {
 
     func loadProduct() async {
         guard Self.isStoreBuild, product == nil else { return }
-        product = try? await Product.products(for: [Self.productID]).first
+        let load: Task<Product?, Never>
+        if let productLoad {
+            load = productLoad
+        } else {
+            load = Task { try? await Product.products(for: [Self.productID]).first }
+            productLoad = load
+        }
+        let loaded = await load.value
+        // Only the first awaiter to finish clears the request; a nil answer is kept
+        // out of `product` so a later call asks StoreKit again.
+        if productLoad == load { productLoad = nil }
+        if product == nil, let loaded { product = loaded }
     }
 
     func purchase() async {

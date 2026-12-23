@@ -326,7 +326,7 @@ private struct HowItWorksStep: View {
                 Point(
                     systemImage: "clock",
                     title: "iOS decides when it runs",
-                    detail: "Background exports happen when iOS allows. Export now, the Control Centre button or a Shortcut runs one when you choose."
+                    detail: Text(copy: UnlockDecision.whenItRunsCopy(store.state))
                 )
                 if let freeTier = UnlockDecision.freeTierCopy(store.state, price: store.displayPrice) {
                     Point(systemImage: "lock.open", title: "What's free", detail: Text(copy: freeTier))

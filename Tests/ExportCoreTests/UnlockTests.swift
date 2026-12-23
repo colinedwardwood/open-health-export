@@ -54,6 +54,16 @@ import Testing
     #expect(Set(RunTrigger.allCases.filter(AutomationGate.isManual)) == named)
 }
 
+/// #311: the "how it runs" line beside the free-tier sentence names Shortcuts only
+/// where a Shortcut can run, so onboarding never offers them free and sells them too.
+@Test func onboardingNamesShortcutsOnlyWhereTheyRun() {
+    for state in [UnlockState.sourceBuild, .unlocked, .locked, .revoked] {
+        let line = UnlockDecision.whenItRunsCopy(state).english
+        #expect(line.contains("Shortcut") == AutomationGate.allows(.shortcut, state: state))
+        #expect(line.contains("Shortcut") == (UnlockDecision.freeTierCopy(state, price: nil) == nil))
+    }
+}
+
 @Test func aRevokedUnlockKeepsEverythingAndSaysSo() {
     #expect(UnlockDecision.summary(.revoked).english.contains("unchanged"))
     #expect(!UnlockState.revoked.isUnlocked)

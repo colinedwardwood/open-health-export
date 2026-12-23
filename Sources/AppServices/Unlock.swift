@@ -72,6 +72,16 @@ public enum UnlockDecision {
         )
     }
 
+    /// #311: how onboarding says exports start. Shortcuts are named only where they
+    /// run (`AutomationGate.isManual` leaves them to the unlock), so this never
+    /// contradicts `freeTierCopy` beside it.
+    public static func whenItRunsCopy(_ state: UnlockState) -> LocalizedCopy {
+        if state.isUnlocked {
+            return "Background exports happen when iOS allows. Export now, the Control Centre button or a Shortcut runs one when you choose."
+        }
+        return "Background exports happen when iOS allows. Export now or the Control Centre button runs one when you choose."
+    }
+
     /// What Status and Settings say about it.
     public static func summary(_ state: UnlockState) -> LocalizedCopy {
         switch state {
