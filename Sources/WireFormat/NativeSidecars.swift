@@ -113,26 +113,79 @@ public enum NativeSidecars {
         )
     }
 
+    public struct LegacyHAESweepIncomplete: Error, Equatable {
+        public var removed: Int
+        public var failed: Int
+    }
+
     /// #303: removes the `batch.hae.json` an earlier build wrote beside batches that are
     /// already settled, which are never sent again and so never reach `write` above.
-    /// Only `<name>.encodings/batch.hae.json` with its `<name>.ndjson` archive beside it
-    /// counts, so nothing the app didn't write is touched. Returns how many it removed.
+    ///
+    /// A file goes only when it is provably the app's: `<name>.encodings/batch.hae.json`,
+    /// neither of them a symbolic link, beside a regular `<name>.ndjson` whose name is a
+    /// batch ID (optionally with the demo prefix) and whose first line is that batch's
+    /// header. The folder is read entry by entry, never listed whole. One file that can't
+    /// be removed doesn't stop the rest; the sweep then throws, so the caller can retry.
     @discardableResult
     public static func removeLegacyHAESidecars(in directory: URL) throws -> Int {
         let manager = FileManager.default
-        var removed = 0
-        for name in try manager.contentsOfDirectory(atPath: directory.path)
-        where name.hasSuffix(".encodings") {
-            let encodings = directory.appendingPathComponent(name)
-            let archive = encodings.deletingPathExtension().appendingPathExtension("ndjson")
-            let hae = encodings.appendingPathComponent("batch.hae.json")
-            guard manager.fileExists(atPath: archive.path),
-                  manager.fileExists(atPath: hae.path)
-            else { continue }
-            try manager.removeItem(at: hae)
-            removed += 1
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
+        guard let entries = manager.enumerator(
+            at: directory,
+            includingPropertiesForKeys: keys,
+            options: [.skipsSubdirectoryDescendants, .skipsPackageDescendants]
+        ) else {
+            throw CocoaError(.fileReadUnknown)
         }
+        var removed = 0
+        var failed = 0
+        for case let encodings as URL in entries
+        where encodings.pathExtension == "encodings" {
+            let base = encodings.deletingPathExtension().lastPathComponent
+            let archive = directory.appendingPathComponent("\(base).ndjson")
+            let hae = encodings.appendingPathComponent("batch.hae.json")
+            guard isPlainDirectory(encodings),
+                  isPlainFile(hae),
+                  isPlainFile(archive),
+                  isBatchArchive(archive, named: base)
+            else { continue }
+            do {
+                try manager.removeItem(at: hae)
+                removed += 1
+            } catch {
+                failed += 1
+            }
+        }
+        if failed > 0 { throw LegacyHAESweepIncomplete(removed: removed, failed: failed) }
         return removed
+    }
+
+    private static func isPlainDirectory(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        else { return false }
+        return values.isDirectory == true && values.isSymbolicLink != true
+    }
+
+    private static func isPlainFile(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        else { return false }
+        return values.isRegularFile == true && values.isSymbolicLink != true
+    }
+
+    /// The archive's name is a batch ID the app minted, and its header names that batch.
+    private static func isBatchArchive(_ archive: URL, named base: String) -> Bool {
+        let id = base.hasPrefix(NativeWire.demoFilePrefix)
+            ? String(base.dropFirst(NativeWire.demoFilePrefix.count))
+            : base
+        guard UUID(uuidString: id) != nil,
+              let handle = try? FileHandle(forReadingFrom: archive)
+        else { return false }
+        defer { try? handle.close() }
+        var reader = NDJSONLineReader(handle: handle)
+        guard let line = try? reader.next(),
+              let header = try? JSONSerialization.jsonObject(with: line) as? [String: Any]
+        else { return false }
+        return header["kind"] as? String == "batch.header" && header["batchId"] as? String == id
     }
 
     /// Batch framing plus the counts and window the sidecars need, and not one sample.
