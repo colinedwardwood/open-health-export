@@ -116,13 +116,16 @@ enum DeliveryExecutor {
             if receipt.traceparentAutoDisabled {
                 await journalNotice(
                     RunEvent.traceparentAutoDisabledOutcomeKind, detail: "retried_without_header",
-                    batch: batch, destinationName: destinationName, trigger: trigger, store: store, clock: clock
+                    batch: batch, receipt: receipt, destinationName: destinationName,
+                    trigger: trigger, store: store, clock: clock
                 )
             }
             if !receipt.sidecarsWritten {
                 await journalNotice(
-                    RunEvent.sidecarsNotWrittenOutcomeKind, detail: "",
-                    batch: batch, destinationName: destinationName, trigger: trigger, store: store, clock: clock
+                    RunEvent.sidecarsNotWrittenOutcomeKind,
+                    detail: receipt.csvWritten ? RunEvent.sidecarsCSVWrittenDetail : "",
+                    batch: batch, receipt: receipt, destinationName: destinationName,
+                    trigger: trigger, store: store, clock: clock
                 )
             }
             try beforeAckObservation()
@@ -210,6 +213,7 @@ enum DeliveryExecutor {
         _ outcomeKind: String,
         detail: String,
         batch: PendingBatch,
+        receipt: DeliveryReceipt,
         destinationName: String,
         trigger: RunTrigger,
         store: any StateStore,
@@ -222,8 +226,13 @@ enum DeliveryExecutor {
                     outcomeKind: outcomeKind,
                     detail: detail,
                     trigger: trigger,
+                    samplesCommitted: receipt.accepted,
                     wallTimeEpoch: clock.now().timeIntervalSince1970,
-                    facts: RunHistoryFacts(destinationID: destinationName, metric: batch.metric.rawValue)
+                    facts: RunHistoryFacts(
+                        destinationID: destinationName,
+                        metric: batch.metric.rawValue,
+                        byteCount: batch.byteCount
+                    )
                 )
             )
         }

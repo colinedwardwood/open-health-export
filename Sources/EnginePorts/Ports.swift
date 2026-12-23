@@ -437,6 +437,9 @@ public struct DeliveryReceipt: Sendable {
     /// False when a local file was written but the CSV and other copies beside it
     /// were not (#302). The JSON Lines file is the record, so the batch still counts.
     public var sidecarsWritten: Bool
+    /// False when the CSV itself is missing. The CSV is written first, so with
+    /// `sidecarsWritten` false and this true, only the other copies are missing.
+    public var csvWritten: Bool
     public init(
         batchID: BatchID,
         accepted: Int,
@@ -444,7 +447,8 @@ public struct DeliveryReceipt: Sendable {
         unconfirmed: Int = 0,
         traceparentAutoDisabled: Bool = false,
         currentDayShown: Bool = true,
-        sidecarsWritten: Bool = true
+        sidecarsWritten: Bool = true,
+        csvWritten: Bool = true
     ) {
         self.batchID = batchID
         self.accepted = accepted
@@ -453,6 +457,7 @@ public struct DeliveryReceipt: Sendable {
         self.traceparentAutoDisabled = traceparentAutoDisabled
         self.currentDayShown = currentDayShown
         self.sidecarsWritten = sidecarsWritten
+        self.csvWritten = csvWritten
     }
 }
 
@@ -641,6 +646,9 @@ public struct RunEvent: Sendable, Equatable {
 
     /// A delivered local file whose CSV and other copies weren't written (#302).
     public static let sidecarsNotWrittenOutcomeKind = "sidecars_not_written"
+    /// `detail` of a `sidecarsNotWrittenOutcomeKind` row when the CSV was written and
+    /// only the other copies weren't. Any other detail means the CSV is missing.
+    public static let sidecarsCSVWrittenDetail = "csv_written"
     /// A destination refused the trace header, so the batch was sent again without it.
     public static let traceparentAutoDisabledOutcomeKind = "traceparent_auto_disabled"
 

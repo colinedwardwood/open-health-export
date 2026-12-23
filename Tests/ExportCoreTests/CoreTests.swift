@@ -3602,7 +3602,7 @@ private func runUntilProcessExitSeam() async throws {
     try Data().write(to: encodings)
     let store = MemoryStateStore()
     let receipt = try await DeliveryExecutor.send(
-        batch: PendingBatch(id: batchID, payloadURL: payload.path, expectedRecords: 1),
+        batch: PendingBatch(id: batchID, payloadURL: payload.path, expectedRecords: 1, byteCount: 321),
         destination: .testing(LocalFileSink(directory: dir)),
         destinationName: "local-file",
         store: store,
@@ -3610,6 +3610,7 @@ private func runUntilProcessExitSeam() async throws {
         trigger: .bgProcessing
     )
     #expect(!receipt.sidecarsWritten)
+    #expect(!receipt.csvWritten)
     #expect(receipt.accepted == 1)
     let notice = try #require(
         try store.transaction.loadJournal()
@@ -3618,6 +3619,45 @@ private func runUntilProcessExitSeam() async throws {
     #expect(notice.runID.rawValue == batchID.rawValue)
     #expect(notice.facts.destinationID == "local-file")
     #expect(notice.trigger == .bgProcessing)
+    #expect(notice.detail != RunEvent.sidecarsCSVWrittenDetail)
+    // The History detail for the note shows the batch, not zeros.
+    #expect(notice.samplesCommitted == 1)
+    #expect(notice.facts.byteCount == 321)
+}
+
+/// #302: the CSV is written before the JSON copies, so when only a JSON copy fails the
+/// note must not say the CSV is missing.
+@Test func aJSONCopyThatCannotBeWrittenDoesNotBlameTheCSV() async throws {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-sidecar-json-fail-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (payload, batchID) = try writeMQTTPayload()
+    let encodings = dir.appendingPathComponent(
+        NativeWire.outputFileName(batchID: batchID, demo: false)
+    ).deletingPathExtension().appendingPathExtension("encodings")
+    // A folder where the canonical JSON belongs makes only that copy fail.
+    try FileManager.default.createDirectory(
+        at: encodings.appendingPathComponent("batch.json"),
+        withIntermediateDirectories: true
+    )
+    let store = MemoryStateStore()
+    let receipt = try await DeliveryExecutor.send(
+        batch: PendingBatch(id: batchID, payloadURL: payload.path, expectedRecords: 1),
+        destination: .testing(LocalFileSink(directory: dir)),
+        destinationName: "local-file",
+        store: store,
+        clock: FrozenClock(instant: Date(timeIntervalSince1970: 1_700_000_000))
+    )
+    #expect(!receipt.sidecarsWritten)
+    #expect(receipt.csvWritten)
+    let csv = try FileManager.default.contentsOfDirectory(atPath: encodings.path)
+    #expect(csv.contains { $0.hasSuffix(".csv") })
+    let notice = try #require(
+        try store.transaction.loadJournal()
+            .first { $0.outcomeKind == RunEvent.sidecarsNotWrittenOutcomeKind }
+    )
+    #expect(notice.detail == RunEvent.sidecarsCSVWrittenDetail)
 }
 
 /// The streaming sidecar writers exist only to keep a full page out of memory, so they

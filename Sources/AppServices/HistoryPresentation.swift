@@ -72,7 +72,7 @@ public enum HistoryPresentation {
         let typeName = event.facts.metric
             .flatMap { MetricCatalog.declaration(for: MetricID(rawValue: $0)) }
             .map(\.displayName)
-        let note = notice(event.outcomeKind)
+        let note = notice(event)
         return HistoryRow(
             id: "\(event.runID.rawValue)-\(event.outcomeKind)-\(event.facts.destinationID ?? "")-\(event.facts.metric ?? "")",
             epoch: event.wallTimeEpoch,
@@ -90,9 +90,11 @@ public enum HistoryPresentation {
 
     /// Journal rows that note something about a delivered batch rather than report a run.
     static func notice(
-        _ outcomeKind: String
+        _ event: RunEvent
     ) -> (result: LocalizedCopy, state: DestinationDisplayState)? {
-        switch outcomeKind {
+        switch event.outcomeKind {
+        case RunEvent.sidecarsNotWrittenOutcomeKind where event.detail == RunEvent.sidecarsCSVWrittenDetail:
+            ("The JSON Lines file and its CSV were saved, but the other copies beside them weren't.", .partial)
         case RunEvent.sidecarsNotWrittenOutcomeKind:
             ("The JSON Lines file was saved, but the CSV beside it wasn't.", .partial)
         case RunEvent.traceparentAutoDisabledOutcomeKind:

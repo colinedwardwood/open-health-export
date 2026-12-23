@@ -38,6 +38,18 @@
         }
       }
     },
+    "The JSON Lines file and its CSV were saved, but the other copies beside them weren't.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The JSON Lines file and its CSV were saved, but the other copies beside them weren't."
+          }
+        }
+      }
+    },
     "The JSON Lines file was saved, but the CSV beside it wasn't.": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",

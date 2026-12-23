@@ -53,6 +53,11 @@ private func event(
     #expect(row.destination == "Archive folder")
     let delivered = HistoryPresentation.row(event("a", .success, at: 10, records: 3))
     #expect(row.id != delivered.id)
+    var csvKept = notice
+    csvKept.detail = RunEvent.sidecarsCSVWrittenDetail
+    let otherCopies = HistoryPresentation.row(csvKept)
+    #expect(otherCopies.result == "The JSON Lines file and its CSV were saved, but the other copies beside them weren't.")
+    #expect(otherCopies.isProblem)
     notice.outcomeKind = RunEvent.traceparentAutoDisabledOutcomeKind
     let retried = HistoryPresentation.row(notice)
     #expect(retried.result == "Sent again without the trace header, which the destination refused.")
