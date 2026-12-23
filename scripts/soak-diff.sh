@@ -25,7 +25,8 @@ done
 restart=()
 copy=()
 # --no-renames lists both sides of a move, so moving a file out of a shipped path counts.
-while IFS= read -r path; do
+# -z gives raw paths: a quoted non-ASCII path would match no pattern.
+while IFS= read -r -d '' path; do
   case "$path" in
     Sources/TestSupport/*)
       ;; # test doubles; not linked into the app
@@ -42,7 +43,7 @@ while IFS= read -r path; do
       | scripts/archive-appstore.sh)
       restart+=("$path") ;;
   esac
-done < <(git diff --name-only --no-renames "$base" "$head")
+done < <(git diff -z --name-only --no-renames "$base" "$head")
 
 if ((${#restart[@]})); then
   echo "soak-diff: $base..$head: RESTART the 21-day soak; the shipped binary changed:"

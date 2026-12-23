@@ -430,7 +430,8 @@ class SoakDiffTests(unittest.TestCase):
 
     def git(self, *args):
         subprocess.run(
-            ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+             "-c", "commit.gpgSign=false", "-c", "tag.gpgSign=false", *args],
             cwd=self.repo, check=True, capture_output=True,
         )
 
@@ -524,6 +525,12 @@ class SoakDiffTests(unittest.TestCase):
                 self.commit()
                 code, out = self.verdict()
                 self.assertEqual(code, 20, out)
+
+    def test_a_non_ascii_shipped_path_restarts_the_soak(self):
+        self.write("Sources/AppServices/Caf\u00e9.swift", "x")
+        self.commit()
+        code, out = self.verdict()
+        self.assertEqual(code, 20, out)
 
     def test_an_unknown_tag_is_a_usage_error(self):
         code, _ = self.verdict("nope")
