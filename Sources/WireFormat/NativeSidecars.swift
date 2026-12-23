@@ -113,6 +113,28 @@ public enum NativeSidecars {
         )
     }
 
+    /// #303: removes the `batch.hae.json` an earlier build wrote beside batches that are
+    /// already settled, which are never sent again and so never reach `write` above.
+    /// Only `<name>.encodings/batch.hae.json` with its `<name>.ndjson` archive beside it
+    /// counts, so nothing the app didn't write is touched. Returns how many it removed.
+    @discardableResult
+    public static func removeLegacyHAESidecars(in directory: URL) throws -> Int {
+        let manager = FileManager.default
+        var removed = 0
+        for name in try manager.contentsOfDirectory(atPath: directory.path)
+        where name.hasSuffix(".encodings") {
+            let encodings = directory.appendingPathComponent(name)
+            let archive = encodings.deletingPathExtension().appendingPathExtension("ndjson")
+            let hae = encodings.appendingPathComponent("batch.hae.json")
+            guard manager.fileExists(atPath: archive.path),
+                  manager.fileExists(atPath: hae.path)
+            else { continue }
+            try manager.removeItem(at: hae)
+            removed += 1
+        }
+        return removed
+    }
+
     /// Batch framing plus the counts and window the sidecars need, and not one sample.
     /// The wire body is already ordered by `(start, uuid)`, so the first and last
     /// quantity lines give the CSV window without sorting anything.

@@ -3594,6 +3594,51 @@ private func runUntilProcessExitSeam() async throws {
     #expect(names.contains { $0.hasPrefix("ohe1-quantity-") })
 }
 
+/// #303: settled batches are never sent again, so an earlier build's HAE files beside
+/// them go on the folder's first send. Files the app didn't write stay.
+@Test func localFileSinkRemovesEarlierBuildsHAEFilesBesideSettledBatches() async throws {
+    let manager = FileManager.default
+    let dir = manager.temporaryDirectory
+        .appendingPathComponent("ohe-legacy-hae-\(UUID().uuidString)")
+    try manager.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: dir) }
+    func encodingsDir(_ base: String, archive: Bool) throws -> URL {
+        let encodings = dir.appendingPathComponent("\(base).encodings")
+        try manager.createDirectory(at: encodings, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: encodings.appendingPathComponent("batch.hae.json"))
+        try Data("{}".utf8).write(to: encodings.appendingPathComponent("batch.json"))
+        if archive { try Data().write(to: dir.appendingPathComponent("\(base).ndjson")) }
+        return encodings
+    }
+    let settled = try encodingsDir("settled", archive: true)
+    let unrelated = try encodingsDir("not-ours", archive: false)
+    let userFile = dir.appendingPathComponent("batch.hae.json")
+    try Data("{}".utf8).write(to: userFile)
+
+    let (payload, batchID) = try writeMQTTPayload()
+    _ = try await LocalFileSink(directory: dir).send(fileHandle: payload.path, idempotencyKey: batchID)
+
+    #expect(!manager.fileExists(atPath: settled.appendingPathComponent("batch.hae.json").path))
+    #expect(manager.fileExists(atPath: settled.appendingPathComponent("batch.json").path))
+    #expect(manager.fileExists(atPath: unrelated.appendingPathComponent("batch.hae.json").path))
+    #expect(manager.fileExists(atPath: userFile.path))
+}
+
+@Test func removeLegacyHAESidecarsCountsOnlyArchivedBatches() throws {
+    let manager = FileManager.default
+    let dir = manager.temporaryDirectory
+        .appendingPathComponent("ohe-legacy-hae-count-\(UUID().uuidString)")
+    defer { try? manager.removeItem(at: dir) }
+    for (base, archive) in [("a", true), ("b", true), ("c", false)] {
+        let encodings = dir.appendingPathComponent("\(base).encodings")
+        try manager.createDirectory(at: encodings, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: encodings.appendingPathComponent("batch.hae.json"))
+        if archive { try Data().write(to: dir.appendingPathComponent("\(base).ndjson")) }
+    }
+    #expect(try NativeSidecars.removeLegacyHAESidecars(in: dir) == 2)
+    #expect(try NativeSidecars.removeLegacyHAESidecars(in: dir) == 0)
+}
+
 /// The streaming sidecar writers exist only to keep a full page out of memory, so they
 /// must emit what the in-memory encoders emitted. Byte equality is the whole contract:
 /// a silent divergence here would change an archive format nobody is watching.

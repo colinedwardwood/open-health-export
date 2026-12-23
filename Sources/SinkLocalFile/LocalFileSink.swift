@@ -5,6 +5,7 @@ import CoreDomain
 import EnginePorts
 import FileWriteKit
 import Foundation
+import Synchronization
 import WireFormat
 
 public enum LocalFileSinkError: Error, Equatable {
@@ -35,10 +36,27 @@ public struct LocalFileSink: DestinationSink, Sendable {
         }
         // #303: 1.0 has no screen that asks for the HAE loss acknowledgement.
         try? NativeSidecars.write(fromNDJSONAt: destination, beside: destination, haeLoss: nil)
+        Self.removeLegacyHAESidecarsOnce(in: directory)
         return DeliveryReceipt(
             batchID: idempotencyKey,
             accepted: try NativeWire.countRecords(at: destination),
             statusOnly: false
         )
+    }
+
+    /// Folders already swept for earlier builds' HAE files in this process.
+    private static let sweptFolders = Mutex<Set<String>>([])
+
+    /// #303: settled batches are never sent again, so the cleanup in `NativeSidecars.write`
+    /// never reaches their HAE files. Sweep each folder once per launch, on its first
+    /// send. A failed sweep is retried on the next send.
+    private static func removeLegacyHAESidecarsOnce(in directory: URL) {
+        let key = directory.standardizedFileURL.path
+        guard sweptFolders.withLock({ $0.insert(key).inserted }) else { return }
+        do {
+            try NativeSidecars.removeLegacyHAESidecars(in: directory)
+        } catch {
+            _ = sweptFolders.withLock { $0.remove(key) }
+        }
     }
 }
