@@ -11,14 +11,16 @@ private struct UncheckedDeclaration {
     let location: String
     let justified: Bool
     let storedVars: [String]
+    /// Stored vars readable from outside the type: their accessors can't take the lock.
+    let exposedVars: [String]
     let holdsLock: Bool
 }
 
 private let lockTypes = ["NSLock", "NSRecursiveLock", "Mutex<", "OSAllocatedUnfairLock", "DispatchQueue"]
 
 /// Words a justification uses: it names the lock or queue, or says the state is
-/// immutable or the wrapped type is thread-safe. "Unchecked" starts the stated reason.
-private let safetyWords = ["unchecked", "lock", "queue", "immutable", "thread-safe"]
+/// immutable or the wrapped type is thread-safe. Naming the annotation is not a reason.
+private let safetyWords = ["lock", "queue", "immutable", "thread-safe"]
 
 private func repoRoot() -> URL {
     URL(fileURLWithPath: #filePath)
@@ -75,9 +77,20 @@ private func uncheckedDeclarations() throws -> [UncheckedDeclaration] {
                 guard modifiers.allSatisfy({ $0.hasPrefix("private") || $0.hasPrefix("public")
                     || $0.hasPrefix("internal") || $0.hasPrefix("fileprivate") || $0 == "weak" })
                 else { return nil }
-                // A computed property opens a brace and has no initial value.
-                if member.hasSuffix("{"), !member.contains("=") { return nil }
+                // A computed property opens a brace with no initial value before it.
+                if let brace = member.firstIndex(of: "{"), !member[..<brace].contains("=") { return nil }
                 return String(member[range.upperBound...].prefix { $0.isLetter || $0.isNumber || $0 == "_" })
+            }
+            // `private(set)` still leaves the getter outside the lock. A private type's
+            // vars are only reached from its own file, which may lock around them.
+            let typeIsPrivate = line.contains("private ")
+            let exposedVars = typeIsPrivate ? [] : members.compactMap { member -> String? in
+                guard let range = member.range(of: "var ") else { return nil }
+                let name = String(member[range.upperBound...].prefix { $0.isLetter || $0.isNumber || $0 == "_" })
+                let modifiers = member[..<range.lowerBound].split(separator: " ")
+                let hidden = modifiers.contains { $0 == "private" || $0 == "fileprivate" }
+                    && !modifiers.contains { $0.hasPrefix("public") || $0.hasPrefix("internal") }
+                return storedVars.contains(name) && !hidden ? name : nil
             }
             let holdsLock = body.contains { line in lockTypes.contains { line.contains($0) } }
             let relative = file.path.replacingOccurrences(of: rootPath, with: "")
@@ -85,6 +98,7 @@ private func uncheckedDeclarations() throws -> [UncheckedDeclaration] {
                 location: "\(relative):\(index + 1)",
                 justified: justified,
                 storedVars: storedVars,
+                exposedVars: exposedVars,
                 holdsLock: holdsLock
             ))
         }
@@ -105,5 +119,9 @@ private func uncheckedDeclarations() throws -> [UncheckedDeclaration] {
         .filter { !$0.storedVars.isEmpty && !$0.holdsLock }
         .map { "\($0.location) \($0.storedVars)" }
     #expect(unguarded.isEmpty, "mutable state with no lock: \(unguarded)")
+    let exposed = declarations
+        .filter { !$0.exposedVars.isEmpty }
+        .map { "\($0.location) \($0.exposedVars)" }
+    #expect(exposed.isEmpty, "make these private and read them under the lock: \(exposed)")
 }
 #endif
