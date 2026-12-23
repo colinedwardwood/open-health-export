@@ -122,3 +122,16 @@ import Watchdog
         unreconstructed: ["https": .deviceLocked]
     ))
 }
+
+/// #311: onboarding offers the unlock only after a first export that sent data, not
+/// after one that failed, was held back or found nothing.
+@Test func onlyAPassThatSentDataCountsAsWorking() {
+    #expect(CombinedExportSummary.sentData([.success, .success]))
+    #expect(CombinedExportSummary.sentData([.success, .successNothingDue]))
+    #expect(!CombinedExportSummary.sentData([]))
+    #expect(!CombinedExportSummary.sentData([.successNothingDue]))
+    #expect(!CombinedExportSummary.sentData([.success, .failed]))
+    #expect(!CombinedExportSummary.sentData([.success, .blockedDeviceLocked]))
+    #expect(!CombinedExportSummary.sentData([.unknownAck]))
+    #expect(!CombinedExportSummary.sentData([.migrationPending]))
+}

@@ -8,6 +8,15 @@ public enum CombinedExportSummary {
         outcomes.filter { $0 == .success }.count
     }
 
+    /// #311: whether a pass sent data with nothing failing or held back, so onboarding
+    /// offers the unlock only after the first export has worked.
+    public static func sentData(_ outcomes: [RunOutcome.Kind]) -> Bool {
+        switch kind(outcomes) {
+        case .success, .partial: typesWithData(outcomes) > 0
+        default: false
+        }
+    }
+
     public static func kind(_ outcomes: [RunOutcome.Kind]) -> RunOutcome.Kind {
         guard !outcomes.isEmpty else { return .successNothingDue }
         if outcomes.contains(.failed) { return .failed }

@@ -430,7 +430,7 @@ private struct FirstExportStep: View {
             if model.exportSummary != nil {
                 PrimaryButton(title: "Done", identifier: "onboarding-done") { model.done() }
                 // #298: offered once, here, after it has worked. Done stays first.
-                if !store.state.isUnlocked {
+                if model.firstExportSentData, !store.state.isUnlocked {
                     UnlockBuyButton(store: store, prominent: false, identifier: "onboarding-unlock")
                 }
             } else if model.nothingCameBack {
