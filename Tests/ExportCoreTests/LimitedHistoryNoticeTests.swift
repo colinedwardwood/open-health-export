@@ -35,3 +35,10 @@ import Testing
     ))
     #expect(notice.detail.english.contains("read only recent history: 4 types from 2026-11-21. Nothing earlier"))
 }
+
+/// #254, Codex round 5: a limit on the blood-pressure pairing alone names the
+/// pairings, not the systolic and diastolic readings, which still export in full.
+@Test func aPairingOnlyLimitNamesThePairings() throws {
+    let notice = try #require(StatusNotices.limitedHistoryNotice([MetricID(rawValue: "blood_pressure"): "2026-11-20"]))
+    #expect(notice.detail.english.contains("read only recent history: Blood pressure pairings from 2026-11-20. Nothing earlier"))
+}

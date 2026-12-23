@@ -16,7 +16,10 @@ extension StatusNotices {
         let byDay = Dictionary(grouping: earliestDays, by: \.value)
         let groups = byDay.keys.sorted().map { day -> LocalizedCopy in
             let names = byDay[day, default: []]
-                .map { MetricCatalog.declaration(for: $0.key)?.displayName ?? $0.key.rawValue }
+                .map {
+                    MetricCatalog.declaration(for: $0.key)?.displayName
+                        ?? supplementalNames[$0.key.rawValue] ?? $0.key.rawValue
+                }
                 .sorted()
             let what: LocalizedCopy.Argument = names.count > namedPerDay
                 ? .copy(LocalizedCopy("%lld types", .number(names.count), singular: "1 type"))
@@ -39,4 +42,8 @@ extension StatusNotices {
     }
 
     static let namedPerDay = 3
+
+    /// Records the export reads alongside a catalogue type, with no declaration of
+    /// their own: the pairing of a systolic and a diastolic reading.
+    static let supplementalNames = ["blood_pressure": "Blood pressure pairings"]
 }

@@ -736,17 +736,21 @@ public enum HealthKitAuthorization {
     }
 
     public static func readTypes(for metrics: [MetricID]) -> Set<HKObjectType> {
-        Set(metrics.flatMap(readTypes(for:)))
+        Set(probeTypes(for: metrics).values)
     }
 
-    /// Every type one metric's export reads: its own type, plus the blood-pressure
-    /// correlation that pairs a systolic or diastolic reading.
-    static func readTypes(for metric: MetricID) -> [HKObjectType] {
-        var types = objectType(for: metric).map { [$0] } ?? []
-        if CorrelationConversion.isBloodPressureComponent(metric),
+    /// Every type an export of `metrics` reads, keyed by the metric its records carry:
+    /// each metric's own type, plus the blood-pressure correlation, whose pairing
+    /// records are exported as `blood_pressure` when systolic or diastolic is selected.
+    static func probeTypes(for metrics: [MetricID]) -> [MetricID: HKObjectType] {
+        var types = Dictionary(
+            metrics.compactMap { metric in objectType(for: metric).map { (metric, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
+        if metrics.contains(where: CorrelationConversion.isBloodPressureComponent),
            let pairing = HKCorrelationType.correlationType(forIdentifier: .bloodPressure)
         {
-            types.append(pairing)
+            types[CorrelationConversion.bloodPressureMetric] = pairing
         }
         return types
     }
@@ -765,30 +769,23 @@ public enum HealthKitAuthorization {
     ) async throws -> [MetricID: String] {
         guard HealthKitAvailability.isAvailable() else { return [:] }
         guard #available(iOS 27.0, macOS 27.0, *) else { return [:] }
-        // Probe every type the export reads, so a limit on a supplemental type (the
-        // blood-pressure pairing) is reported against the metrics that read it.
-        let types = Dictionary(
-            metrics.map { ($0, readTypes(for: $0)) }.filter { !$0.1.isEmpty },
-            uniquingKeysWith: { first, _ in first }
-        )
+        // Probe every type the export reads. A limit on the blood-pressure pairing is
+        // reported as its own `blood_pressure` entry: the systolic and diastolic
+        // readings themselves still export in full, only older pairings don't.
+        let types = probeTypes(for: metrics)
         guard !types.isEmpty else { return [:] }
-        let earliest = try await store.earliestAuthorizedSampleDate(
-            for: Set(types.values.joined())
-        )
+        let earliest = try await store.earliestAuthorizedSampleDate(for: Set(types.values))
         return limitedDays(types: types, earliest: earliest, context: context)
     }
 
-    /// Which selected metrics Health limits, and from which day in `context`'s zone.
-    /// A metric is limited if any type it reads is; the latest first day is the one
-    /// that holds for all of them. Types Health leaves out of `earliest` have full history.
+    /// Which selected types Health limits, and from which day in `context`'s zone.
+    /// Types Health leaves out of `earliest` have full history.
     static func limitedDays(
-        types: [MetricID: [HKObjectType]],
+        types: [MetricID: HKObjectType],
         earliest: [HKObjectType: Date],
         context: TemporalContext
     ) -> [MetricID: String] {
-        types.compactMapValues { types in
-            types.compactMap { earliest[$0] }.max().map(context.day(of:))
-        }
+        types.compactMapValues { type in earliest[type].map(context.day(of:)) }
     }
 
     public static func requestReadAccess(
