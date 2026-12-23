@@ -48,6 +48,9 @@ public struct ObserverRegistration: Sendable, Equatable {
 /// Each type registers on its own. One that cannot be resolved or registered is
 /// reported and the others keep their observers; resolving only quantity types used to
 /// throw on sleep, workouts or any category type and tear down every observer (#28).
+///
+/// Unchecked Sendable: `queries` and `started` are only touched under `lock`, and every
+/// other property is immutable.
 public final class HealthKitObserverCoordinator: @unchecked Sendable {
     public typealias WakeHandler = @Sendable (MetricID) async -> Void
     /// Asks the system to keep the app running and returns the call that lets it go.

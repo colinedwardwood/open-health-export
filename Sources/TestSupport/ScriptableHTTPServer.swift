@@ -11,6 +11,9 @@ import Glibc
 
 /// In-repo HTTP/1.1 loopback double (QA-10): programmable status, delay, headers, body,
 /// chunked transfer, redirect, Retry-After, and mid-body reset. No third-party server.
+///
+/// Unchecked Sendable: the scripts and recorded requests are only touched under `lock`,
+/// and the acceptor and port only under `lifecycle`.
 public final class ScriptableHTTPServer: @unchecked Sendable {
     public struct Request: Sendable, Equatable {
         public var method: String

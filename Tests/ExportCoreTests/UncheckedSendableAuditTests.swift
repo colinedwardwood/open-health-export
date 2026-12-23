@@ -16,6 +16,10 @@ private struct UncheckedDeclaration {
 
 private let lockTypes = ["NSLock", "NSRecursiveLock", "Mutex<", "OSAllocatedUnfairLock", "DispatchQueue"]
 
+/// Words a justification uses: it names the lock or queue, or says the state is
+/// immutable or the wrapped type is thread-safe. "Unchecked" starts the stated reason.
+private let safetyWords = ["unchecked", "lock", "queue", "immutable", "thread-safe"]
+
 private func repoRoot() -> URL {
     URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
@@ -47,8 +51,13 @@ private func uncheckedDeclarations() throws -> [UncheckedDeclaration] {
             while above >= 0, lines[above].trimmingCharacters(in: .whitespaces).hasPrefix("@") {
                 above -= 1
             }
-            let justified = above >= 0
-                && lines[above].trimmingCharacters(in: .whitespaces).hasPrefix("//")
+            // The comment block right above must say why it is safe, not merely exist.
+            var comment = ""
+            while above >= 0, lines[above].trimmingCharacters(in: .whitespaces).hasPrefix("//") {
+                comment = lines[above] + " " + comment
+                above -= 1
+            }
+            let justified = safetyWords.contains { comment.lowercased().contains($0) }
             // The body ends at the first closing brace back at the declaration's indent.
             let indent = indentation(line)
             var end = index + 1
@@ -91,7 +100,7 @@ private func uncheckedDeclarations() throws -> [UncheckedDeclaration] {
     #expect(declarations.count > 10, "the scan found too few declarations to be working")
     #expect(declarations.contains { !$0.storedVars.isEmpty }, "the scan found no stored vars to check")
     let unexplained = declarations.filter { !$0.justified }.map(\.location)
-    #expect(unexplained.isEmpty, "add a comment above each saying why it is safe: \(unexplained)")
+    #expect(unexplained.isEmpty, "add a comment above each saying why it is safe (\"Unchecked Sendable: ...\"): \(unexplained)")
     let unguarded = declarations
         .filter { !$0.storedVars.isEmpty && !$0.holdsLock }
         .map { "\($0.location) \($0.storedVars)" }

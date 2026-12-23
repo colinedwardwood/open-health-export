@@ -41,7 +41,8 @@ public enum LoopbackListener {
         return (fd, UInt16(bigEndian: UInt16(addr.sin_port)))
     }
 
-    /// The next client, or nil when `accept` fails or the client is already gone.
+    /// The next client, or nil when `accept` fails or the client is already gone. On a
+    /// nonblocking listener, nil also when no client is waiting (EAGAIN).
     /// A client that resets mid-response must not kill the test process with SIGPIPE
     /// (#271), so Darwin sets `SO_NOSIGPIPE` here. That fails with EINVAL on a
     /// connection the client reset before `accept` returned, which is closed and
@@ -53,6 +54,10 @@ public enum LoopbackListener {
         let client = Glibc.accept(listenFD, nil, nil)
         #endif
         guard client >= 0 else { return nil }
+        // Darwin hands out a client that inherits a nonblocking listener's O_NONBLOCK;
+        // handlers read and write it blocking.
+        let flags = fcntl(client, F_GETFL)
+        if flags >= 0, flags & O_NONBLOCK != 0 { _ = fcntl(client, F_SETFL, flags & ~O_NONBLOCK) }
         #if canImport(Darwin)
         var on: Int32 = 1
         guard setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
@@ -99,6 +104,10 @@ public final class LoopbackAcceptor: Sendable {
     /// Starts accepting on `fd` at once and owns it from then on. `handle` gets each
     /// connection on the accept thread, one at a time, and must not close it.
     public init(fd: Int32, name: String, handle: @escaping @Sendable (Int32) -> Void) {
+        // Nonblocking, so a connection that goes away between `poll` and `accept` makes
+        // `accept` fail with EAGAIN or ECONNABORTED instead of blocking past `stop`.
+        let flags = fcntl(fd, F_GETFL)
+        if flags >= 0 { _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK) }
         let state = state
         let thread = Thread {
             state.acceptLoop(fd, handle)
@@ -157,7 +166,8 @@ private final class AcceptState: @unchecked Sendable {
         guard !onAcceptThread else { return }
         // Every caller waits, not only the first, and passes the signal on, so each
         // `stop` returns only once the thread has ended. The thread wakes from `poll`
-        // at least every 100 ms to see `stopped`.
+        // at least every 100 ms to see `stopped`, and `accept` never blocks: the
+        // listener is nonblocking.
         ended.wait()
         ended.signal()
     }

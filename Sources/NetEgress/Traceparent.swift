@@ -66,6 +66,8 @@ public enum Traceparent {
 }
 
 /// Shared across HTTPSSink copies so a successful no-header retry disables later posts.
+///
+/// Unchecked Sendable: `enabled` is only touched under `lock`.
 public final class TraceparentEmission: @unchecked Sendable {
     private let lock = NSLock()
     private var enabled: Bool

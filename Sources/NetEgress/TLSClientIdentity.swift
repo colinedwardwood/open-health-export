@@ -7,6 +7,9 @@ import Security
 
 /// A user-supplied PKCS#12 identity for MQTTS client certificates.
 /// External keys are **not** Secure Enclave material (SEC-68).
+///
+/// Unchecked Sendable: `SecIdentity` is an immutable Security object that is safe to
+/// share across threads but isn't marked `Sendable`.
 public struct TLSClientIdentity: @unchecked Sendable {
     private static let importLock = NSLock()
     public let identity: SecIdentity
