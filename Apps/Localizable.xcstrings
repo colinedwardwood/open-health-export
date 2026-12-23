@@ -3203,17 +3203,6 @@
         }
       }
     },
-    "Exports are written as JSON Lines files. A folder in iCloud Drive syncs your health data to iCloud.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Exports are written as JSON Lines files. A folder in iCloud Drive syncs your health data to iCloud."
-          }
-        }
-      }
-    },
     "Files": {
       "extractionState": "manual",
       "localizations": {
@@ -5996,14 +5985,14 @@
         }
       }
     },
-    "A folder in Files on this phone or in iCloud Drive.": {
+    "A folder On My %@ in Files.": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A folder in Files on this phone or in iCloud Drive."
+            "value": "A folder On My %@ in Files."
           }
         }
       }
