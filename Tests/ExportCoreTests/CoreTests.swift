@@ -6352,7 +6352,9 @@ private struct AccessNotDeterminedDays: BoundedDayObservationSource {
         )
         try tx.appendJournal(event)
     }
-    #expect(try await store.transact { try $0.loadJournal() } == [event])
+    var stored = event
+    stored.journalID = 1
+    #expect(try await store.transact { try $0.loadJournal() } == [stored])
     try await store.wipe(atEpoch: 1_234)
     #expect(try await store.transact { try $0.loadCursor(metric: metric) } == nil)
     #expect(try await store.transact { try $0.pendingBatches() }.isEmpty)

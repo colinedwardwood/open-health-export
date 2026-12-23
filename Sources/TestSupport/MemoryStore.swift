@@ -8,6 +8,7 @@ import RunJournal
 
 public final class MemoryTransaction: StateTransaction {
     public var journal: [RunEvent] = []
+    private var lastJournalID: Int64 = 0
     public var ledger: [EgressEntry] = []
     public var cursors: [MetricID: CursorSnapshot] = [:]
     public var backfillCheckpoints: [String: Data] = [:]
@@ -293,6 +294,9 @@ public final class MemoryTransaction: StateTransaction {
     }
 
     public func appendJournal(_ event: RunEvent) throws {
+        var event = event
+        lastJournalID += 1
+        event.journalID = lastJournalID
         journal.append(event)
         // OBS-02: same policy as the SQLite store, so a test that passes here is not
         // passing because the in-memory double is more permissive.
@@ -329,9 +333,9 @@ public final class MemoryTransaction: StateTransaction {
         Array(journal.filter { $0.projectedAtEpoch == nil }.prefix(max(0, limit)))
     }
 
-    public func markJournalProjected(runIDs: [RunID], atEpoch: TimeInterval) throws {
-        let ids = Set(runIDs)
-        for index in journal.indices where ids.contains(journal[index].runID) {
+    public func markJournalProjected(journalIDs: [Int64], atEpoch: TimeInterval) throws {
+        let ids = Set(journalIDs)
+        for index in journal.indices where journal[index].journalID.map(ids.contains) == true {
             if journal[index].projectedAtEpoch == nil {
                 journal[index].projectedAtEpoch = atEpoch
             }
