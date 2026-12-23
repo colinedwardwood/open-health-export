@@ -6,9 +6,8 @@ import Testing
 
 /// keepmymetrics.com (#88, #214): the pages App Store Connect links to must exist,
 /// every internal link must resolve, and the only unfilled values must be the owner
-/// placeholders that `scripts/deploy-site.sh` refuses to publish.
-private let repoRoot = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+/// placeholders that `scripts/deploy-site.sh` fills from a values file outside git at deploy time.
+private let repoRoot = checkoutRoot
 private let site = repoRoot.appendingPathComponent("landing")
 
 private func pages() throws -> [URL] {
@@ -52,11 +51,11 @@ private func servedFile(for path: String) -> URL {
 
 @Test func theOnlyUnfilledValuesAreTheOwnerPlaceholders() throws {
     let known: Set<String> = [
-        "{{PUBLISHER_NAME}}", "{{SUPPORT_EMAIL}}", "{{EFFECTIVE_DATE}}", "{{POSTAL_ADDRESS_OR_REMOVE}}",
+        "{{PUBLISHER_NAME}}", "{{SUPPORT_EMAIL}}", "{{EFFECTIVE_DATE}}", "{{POSTAL_ADDRESS_OR_REMOVE}}", "{{APP_ID}}",
     ]
     let placeholder = try Regex(#"\{\{[^}]*\}\}"#)
     let deploy = try String(contentsOf: repoRoot.appendingPathComponent("scripts/deploy-site.sh"), encoding: .utf8)
-    #expect(deploy.contains(#"\{\{[A-Z_]+\}\}|idAPP_ID"#))
+    #expect(deploy.contains(#"grep -rnE '\{\{[A-Z_]+\}\}'"#))
     for page in try pages() {
         let html = try String(contentsOf: page, encoding: .utf8)
         for match in html.matches(of: placeholder) {
