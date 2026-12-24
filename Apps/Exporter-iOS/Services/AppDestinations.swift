@@ -222,6 +222,8 @@ struct StateStoreDestinationScopes: DestinationScopeStorage {
 
 /// #61: history a widened scope owes, kept as one small file beside the state store.
 /// It holds type identifiers and dates only.
+///
+/// Unchecked Sendable: `cached` is only touched under `lock`, and `root` is `@Sendable`.
 final class FilePendingBackfill: PendingBackfillStorage, @unchecked Sendable {
     private let root: @Sendable () throws -> URL
     private let lock = NSLock()

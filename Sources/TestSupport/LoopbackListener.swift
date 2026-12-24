@@ -41,7 +41,8 @@ public enum LoopbackListener {
         return (fd, UInt16(bigEndian: UInt16(addr.sin_port)))
     }
 
-    /// The next client, or nil when `accept` fails or the client is already gone.
+    /// The next client, or nil when `accept` fails or the client is already gone. On a
+    /// nonblocking listener, nil also when no client is waiting (EAGAIN).
     /// A client that resets mid-response must not kill the test process with SIGPIPE
     /// (#271), so Darwin sets `SO_NOSIGPIPE` here. That fails with EINVAL on a
     /// connection the client reset before `accept` returned, which is closed and
@@ -53,6 +54,10 @@ public enum LoopbackListener {
         let client = Glibc.accept(listenFD, nil, nil)
         #endif
         guard client >= 0 else { return nil }
+        // Darwin hands out a client that inherits a nonblocking listener's O_NONBLOCK;
+        // handlers read and write it blocking.
+        let flags = fcntl(client, F_GETFL)
+        if flags >= 0, flags & O_NONBLOCK != 0 { _ = fcntl(client, F_SETFL, flags & ~O_NONBLOCK) }
         #if canImport(Darwin)
         var on: Int32 = 1
         guard setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
@@ -78,6 +83,107 @@ public enum LoopbackListener {
                 sent += n
             }
             return true
+        }
+    }
+}
+
+/// One accept thread over one listening socket, for test servers (#118). A server makes
+/// a new acceptor for each `start`.
+///
+/// - The thread closes the listening socket itself, as the last thing it does, so no
+///   later `start` and no other test can be handed that descriptor number while the
+///   thread might still accept on it.
+/// - The acceptor owns each connection: `handle` reads and writes it, and the acceptor
+///   closes it afterwards. That lets `stop` shut down a connection mid-handle, so a
+///   handler blocked on the peer returns at once.
+/// - The thread holds only `AcceptState`, not the acceptor, so dropping the acceptor
+///   stops it.
+public final class LoopbackAcceptor: Sendable {
+    private let state = AcceptState()
+
+    /// Starts accepting on `fd` at once and owns it from then on. `handle` gets each
+    /// connection on the accept thread, one at a time, and must not close it.
+    public init(fd: Int32, name: String, handle: @escaping @Sendable (Int32) -> Void) {
+        // Nonblocking, so a connection that goes away between `poll` and `accept` makes
+        // `accept` fail with EAGAIN or ECONNABORTED instead of blocking past `stop`.
+        let flags = fcntl(fd, F_GETFL)
+        if flags >= 0 { _ = fcntl(fd, F_SETFL, flags | O_NONBLOCK) }
+        let state = state
+        let thread = Thread {
+            state.acceptLoop(fd, handle)
+            _ = close(fd)
+            state.finish()
+        }
+        thread.name = name
+        state.adopt(thread)
+        thread.start()
+    }
+
+    /// Whether the accept thread has not yet ended.
+    public var isRunning: Bool { state.isRunning }
+
+    /// Ends the accept thread: it interrupts the connection being handled, then
+    /// returns once the thread has ended and closed the socket. A handler is only
+    /// waited out while it isn't blocked on its connection, such as a scripted delay.
+    /// Called on the accept thread itself (a server freed by its own handler), it
+    /// only marks the acceptor stopped: the thread ends when that handler returns.
+    /// Any number of calls, from any threads at once, each return only after that.
+    public func stop() {
+        state.stop()
+    }
+
+    deinit { stop() }
+}
+
+/// `@unchecked Sendable`: every stored var is read and written under `lock`, by the
+/// accept thread and by whichever thread calls `stop`.
+private final class AcceptState: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stopped = false
+    private var running = true
+    private var client: Int32 = -1
+    private weak var thread: Thread?
+    private let ended = DispatchSemaphore(value: 0)
+
+    var isRunning: Bool { lock.withLock { running } }
+    private var isStopped: Bool { lock.withLock { stopped } }
+
+    func adopt(_ thread: Thread) { lock.withLock { self.thread = thread } }
+
+    func finish() {
+        lock.withLock { running = false }
+        ended.signal()
+    }
+
+    func stop() {
+        let onAcceptThread = lock.withLock {
+            // Still open: the accept thread closes it only after clearing `client`,
+            // under this lock.
+            if !stopped, client >= 0 { _ = shutdown(client, Int32(SHUT_RDWR)) }
+            stopped = true
+            return Thread.current == thread
+        }
+        guard !onAcceptThread else { return }
+        // Every caller waits, not only the first, and passes the signal on, so each
+        // `stop` returns only once the thread has ended. The thread wakes from `poll`
+        // at least every 100 ms to see `stopped`, and `accept` never blocks: the
+        // listener is nonblocking.
+        ended.wait()
+        ended.signal()
+    }
+
+    func acceptLoop(_ fd: Int32, _ handle: (Int32) -> Void) {
+        while !isStopped {
+            var ready = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            guard poll(&ready, 1, 100) > 0, !isStopped else { continue }
+            guard let accepted = LoopbackListener.accept(fd) else { continue }
+            let admitted = lock.withLock {
+                if !stopped { client = accepted }
+                return !stopped
+            }
+            if admitted { handle(accepted) }
+            lock.withLock { client = -1 }
+            _ = close(accepted)
         }
     }
 }

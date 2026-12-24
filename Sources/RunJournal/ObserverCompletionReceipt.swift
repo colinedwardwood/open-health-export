@@ -4,6 +4,8 @@
 import Foundation
 
 /// HK-11: an observer completion receipt is consumed at most once on every callback path.
+///
+/// Unchecked Sendable: `completion` is only touched under `lock`.
 public final class ObserverCompletionReceipt: @unchecked Sendable {
     private let lock = NSLock()
     private var completion: (() -> Void)?

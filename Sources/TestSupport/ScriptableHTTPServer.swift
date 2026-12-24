@@ -11,6 +11,9 @@ import Glibc
 
 /// In-repo HTTP/1.1 loopback double (QA-10): programmable status, delay, headers, body,
 /// chunked transfer, redirect, Retry-After, and mid-body reset. No third-party server.
+///
+/// Unchecked Sendable: the scripts and recorded requests are only touched under `lock`,
+/// and the acceptor and port only under `lifecycle`.
 public final class ScriptableHTTPServer: @unchecked Sendable {
     public struct Request: Sendable, Equatable {
         public var method: String
@@ -63,11 +66,27 @@ public final class ScriptableHTTPServer: @unchecked Sendable {
     private var queued: [Script] = []
     private var fallback = Script()
     private var recorded: [Request] = []
-    private var listenFD: Int32 = -1
-    private var acceptThread: Thread?
-    public private(set) var port: UInt16 = 0
+    private var acceptor: LoopbackAcceptor?
+    private var boundPort: UInt16 = 0
+    /// Held for the whole of each `start` and `stop`, so concurrent calls run one at
+    /// a time and `port` always belongs to the installed acceptor.
+    private let lifecycle = NSLock()
+
+    /// The port the current `start` listens on; 0 when stopped.
+    public var port: UInt16 {
+        lock.lock()
+        defer { lock.unlock() }
+        return boundPort
+    }
 
     public init() {}
+
+    /// Whether a `start` is accepting connections (#118).
+    public var isAccepting: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return acceptor?.isRunning ?? false
+    }
 
     public var origin: URL {
         URL(string: "http://127.0.0.1:\(port)")!
@@ -91,28 +110,36 @@ public final class ScriptableHTTPServer: @unchecked Sendable {
         return recorded
     }
 
+    /// Listens on a new port. A server already started stops its earlier socket first.
     public func start() throws {
+        lifecycle.lock()
+        defer { lifecycle.unlock() }
+        stopLocked()
         guard let (fd, bound) = LoopbackListener.open() else { throw ScriptableHTTPError.bind }
-        port = bound
-        listenFD = fd
-        let thread = Thread { [weak self] in
-            self?.acceptLoop()
+        let accepting = LoopbackAcceptor(fd: fd, name: "ohe.scriptable-http") { [weak self] client in
+            self?.serve(client: client)
         }
-        thread.name = "ohe.scriptable-http"
-        acceptThread = thread
-        thread.start()
+        lock.lock()
+        acceptor = accepting
+        boundPort = bound
+        lock.unlock()
     }
 
+    /// Returns once the accept thread has ended and the socket is closed.
     public func stop() {
-        let fd = listenFD
-        listenFD = -1
-        if fd >= 0 {
-            POSIXSockets.shutdown(fd)
-            POSIXSockets.close(fd)
-        }
-        acceptThread?.cancel()
-        acceptThread = nil
-        port = 0
+        lifecycle.lock()
+        defer { lifecycle.unlock() }
+        stopLocked()
+    }
+
+    /// Caller holds `lifecycle`.
+    private func stopLocked() {
+        lock.lock()
+        let stopping = acceptor
+        acceptor = nil
+        boundPort = 0
+        lock.unlock()
+        stopping?.stop()
     }
 
     deinit {
@@ -132,33 +159,27 @@ public final class ScriptableHTTPServer: @unchecked Sendable {
         lock.unlock()
     }
 
-    private func acceptLoop() {
-        while listenFD >= 0 {
-            guard let client = LoopbackListener.accept(listenFD) else {
-                if listenFD < 0 { return }
-                continue
-            }
-            var timeout = timeval(tv_sec: 15, tv_usec: 0)
-            _ = setsockopt(
-                client,
-                SOL_SOCKET,
-                SO_RCVTIMEO,
-                &timeout,
-                socklen_t(MemoryLayout<timeval>.size)
-            )
-            _ = setsockopt(
-                client,
-                SOL_SOCKET,
-                SO_SNDTIMEO,
-                &timeout,
-                socklen_t(MemoryLayout<timeval>.size)
-            )
-            handle(client: client)
-        }
+    private func serve(client: Int32) {
+        var timeout = timeval(tv_sec: 15, tv_usec: 0)
+        _ = setsockopt(
+            client,
+            SOL_SOCKET,
+            SO_RCVTIMEO,
+            &timeout,
+            socklen_t(MemoryLayout<timeval>.size)
+        )
+        _ = setsockopt(
+            client,
+            SOL_SOCKET,
+            SO_SNDTIMEO,
+            &timeout,
+            socklen_t(MemoryLayout<timeval>.size)
+        )
+        handle(client: client)
     }
 
+    /// The acceptor closes `fd` once this returns.
     private func handle(client fd: Int32) {
-        defer { POSIXSockets.close(fd) }
         do {
             let request = try readRequest(fd: fd)
             record(request)
@@ -296,14 +317,6 @@ private enum HTTPStatus {
 }
 
 private enum POSIXSockets {
-    static func close(_ fd: Int32) {
-        #if canImport(Darwin)
-        _ = Darwin.close(fd)
-        #else
-        _ = Glibc.close(fd)
-        #endif
-    }
-
     static func shutdown(_ fd: Int32) {
         #if canImport(Darwin)
         _ = Darwin.shutdown(fd, SHUT_RDWR)

@@ -13,6 +13,7 @@ import StorageSQLite
 /// which means its schema is already current, so later callers that may migrate lose
 /// nothing by sharing it.
 enum StateStoreHost {
+    /// `stores` is only touched under `lock`.
     private final class Cache: @unchecked Sendable {
         let lock = NSLock()
         var stores: [String: SQLiteStateStore] = [:]
