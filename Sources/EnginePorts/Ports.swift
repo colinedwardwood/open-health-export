@@ -603,6 +603,9 @@ public struct RunEvent: Sendable, Equatable {
     public var errorClass: String?
     public var projectedAtEpoch: TimeInterval?
     public var facts: RunHistoryFacts
+    /// The journal row's own key. Every run of one type shares `run-<metric>`, so this
+    /// is what tells one run's row from the next (#319). Nil until the row is stored.
+    public var journalID: Int64?
 
     public init(
         runID: RunID,
@@ -615,7 +618,8 @@ public struct RunEvent: Sendable, Equatable {
         wallTimeEpoch: TimeInterval = 0,
         errorClass: String? = nil,
         projectedAtEpoch: TimeInterval? = nil,
-        facts: RunHistoryFacts = .empty
+        facts: RunHistoryFacts = .empty,
+        journalID: Int64? = nil
     ) {
         self.runID = runID
         self.outcomeKind = outcomeKind
@@ -628,6 +632,7 @@ public struct RunEvent: Sendable, Equatable {
         self.errorClass = errorClass
         self.projectedAtEpoch = projectedAtEpoch
         self.facts = facts
+        self.journalID = journalID
     }
 
     public var isProblemOutcome: Bool {
@@ -853,7 +858,8 @@ public protocol StateTransaction: AnyObject {
     /// `maximumRuns`. Returns how many rows went, so a caller can assert it happened.
     func pruneJournal(sinceEpoch: TimeInterval, maximumRuns: Int) throws -> Int
     func unprojectedJournal(limit: Int) throws -> [RunEvent]
-    func markJournalProjected(runIDs: [RunID], atEpoch: TimeInterval) throws
+    /// By journal row, not run ID: every run of one type shares `run-<metric>` (#319).
+    func markJournalProjected(journalIDs: [Int64], atEpoch: TimeInterval) throws
     func appendLedger(_ entry: EgressEntry) throws
     func loadLedger() throws -> [EgressEntry]
     func upsertCensus(_ row: CensusRow) throws

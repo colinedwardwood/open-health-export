@@ -5,6 +5,7 @@ import AppServices
 import CoreDomain
 import EnginePorts
 import Foundation
+import TestSupport
 import Testing
 
 private func event(
@@ -90,4 +91,15 @@ private func event(
     let events = [event("a", .success, at: 1), event("b", .success, at: 2)]
     #expect(HistoryPresentation.emptyCopy(events, filter: .problems).english == "No problems in the last 90 days. 2 runs delivered.")
     #expect(HistoryPresentation.emptyCopy([], filter: .problems).english == RunHistoryDetail.emptyStateCopy)
+}
+
+@Test func everyExportOfOneTypeToOneDestinationIsItsOwnHistoryRow() throws {
+    // #319: every run of a type shares `run-<metric>`, so a second export used to
+    // reuse the first row's ID. The journal's own row key tells them apart.
+    let store = MemoryTransaction()
+    for epoch: TimeInterval in [10, 20, 20] {
+        try store.appendJournal(event("run-heartRate", .success, at: epoch, records: 3))
+    }
+    let ids = HistoryPresentation.rows(store.journal, filter: .all).map(\.id)
+    #expect(Set(ids).count == 3)
 }

@@ -74,7 +74,9 @@ public enum HistoryPresentation {
             .map(\.displayName)
         let note = notice(event)
         return HistoryRow(
-            id: "\(event.runID.rawValue)-\(event.outcomeKind)-\(event.facts.destinationID ?? "")-\(event.facts.metric ?? "")",
+            // The journal row's key: every run of one type shares its run ID (#319).
+            id: event.journalID.map { "journal-\($0)" }
+                ?? "\(event.runID.rawValue)-\(event.outcomeKind)-\(event.facts.destinationID ?? "")-\(event.facts.metric ?? "")",
             epoch: event.wallTimeEpoch,
             destinationID: destinationID,
             destination: destinationID.map(DestinationRepository.label) ?? "All destinations",

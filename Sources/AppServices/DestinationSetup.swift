@@ -36,7 +36,8 @@ public enum DestinationKind: String, Sendable, Hashable, CaseIterable, Identifia
     /// What the person needs before they start, in one line.
     public var requirement: LocalizedCopy {
         switch self {
-        case .files: "A folder in Files on this phone or in iCloud Drive."
+        // Not iCloud Drive: Files refuses folders there (#205, #299).
+        case .files: LocalizedCopy("A folder On My %@ in Files.", .text(DeviceNoun.current))
         case .https: "An HTTPS address you control, and a token if it needs one."
         case .homeAssistantWebhook: "Your Home Assistant address and a webhook automation."
         case .mqtt: "Your MQTT broker, such as the Mosquitto add-on, and its login."

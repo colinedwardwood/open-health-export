@@ -5,6 +5,9 @@ name: performance-baselines
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: performance-baselines-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
