@@ -54,7 +54,7 @@ public struct LocalFileSink: DestinationSink, Sendable {
         let key = directory.standardizedFileURL.path
         guard sweptFolders.withLock({ $0.insert(key).inserted }) else { return }
         do {
-            try NativeSidecars.removeLegacyHAESidecars(in: directory)
+            try LegacyHAESweep.run(in: directory)
         } catch {
             _ = sweptFolders.withLock { $0.remove(key) }
         }

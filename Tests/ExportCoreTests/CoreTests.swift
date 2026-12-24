@@ -3645,7 +3645,7 @@ private func writeLegacyHAEBatch(
 }
 
 /// A symlinked `.encodings` folder could point outside the chosen folder: never followed.
-@Test func removeLegacyHAESidecarsSkipsSymlinkedEncodings() throws {
+@Test func legacyHAESweepSkipsSymlinkedEncodings() throws {
     let manager = FileManager.default
     let root = manager.temporaryDirectory
         .appendingPathComponent("ohe-legacy-hae-link-\(UUID().uuidString)")
@@ -3664,11 +3664,11 @@ private func writeLegacyHAEBatch(
         at: dir.appendingPathComponent("\(name).encodings"),
         withDestinationURL: target.deletingLastPathComponent()
     )
-    #expect(try NativeSidecars.removeLegacyHAESidecars(in: dir) == 0)
+    #expect(try LegacyHAESweep.run(in: dir) == 0)
     #expect(manager.fileExists(atPath: target.path))
 }
 
-@Test func removeLegacyHAESidecarsCountsOnlyTheAppsBatches() throws {
+@Test func legacyHAESweepCountsOnlyTheAppsBatches() throws {
     let manager = FileManager.default
     let dir = manager.temporaryDirectory
         .appendingPathComponent("ohe-legacy-hae-count-\(UUID().uuidString)")
@@ -3677,12 +3677,12 @@ private func writeLegacyHAEBatch(
     _ = try writeLegacyHAEBatch(in: dir, name: UUID().uuidString.lowercased())
     _ = try writeLegacyHAEBatch(in: dir, name: UUID().uuidString.lowercased())
     _ = try writeLegacyHAEBatch(in: dir, name: "notes")
-    #expect(try NativeSidecars.removeLegacyHAESidecars(in: dir) == 2)
-    #expect(try NativeSidecars.removeLegacyHAESidecars(in: dir) == 0)
+    #expect(try LegacyHAESweep.run(in: dir) == 2)
+    #expect(try LegacyHAESweep.run(in: dir) == 0)
 }
 
 /// One file that can't be removed doesn't stop the rest, and the sweep reports it.
-@Test func removeLegacyHAESidecarsKeepsGoingPastAFailure() throws {
+@Test func legacyHAESweepKeepsGoingPastAFailure() throws {
     guard getuid() != 0 else { return } // root ignores the read-only folder
     let manager = FileManager.default
     let dir = manager.temporaryDirectory
@@ -3696,11 +3696,32 @@ private func writeLegacyHAEBatch(
         try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
         try? manager.removeItem(at: dir)
     }
-    #expect(throws: NativeSidecars.LegacyHAESweepIncomplete(removed: 1, failed: 1)) {
-        try NativeSidecars.removeLegacyHAESidecars(in: dir)
+    #expect(throws: LegacyHAESweep.Incomplete(removed: 1, failed: 1)) {
+        try LegacyHAESweep.run(in: dir)
     }
     #expect(manager.fileExists(atPath: stuck.path))
     #expect(!manager.fileExists(atPath: free.path))
+}
+
+/// An archive that can't be read is a failure to retry, not a file to skip for good.
+@Test func legacyHAESweepReportsAnUnreadableArchive() throws {
+    guard getuid() != 0 else { return } // root reads it anyway
+    let manager = FileManager.default
+    let dir = manager.temporaryDirectory
+        .appendingPathComponent("ohe-legacy-hae-unreadable-\(UUID().uuidString)")
+    try manager.createDirectory(at: dir, withIntermediateDirectories: true)
+    let name = UUID().uuidString.lowercased()
+    let hae = try writeLegacyHAEBatch(in: dir, name: name)
+    let archive = dir.appendingPathComponent("\(name).ndjson")
+    try manager.setAttributes([.posixPermissions: 0o000], ofItemAtPath: archive.path)
+    defer {
+        try? manager.setAttributes([.posixPermissions: 0o644], ofItemAtPath: archive.path)
+        try? manager.removeItem(at: dir)
+    }
+    #expect(throws: LegacyHAESweep.Incomplete(removed: 0, failed: 1)) {
+        try LegacyHAESweep.run(in: dir)
+    }
+    #expect(manager.fileExists(atPath: hae.path))
 }
 
 /// The streaming sidecar writers exist only to keep a full page out of memory, so they
