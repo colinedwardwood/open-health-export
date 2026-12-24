@@ -30,6 +30,8 @@ final class OnboardingModel {
     private(set) var work: Work = .idle
     private(set) var exportProgress: Double = 0
     private(set) var exportSummary: String?
+    /// Whether the first export sent data; only then is the unlock offered (#298).
+    private(set) var firstExportSentData = false
     /// The first export ran but Health returned nothing for the chosen types.
     private(set) var nothingCameBack = false
     /// Back on the types screen from an empty first export; continuing saves the new
@@ -172,13 +174,14 @@ final class OnboardingModel {
         work = .running("Exporting…")
         exportProgress = 0
         do {
-            let lines = try await AppExport.service.runOnePageEachMetric(trigger: .manual) { current, total in
+            let pass = try await AppExport.service.runOnePagePass(trigger: .manual) { current, total in
                 await MainActor.run {
                     self.exportProgress = total > 0 ? Double(current) / Double(total) : 0
                 }
             }
             exportProgress = 1
-            let summary = lines.first ?? "Your first export is in the folder."
+            firstExportSentData = CombinedExportSummary.sentData(pass.kinds)
+            let summary = pass.lines.first ?? "Your first export is in the folder."
             nothingCameBack = summary == CombinedExportSummary.copy([.successNothingDue])
             exportSummary = nothingCameBack ? nil : summary
             work = .idle

@@ -13,7 +13,8 @@ public struct ResolvedSecurityScopedBookmark: Sendable {
     public let isStale: Bool
 }
 
-public final class SecurityScopedAccess: @unchecked Sendable {
+/// Holds a security-scoped grant open for its lifetime and ends it in `deinit`.
+public final class SecurityScopedAccess: Sendable {
     public let url: URL
     private let active: Bool
 

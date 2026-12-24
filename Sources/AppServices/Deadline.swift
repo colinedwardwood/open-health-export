@@ -31,6 +31,8 @@ public enum Deadline {
 private let timerQueue = DispatchQueue(label: "Deadline.timer")
 
 /// Resumes a continuation the first time it is called, from whichever task gets there first.
+///
+/// Unchecked Sendable: `continuation` is only touched under `lock`.
 private final class ResumeOnce: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Void, Never>?

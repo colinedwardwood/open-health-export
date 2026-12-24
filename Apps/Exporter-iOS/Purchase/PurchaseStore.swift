@@ -21,7 +21,13 @@ final class PurchaseStore {
     private(set) var purchasing = false
     private(set) var message: String?
 
+    /// The App Store's localized price, once StoreKit has answered.
+    var displayPrice: String? { product?.displayPrice }
+
     @ObservationIgnored private var updates: Task<Void, Never>?
+    /// The one product request in flight. Buy and the screen's `.task` both await it,
+    /// so a second request can't finish later and overwrite the first's answer.
+    @ObservationIgnored private var productLoad: Task<Product?, Never>?
 
     private init() {
         state = Self.cachedState()
@@ -104,16 +110,32 @@ final class PurchaseStore {
 
     func loadProduct() async {
         guard Self.isStoreBuild, product == nil else { return }
-        product = try? await Product.products(for: [Self.productID]).first
+        let load: Task<Product?, Never>
+        if let productLoad {
+            load = productLoad
+        } else {
+            load = Task { try? await Product.products(for: [Self.productID]).first }
+            productLoad = load
+        }
+        let loaded = await load.value
+        // Only the first awaiter to finish clears the request; a nil answer is kept
+        // out of `product` so a later call asks StoreKit again.
+        if productLoad == load { productLoad = nil }
+        if product == nil, let loaded { product = loaded }
     }
 
     func purchase() async {
+        // One purchase at a time. Set before the first await, so a second tap (or a
+        // second Buy button) sees it and Buy is disabled before StoreKit is asked.
+        guard !purchasing else { return }
+        purchasing = true
+        defer { purchasing = false }
+        // A screen can offer Buy before anything has asked StoreKit for the product.
+        await loadProduct()
         guard let product else {
             message = "The App Store isn't reachable right now. Try again in a moment."
             return
         }
-        purchasing = true
-        defer { purchasing = false }
         do {
             switch try await product.purchase() {
             case let .success(.verified(transaction)):

@@ -66,10 +66,15 @@ public enum Traceparent {
 }
 
 /// Shared across HTTPSSink copies so a successful no-header retry disables later posts.
+///
+/// Unchecked Sendable: `enabled` and `disabledByRetry` are only touched under `lock`.
 public final class TraceparentEmission: @unchecked Sendable {
     private let lock = NSLock()
     private var enabled: Bool
-    public private(set) var autoDisabled = false
+    private var disabledByRetry = false
+
+    /// Whether a no-header retry succeeded and turned the header off.
+    public var autoDisabled: Bool { lock.withLock { disabledByRetry } }
 
     public init(enabled: Bool) {
         self.enabled = enabled
@@ -85,7 +90,7 @@ public final class TraceparentEmission: @unchecked Sendable {
     public func noteAutoDisabled() {
         lock.lock()
         enabled = false
-        autoDisabled = true
+        disabledByRetry = true
         lock.unlock()
     }
 }

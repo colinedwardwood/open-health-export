@@ -53,6 +53,8 @@ final class BackgroundAssertion {
 
 /// #208: background time for one observer wake, begun on HealthKit's callback thread
 /// before the delivery is acknowledged, and ended once its export task has run.
+///
+/// Unchecked Sendable: `identifier` is only touched under `lock`.
 final class ObserverWakeHold: @unchecked Sendable {
     private let lock = NSLock()
     private var identifier = UIBackgroundTaskIdentifier.invalid
