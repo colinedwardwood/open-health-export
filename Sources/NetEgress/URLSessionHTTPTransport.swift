@@ -18,6 +18,9 @@ import Security
 /// uncaught exception, and settling a background upload after relaunch needs
 /// delegate-driven bookkeeping this transport does not have (#27, #109). The app
 /// holds a background-task assertion around each request instead.
+///
+/// Unchecked Sendable: every stored property is an immutable `let`; `URLSession` is
+/// documented as thread-safe and the resolver and pin are `Sendable`.
 public final class URLSessionHTTPTransport: HTTPTransport, @unchecked Sendable {
     private let session: URLSession
     private let resolver: any AddressResolver
@@ -112,6 +115,9 @@ public final class URLSessionHTTPTransport: HTTPTransport, @unchecked Sendable {
 
 /// Redirects are not followed: a 3xx host is not re-checked against the allowlist (T-04).
 /// Server trust follows the pin when one exists, otherwise R-31 TOFU.
+///
+/// Unchecked Sendable: an `NSObject` subclass the compiler can't check, whose stored
+/// properties are immutable `Sendable` values.
 final class HTTPSessionDelegate: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecked Sendable {
     let pin: PinRecord?
     let resolver: any AddressResolver

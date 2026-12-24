@@ -676,6 +676,8 @@ public enum HealthKitSourceError: Error, Sendable, LocalizedError {
                 return DestinationSendError.deviceLocked
             case .errorHealthDataRestricted, .errorNotPermissibleForGuestUserMode:
                 return DestinationSendError.healthDataRestricted
+            case .errorAuthorizationNotDetermined:
+                return SourceAccessNotDetermined()
             default:
                 break
             }
@@ -834,6 +836,9 @@ public struct HealthKitQueryWindow: Sendable, Equatable {
 }
 
 /// Routes each metric to the HealthKit sample family that owns its anchored query.
+///
+/// Unchecked because `HKHealthStore` is not marked `Sendable`; Apple documents it as
+/// thread-safe, and every other property is an immutable value.
 public final class HealthKitAnchoredSource: SampleSource, @unchecked Sendable {
     private let store: HKHealthStore
     private let context: TemporalContext
@@ -896,6 +901,8 @@ public final class HealthKitAnchoredSource: SampleSource, @unchecked Sendable {
     }
 }
 
+/// Unchecked because `HKHealthStore` is not marked `Sendable`; Apple documents it as
+/// thread-safe, and every other property is an immutable value.
 public final class HealthKitStructuredSource: SampleSource, @unchecked Sendable {
     private let store: HKHealthStore
     private let context: TemporalContext
@@ -1001,6 +1008,8 @@ public final class HealthKitStructuredSource: SampleSource, @unchecked Sendable 
     }
 }
 
+/// Unchecked because `HKHealthStore` is not marked `Sendable`; Apple documents it as
+/// thread-safe, and every other property is an immutable value.
 public final class HealthKitSampleSource: SampleSource, @unchecked Sendable {
     private let store: HKHealthStore
     private let context: TemporalContext
@@ -1143,6 +1152,8 @@ public final class HealthKitSampleSource: SampleSource, @unchecked Sendable {
     }
 }
 
+/// Unchecked because `HKHealthStore` is not marked `Sendable`; Apple documents it as
+/// thread-safe, and every other property is an immutable value.
 public final class HealthKitCategorySource: SampleSource, @unchecked Sendable {
     private let store: HKHealthStore
     private let context: TemporalContext
@@ -1223,6 +1234,9 @@ public final class HealthKitCategorySource: SampleSource, @unchecked Sendable {
 /// Unused by selectable metrics. Blood pressure pairing rides on component
 /// quantity pages via `HKCorrelationQuery` so the correlation type is never
 /// an anchored export cursor (ADR-6).
+///
+/// Unchecked because `HKHealthStore` is not marked `Sendable`; Apple documents it as
+/// thread-safe, and every other property is an immutable value.
 public final class HealthKitCorrelationSource: SampleSource, @unchecked Sendable {
     private let store: HKHealthStore
     private let context: TemporalContext
@@ -1303,6 +1317,9 @@ public final class HealthKitCorrelationSource: SampleSource, @unchecked Sendable
 }
 
 /// Date-ranged R-08 source. Sweep anchors are throwaway values and never escape this adapter.
+///
+/// Unchecked because `HKHealthStore` is not marked `Sendable`; Apple documents it as
+/// thread-safe, and every other property is an immutable value.
 public final class HealthKitDayObservationSource: BoundedDayObservationSource, @unchecked Sendable {
     private let store: HKHealthStore
     private let context: TemporalContext
@@ -1494,6 +1511,9 @@ enum StatisticsConversion {
 }
 
 /// Canonical de-duplicated daily totals for the catalogue's R-80 exception list.
+///
+/// Unchecked because `HKHealthStore` is not marked `Sendable`; Apple documents it as
+/// thread-safe, and every other property is an immutable value.
 public final class HealthKitStatisticsSource: StatisticsSource, @unchecked Sendable {
     private let store: HKHealthStore
     private let context: TemporalContext

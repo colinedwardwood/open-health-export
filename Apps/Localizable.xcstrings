@@ -26,6 +26,30 @@
         }
       }
     },
+    "Free: Export now and the Control Centre button. A one-time unlock adds automatic exports and Shortcuts.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free: Export now and the Control Centre button. A one-time unlock adds automatic exports and Shortcuts."
+          }
+        }
+      }
+    },
+    "Free: Export now and the Control Centre button. A one-time unlock for %@ adds automatic exports and Shortcuts.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free: Export now and the Control Centre button. A one-time unlock for %@ adds automatic exports and Shortcuts."
+          }
+        }
+      }
+    },
     "Use %@ instead": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
@@ -3203,17 +3227,6 @@
         }
       }
     },
-    "Exports are written as JSON Lines files. A folder in iCloud Drive syncs your health data to iCloud.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Exports are written as JSON Lines files. A folder in iCloud Drive syncs your health data to iCloud."
-          }
-        }
-      }
-    },
     "Files": {
       "extractionState": "manual",
       "localizations": {
@@ -5996,14 +6009,14 @@
         }
       }
     },
-    "A folder in Files on this phone or in iCloud Drive.": {
+    "A folder On My %@ in Files.": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A folder in Files on this phone or in iCloud Drive."
+            "value": "A folder On My %@ in Files."
           }
         }
       }
@@ -6930,6 +6943,30 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing more is sent here. Its saved password, token or certificate is deleted from this device. Data already sent stays where it is."
+          }
+        }
+      }
+    },
+    "Background exports happen when iOS allows. Export now, the Control Centre button or a Shortcut runs one when you choose.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background exports happen when iOS allows. Export now, the Control Centre button or a Shortcut runs one when you choose."
+          }
+        }
+      }
+    },
+    "With the unlock, background exports happen when iOS allows. Export now or the Control Centre button runs one when you choose.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With the unlock, background exports happen when iOS allows. Export now or the Control Centre button runs one when you choose."
           }
         }
       }

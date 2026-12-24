@@ -113,7 +113,14 @@ public struct ReconcileSweep: Sendable {
         guard let bounded = observations as? any BoundedDayObservationSource else {
             throw ReconcileSweepError.fullHistoryRangeUnavailable
         }
-        guard let available = try await bounded.availableDayRange(metric: metric) else {
+        let range: ClosedRange<String>?
+        do {
+            range = try await bounded.availableDayRange(metric: metric)
+        } catch is SourceAccessNotDetermined {
+            // As a day read below: nothing due (#296).
+            return try await gated { try await recordWithoutReceipt(RunTally(nothingDue: true)) }
+        }
+        guard let available = range else {
             return try await run(days: [], throughDay: throughDay, reason: "full_reconcile")
         }
         let endDay = min(available.upperBound, throughDay)
@@ -164,7 +171,8 @@ public struct ReconcileSweep: Sendable {
             days: days,
             throughDay: days.max() ?? temporal.day(of: clock.now()),
             reason: "backfill",
-            includeRaw: mode == .raw
+            includeRaw: mode == .raw,
+            pausesWithoutAccess: true
         )
     }
 
@@ -174,50 +182,54 @@ public struct ReconcileSweep: Sendable {
         days: [String],
         throughDay: String,
         reason: String,
-        includeRaw: Bool = true
+        includeRaw: Bool = true,
+        pausesWithoutAccess: Bool = false
     ) async throws -> RunOutcome {
-        try await MetricRunGate.shared.holding(metric) {
-            try await DayZone.ifPinned(temporal, in: store) {
-                try await runHoldingGate(
-                    days: days,
-                    throughDay: throughDay,
-                    reason: reason,
-                    includeRaw: includeRaw
-                )
-            }
+        try await gated {
+            try await runHoldingGate(
+                days: days,
+                throughDay: throughDay,
+                reason: reason,
+                includeRaw: includeRaw,
+                pausesWithoutAccess: pausesWithoutAccess
+            )
         }
+    }
+
+    private func gated(_ body: () async throws -> RunOutcome) async throws -> RunOutcome {
+        try await MetricRunGate.shared.holding(metric) {
+            try await DayZone.ifPinned(temporal, in: store) { try await body() }
+        }
+    }
+
+    private func recordWithoutReceipt(_ tally: RunTally) async throws -> RunOutcome {
+        let outcome = RunOutcome.derive(from: tally)
+        try await record(outcome: outcome, tally: tally, receipt: nil)
+        return outcome
     }
 
     private func runHoldingGate(
         days: [String],
         throughDay: String,
         reason: String,
-        includeRaw: Bool
+        includeRaw: Bool,
+        pausesWithoutAccess: Bool
     ) async throws -> RunOutcome {
         if deferForLowPower {
-            let tally = RunTally(
+            return try await recordWithoutReceipt(RunTally(
                 failed: 1,
                 terminalError: .lowPowerMode,
                 partialCause: ErrorClass.lowPowerMode.rawValue
-            )
-            let outcome = RunOutcome.derive(from: tally)
-            try await record(outcome: outcome, tally: tally, receipt: nil)
-            return outcome
+            ))
         }
         // Characteristics have no samples, and other non-quantity types have no day
         // reader, so there is nothing a day-by-day sweep can rebuild for them.
         if MetricCatalog.isCharacteristic(metric) || !readsByDay {
-            let tally = RunTally(nothingDue: true)
-            let outcome = RunOutcome.derive(from: tally)
-            try await record(outcome: outcome, tally: tally, receipt: nil)
-            return outcome
+            return try await recordWithoutReceipt(RunTally(nothingDue: true))
         }
         let owed = try owedDestinations()
         if owed.isEmpty {
-            let tally = RunTally(nothingDue: true)
-            let outcome = RunOutcome.derive(from: tally)
-            try await record(outcome: outcome, tally: tally, receipt: nil)
-            return outcome
+            return try await recordWithoutReceipt(RunTally(nothingDue: true))
         }
         // The union of what the sinks asked for: one read covers all of them, and
         // each sink's own window is applied again when its payload is projected.
@@ -227,14 +239,11 @@ public struct ReconcileSweep: Sendable {
         }
         if let status = try await store.transact({ try $0.loadTypeStatus(metric: metric) }),
            status.disabled {
-            let tally = RunTally(
+            return try await recordWithoutReceipt(RunTally(
                 failed: 1,
                 terminalError: .internalFault,
                 partialCause: "types_purged"
-            )
-            let outcome = RunOutcome.derive(from: tally)
-            try await record(outcome: outcome, tally: tally, receipt: nil)
-            return outcome
+            ))
         }
 
         let isCategory = MetricCatalog.declaration(for: metric)?.isCategory == true
@@ -245,37 +254,44 @@ public struct ReconcileSweep: Sendable {
         var tombstones: [TombstoneRecord] = []
         // Days a sample moved off: their totals drop it, though no tombstone goes out.
         var movedFromDays: Set<String> = []
-        for day in permittedDays {
-            let observed = isCategory
-                ? []
-                : try await observations.samples(metric: metric, day: day)
-            let observedDay = isCategory
-                ? try await observations.categories(metric: metric, day: day)
-                : []
-            observedSamples.append(contentsOf: observed)
-            observedCategories.append(contentsOf: observedDay)
-            let plan = try await store.transact { tx in
-                ReconcilePlanner.planDay(
-                    metric: metric,
-                    day: day,
-                    stored: try tx.loadCensus(metric: metric, day: day),
-                    indexed: try tx.loadEmittedIndex(metric: metric, day: day),
-                    observedUUIDs: observed.map(\.key.uuid) + observedDay.map(\.key.uuid)
-                )
-            }
-            for repair in plan.repairs {
-                switch repair {
-                case .reemitDay:
-                    if includeRaw {
-                        samples.append(contentsOf: observed)
-                        categories.append(contentsOf: observedDay)
+        do {
+            for day in permittedDays {
+                let observed = isCategory
+                    ? []
+                    : try await observations.samples(metric: metric, day: day)
+                let observedDay = isCategory
+                    ? try await observations.categories(metric: metric, day: day)
+                    : []
+                observedSamples.append(contentsOf: observed)
+                observedCategories.append(contentsOf: observedDay)
+                let plan = try await store.transact { tx in
+                    ReconcilePlanner.planDay(
+                        metric: metric,
+                        day: day,
+                        stored: try tx.loadCensus(metric: metric, day: day),
+                        indexed: try tx.loadEmittedIndex(metric: metric, day: day),
+                        observedUUIDs: observed.map(\.key.uuid) + observedDay.map(\.key.uuid)
+                    )
+                }
+                for repair in plan.repairs {
+                    switch repair {
+                    case .reemitDay:
+                        if includeRaw {
+                            samples.append(contentsOf: observed)
+                            categories.append(contentsOf: observedDay)
+                        }
+                    case .emitAbsenceTombstones(let tombs):
+                        let confirmed = try await confirmedAbsences(tombs, day: day, isCategory: isCategory)
+                        if confirmed.count < tombs.count { movedFromDays.insert(day) }
+                        tombstones.append(contentsOf: confirmed)
                     }
-                case .emitAbsenceTombstones(let tombs):
-                    let confirmed = try await confirmedAbsences(tombs, day: day, isCategory: isCategory)
-                    if confirmed.count < tombs.count { movedFromDays.insert(day) }
-                    tombstones.append(contentsOf: confirmed)
                 }
             }
+        } catch is SourceAccessNotDetermined where !pausesWithoutAccess {
+            // A read Health was never asked to allow is nothing due, as in `ExportRun`
+            // (#296). Backfill rethrows instead and pauses on the day, so the day is
+            // read once the person answers rather than counted as done.
+            return try await recordWithoutReceipt(RunTally(nothingDue: true))
         }
 
         let page = SamplePage(
@@ -304,10 +320,7 @@ public struct ReconcileSweep: Sendable {
             forcedDays: (includeRaw ? [] : Set(days)).union(movedFromDays)
         )
         if !page.hasRecords, aggregates.isEmpty {
-            let tally = RunTally(nothingDue: true, readExecuted: true)
-            let outcome = RunOutcome.derive(from: tally)
-            try await record(outcome: outcome, tally: tally, receipt: nil)
-            return outcome
+            return try await recordWithoutReceipt(RunTally(nothingDue: true, readExecuted: true))
         }
 
         var wire = envelope
@@ -380,25 +393,19 @@ public struct ReconcileSweep: Sendable {
         }
         if attempting.isEmpty, owed.allSatisfy(\.attemptNow) {
             try? FileManager.default.removeItem(at: payloadURL)
-            let tally = RunTally(
+            return try await recordWithoutReceipt(RunTally(
                 read: recordCount,
                 acked: 0,
                 partialCause: CatchUpAdmission.destinationParkedJournalDetail
-            )
-            let outcome = RunOutcome.derive(from: tally)
-            try await record(outcome: outcome, tally: tally, receipt: nil)
-            return outcome
+            ))
         }
         if !CatchUpAdmission.allows(queuedBytes: queued, incomingBytes: pending.byteCount) {
             try? FileManager.default.removeItem(at: payloadURL)
-            let tally = RunTally(
+            return try await recordWithoutReceipt(RunTally(
                 read: recordCount,
                 acked: 0,
                 partialCause: CatchUpAdmission.parkedJournalDetail
-            )
-            let outcome = RunOutcome.derive(from: tally)
-            try await record(outcome: outcome, tally: tally, receipt: nil)
-            return outcome
+            ))
         }
         let extraStarts = aggregates.map(\.record.bucketStart)
         let expectedByDestination = Dictionary(

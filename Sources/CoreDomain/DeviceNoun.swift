@@ -20,6 +20,7 @@ public enum DeviceNoun: Sendable {
     /// installs are, and what every string said before this existed.
     private static let state = Storage()
 
+    /// `isPad` is only touched under `lock`.
     private final class Storage: @unchecked Sendable {
         private let lock = NSLock()
         private var isPad = false
@@ -43,10 +44,14 @@ public enum DeviceNoun: Sendable {
         state.value = idiomIsPad
     }
 
+    /// Overrides `configure(idiomIsPad:)` for the current task only, so a test can
+    /// read the iPad copy without changing what tests running beside it read.
+    @TaskLocal public static var scopedIdiomIsPad: Bool?
+
     /// "iPhone" or "iPad". Capitalised, because it is a product name in both
     /// cases and appears mid-sentence.
     public static var current: String {
-        state.value ? "iPad" : "iPhone"
+        (scopedIdiomIsPad ?? state.value) ? "iPad" : "iPhone"
     }
 
     /// "this iPhone" / "this iPad", the form most of the copy needs.

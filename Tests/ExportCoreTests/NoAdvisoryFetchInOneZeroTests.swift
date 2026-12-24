@@ -9,18 +9,17 @@ import Testing
 /// for 1.0.1, and the no-request behaviour itself is checked on a device by manual step
 /// M10 (`qa/test-overrides.md`). Delete this test when the feed returns in 1.0.1 (#67).
 @Test func theIPhoneAppNeverReachesTheAdvisoryFeed() throws {
-    let app = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .appendingPathComponent("Apps")
+    let app = checkoutRoot.appendingPathComponent("Apps")
     let files = try #require(FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil))
+    var scanned = 0
     var offenders: [String] = []
     for case let file as URL in files where file.pathExtension == "swift" {
+        scanned += 1
         let source = try String(contentsOf: file, encoding: .utf8)
         for symbol in ["AdvisoryService", "AdvisoryClient", "AdvisoryPinnedKeys"] where source.contains(symbol) {
             offenders.append("\(file.lastPathComponent): \(symbol)")
         }
     }
+    #expect(scanned > 10, "found only \(scanned) Swift files under \(app.path)")
     #expect(offenders.isEmpty, "\(offenders)")
 }

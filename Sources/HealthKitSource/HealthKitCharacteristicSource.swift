@@ -87,6 +87,9 @@ enum CharacteristicConversion {
 }
 
 /// Session-cached characteristic reads. Never an anchored query.
+///
+/// Unchecked because `HKHealthStore` is not marked `Sendable`; Apple documents it as
+/// thread-safe. `cache` is only touched under `lock`.
 public final class HealthKitCharacteristicSource: CharacteristicSource, @unchecked Sendable {
     private let store: HKHealthStore
     private let lock = NSLock()
