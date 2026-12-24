@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
+# SPDX-License-Identifier: FSL-1.1-ALv2
+#
+# App Store Connect URL fields. Each must return 200 over HTTPS before submission.
+privacy-policy: https://keepmymetrics.com/privacy/
+terms-of-use: https://keepmymetrics.com/terms/
+support: https://keepmymetrics.com/support/
+marketing: https://keepmymetrics.com/

@@ -2,66 +2,6 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
-    "%@ from %@": {
-      "comment": "Sources copy (LocalizedCopy)",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ from %@"
-          }
-        }
-      }
-    },
-    "%@; %@": {
-      "comment": "Sources copy (LocalizedCopy)",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@; %@"
-          }
-        }
-      }
-    },
-    "%lld types": {
-      "comment": "Sources copy (LocalizedCopy)",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "1 type"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld types"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "Apple Health lets %@ read only recent history: %@. Nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then %@.": {
-      "comment": "Sources copy (LocalizedCopy)",
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple Health lets %@ read only recent history: %@. Nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then %@."
-          }
-        }
-      }
-    },
     "Daily totals": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
@@ -86,14 +26,26 @@
         }
       }
     },
-    "Health shares only recent history": {
+    "Free: Export now and the Control Centre button. A one-time unlock adds automatic exports and Shortcuts.": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Health shares only recent history"
+            "value": "Free: Export now and the Control Centre button. A one-time unlock adds automatic exports and Shortcuts."
+          }
+        }
+      }
+    },
+    "Free: Export now and the Control Centre button. A one-time unlock for %@ adds automatic exports and Shortcuts.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free: Export now and the Control Centre button. A one-time unlock for %@ adds automatic exports and Shortcuts."
           }
         }
       }
@@ -3275,17 +3227,6 @@
         }
       }
     },
-    "Exports are written as JSON Lines files. A folder in iCloud Drive syncs your health data to iCloud.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Exports are written as JSON Lines files. A folder in iCloud Drive syncs your health data to iCloud."
-          }
-        }
-      }
-    },
     "Files": {
       "extractionState": "manual",
       "localizations": {
@@ -6068,14 +6009,14 @@
         }
       }
     },
-    "A folder in Files on this phone or in iCloud Drive.": {
+    "A folder On My %@ in Files.": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A folder in Files on this phone or in iCloud Drive."
+            "value": "A folder On My %@ in Files."
           }
         }
       }
@@ -7002,6 +6943,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing more is sent here. Its saved password, token or certificate is deleted from this device. Data already sent stays where it is."
+          }
+        }
+      }
+    },
+    "Background exports happen when iOS allows. Export now, the Control Centre button or a Shortcut runs one when you choose.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background exports happen when iOS allows. Export now, the Control Centre button or a Shortcut runs one when you choose."
+          }
+        }
+      }
+    },
+    "With the unlock, background exports happen when iOS allows. Export now or the Control Centre button runs one when you choose.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With the unlock, background exports happen when iOS allows. Export now or the Control Centre button runs one when you choose."
+          }
+        }
+      }
+    },
+    "%@ from %@": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ from %@"
+          }
+        }
+      }
+    },
+    "%@; %@": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@; %@"
+          }
+        }
+      }
+    },
+    "%lld types": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "1 type"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld types"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Apple Health lets %@ read only recent history: %@. Nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then %@.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Health lets %@ read only recent history: %@. Nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then %@."
+          }
+        }
+      }
+    },
+    "Health shares only recent history": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Health shares only recent history"
           }
         }
       }

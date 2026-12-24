@@ -50,6 +50,7 @@ public struct NetworkActivityRow: Sendable, Equatable, Codable {
 
 /// Opt-in in-memory recorder plus an optional durable store the app attaches at launch.
 public enum EgressAttemptLog {
+    /// `attempts` is only touched under `lock`.
     public final class Recorder: @unchecked Sendable {
         private let lock = NSLock()
         private var attempts: [EgressAttempt] = []
@@ -69,6 +70,7 @@ public enum EgressAttemptLog {
         }
     }
 
+    /// The durable network-activity rows. `rows` is only touched under `lock`.
     public final class PersistentStore: @unchecked Sendable {
         private let lock = NSLock()
         private let url: URL
@@ -137,6 +139,7 @@ public enum EgressAttemptLog {
     /// Task-scoped durable store that takes precedence over the process-wide one, so tests do not share it.
     @TaskLocal public static var scopedPersistent: PersistentStore?
 
+    /// `store` is only touched under `lock`.
     private final class PersistentBox: @unchecked Sendable {
         let lock = NSLock()
         var store: PersistentStore?

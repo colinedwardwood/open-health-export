@@ -615,6 +615,12 @@ import WireFormat
         HealthKitSourceError.classifiedQueryError(guest) as? DestinationSendError
             == .healthDataRestricted
     )
+    // #296: iOS 27 throws this for a type Health was never asked to allow.
+    let notDetermined = NSError(
+        domain: HKErrorDomain,
+        code: HKError.Code.errorAuthorizationNotDetermined.rawValue
+    )
+    #expect(HealthKitSourceError.classifiedQueryError(notDetermined) is SourceAccessNotDetermined)
 }
 
 /// #232: an unclassified HealthKit query error is journaled with HealthKit's own code,
@@ -622,7 +628,7 @@ import WireFormat
 @Test func anUnclassifiedQueryErrorKeepsHealthKitsCode() {
     let denied = NSError(
         domain: HKErrorDomain,
-        code: HKError.Code.errorAuthorizationNotDetermined.rawValue,
+        code: HKError.Code.errorInvalidArgument.rawValue,
         userInfo: [NSLocalizedDescriptionKey: "Not determined", "path": "/private/somewhere"]
     )
     let error = HealthKitSourceError.classifiedQueryError(denied)
