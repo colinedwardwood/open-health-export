@@ -901,11 +901,13 @@ final class ExporterUITests: XCTestCase {
         diagnostics.tap()
         let build = identified("diagnostics-build").firstMatch
         XCTAssertTrue(build.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
+        // Audited at the top, a fixed place: where fast swipes stop depends on how much
+        // history earlier cases left, and rows passing under the bar read as findings.
+        try performAccessibilityAudit("diagnostics")
         // A lazy list: with run history the exports section is long (one row per export), so the launch section is far below the fold.
         let launch = identified("diagnostics-launch").firstMatch
         for _ in 0 ..< 20 where !launch.exists { app.swipeUp(velocity: .fast) }
         XCTAssertTrue(launch.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
-        try performAccessibilityAudit("diagnostics")
         let share = app.buttons["diagnostics-share"]
         for _ in 0 ..< 20 where !share.isHittable { app.swipeUp(velocity: .fast) }
         share.tap()
@@ -1329,12 +1331,8 @@ final class ExporterUITests: XCTestCase {
                     let cause: String?
                     if issue.auditType == .contrast, let element = issue.element {
                         cause = self.suppressionCause(for: element, chrome: chrome)
-                    } else if let element = issue.element,
-                              (issue.auditType == .textClipped
-                                || issue.auditType.rawValue == 131_072),
-                              element.elementType == .textField
-                                || element.elementType == .secureTextField
-                                || element.elementType == .searchField
+                    } else if issue.auditType == .textClipped || issue.auditType.rawValue == 131_072,
+                              Self.isSystemTextField(issue)
                     {
                         cause = "systemTextFieldPlaceholder"
                     } else if issue.auditType == .dynamicType {
@@ -1457,8 +1455,9 @@ final class ExporterUITests: XCTestCase {
         // The History list's retention footer is a UIKit section footer. With a short
         // list it sits on screen and is reported as partially unsupported at the larger
         // sizes; with a long one it is below the fold and never audited, so whether a
-        // shard sees it depends on how much history earlier cases left behind.
-        if element.identifier.isEmpty, element.label == "Keeping 90 days or 1,000 runs, whichever is reached first." {
+        // shard sees it depends on how much history earlier cases left behind. A prefix,
+        // so the doubled pseudo-locale label matches too.
+        if element.identifier.isEmpty, element.label.hasPrefix("Keeping 90 days or 1,000 runs, whichever is reached first.") {
             return "unhostedDynamicTypeLabel"
         }
         // SwiftUI DatePicker is UIKit chrome that ignores the accessibility
@@ -1482,8 +1481,8 @@ final class ExporterUITests: XCTestCase {
     private static let anonymousContrastBehindTabBarStates: Set<String> = [
         "unlock-settings", "data", "status-all-states", "dark-bold-ax5-destinations",
         // The failing state's summary and the earlier-history notice push Export now
-        // into the tab bar's fade (#201); Diagnostics is audited scrolled to the end.
-        "status-failed", "diagnostics",
+        // into the tab bar's fade (#201).
+        "status-failed",
     ]
 
     private static let trackingIssue =
@@ -1660,10 +1659,27 @@ final class ExporterUITests: XCTestCase {
         return !keyboardIsShowing()
     }
 
+    /// A system text or search field, whose placeholder the app doesn't draw. iOS 27
+    /// reports the search field's with no element, naming only its UIKit class (#201).
+    private static func isSystemTextField(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        guard let element = issue.element else {
+            return issue.detailedDescription.contains("UISearchBarTextField")
+        }
+        let fieldTypes: [XCUIElement.ElementType] = [.textField, .secureTextField, .searchField]
+        return fieldTypes.contains(element.elementType)
+    }
+
+    /// From one snapshot: resolving each element by index fails when the screen changes
+    /// mid-walk, and that hid the real assertion behind "No matches found".
     private func visibleIdentifiers() -> [String] {
-        app.descendants(matching: .any).allElementsBoundByIndex
-            .map(\.identifier)
-            .filter { !$0.isEmpty }
+        guard let root = try? app.snapshot() else { return ["<no snapshot>"] }
+        var identifiers: [String] = []
+        var pending: [any XCUIElementSnapshot] = [root]
+        while let next = pending.popLast() {
+            if !next.identifier.isEmpty { identifiers.append(next.identifier) }
+            pending.append(contentsOf: next.children.reversed())
+        }
+        return identifiers
     }
 }
 
