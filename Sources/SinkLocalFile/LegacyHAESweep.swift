@@ -16,7 +16,7 @@ import Glibc
 ///
 /// A file goes only when it is provably the app's: `<name>.encodings/batch.hae.json`
 /// beside a regular `<name>.ndjson` whose name is a batch ID (optionally with the demo
-/// prefix) and whose first line is that batch's header. Every step after the chosen
+/// prefix) and whose first line is that batch's header, naming this app as producer. Every step after the chosen
 /// folder is opened is relative to a descriptor and refuses symbolic links, so a folder
 /// swapped for a link mid-sweep can't send the delete outside the chosen folder.
 ///
@@ -58,6 +58,20 @@ public enum LegacyHAESweep {
         }
         if failed > 0 { throw Incomplete(removed: removed, failed: failed) }
         return removed
+    }
+
+    /// The same checks and delete for one batch, such as the one just sent again.
+    /// Returns whether a file was removed.
+    @discardableResult
+    public static func remove(batchNamed base: String, in directory: URL) throws -> Bool {
+        let root = open(directory.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard root >= 0 else { throw POSIXError(errnoCode()) }
+        defer { close(root) }
+        switch sweep(base: base, root: root) {
+        case .removed: return true
+        case .notOurs: return false
+        case .failed: throw Incomplete(removed: 0, failed: 1)
+        }
     }
 
     private enum Outcome { case removed, notOurs, failed }
@@ -118,7 +132,9 @@ public enum LegacyHAESweep {
         guard let line,
               let header = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
               header["kind"] as? String == "batch.header",
-              header["batchId"] as? String == id
+              header["batchId"] as? String == id,
+              header["spec"] as? String == WireEnvelope.wireSpec,
+              (header["producer"] as? [String: Any])?["name"] as? String == WireEnvelope.appProducerName
         else { return .notOurs }
         return .removed
     }

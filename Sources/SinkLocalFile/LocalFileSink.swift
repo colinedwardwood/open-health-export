@@ -36,6 +36,10 @@ public struct LocalFileSink: DestinationSink, Sendable {
         }
         // #303: 1.0 has no screen that asks for the HAE loss acknowledgement.
         try? NativeSidecars.write(fromNDJSONAt: destination, beside: destination, haeLoss: nil)
+        try? LegacyHAESweep.remove(
+            batchNamed: destination.deletingPathExtension().lastPathComponent,
+            in: directory
+        )
         Self.removeLegacyHAESidecarsOnce(in: directory)
         return DeliveryReceipt(
             batchID: idempotencyKey,
@@ -47,8 +51,8 @@ public struct LocalFileSink: DestinationSink, Sendable {
     /// Folders already swept for earlier builds' HAE files in this process.
     private static let sweptFolders = Mutex<Set<String>>([])
 
-    /// #303: settled batches are never sent again, so the cleanup in `NativeSidecars.write`
-    /// never reaches their HAE files. Sweep each folder once per launch, on its first
+    /// #303: settled batches are never sent again, so the per-send cleanup above never
+    /// reaches their HAE files. Sweep each folder once per launch, on its first
     /// send. A failed sweep is retried on the next send.
     private static func removeLegacyHAESidecarsOnce(in directory: URL) {
         let key = directory.standardizedFileURL.path

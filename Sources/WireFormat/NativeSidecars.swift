@@ -101,11 +101,9 @@ public enum NativeSidecars {
                 to: hae,
                 acknowledgingLoss: haeLoss
             )
-        } else if FileManager.default.fileExists(atPath: hae.path) {
-            // Left by an earlier build. Without the acknowledgement, or for a batch HAE
-            // can't represent, it must not stay beside the archive.
-            try FileManager.default.removeItem(at: hae)
         }
+        // A stale `batch.hae.json` from an earlier build isn't removed here: that delete
+        // has to refuse symbolic links, which `LegacyHAESweep` (SinkLocalFile) does.
         try NativeJSON.writeDocuments(
             fromNDJSONAt: url,
             canonical: encodings.appendingPathComponent("batch.json"),

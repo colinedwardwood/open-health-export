@@ -3599,7 +3599,8 @@ private func runUntilProcessExitSeam() async throws {
 private func writeLegacyHAEBatch(
     in dir: URL,
     name: String,
-    headerBatchID: String? = nil
+    headerBatchID: String? = nil,
+    producer: String = WireEnvelope.appProducerName
 ) throws -> URL {
     let manager = FileManager.default
     let id = name.hasPrefix(NativeWire.demoFilePrefix)
@@ -3608,7 +3609,7 @@ private func writeLegacyHAEBatch(
     try manager.createDirectory(at: encodings, withIntermediateDirectories: true)
     try Data("{}".utf8).write(to: encodings.appendingPathComponent("batch.hae.json"))
     try Data("{}".utf8).write(to: encodings.appendingPathComponent("batch.json"))
-    let header = #"{"kind":"batch.header","batchId":"\#(headerBatchID ?? id)"}"# + "\n"
+    let header = #"{"batchId":"\#(headerBatchID ?? id)","kind":"batch.header","producer":{"name":"\#(producer)"},"spec":"ohe.wire/1"}"# + "\n"
     try Data(header.utf8).write(to: dir.appendingPathComponent("\(name).ndjson"))
     return encodings.appendingPathComponent("batch.hae.json")
 }
@@ -3629,6 +3630,9 @@ private func writeLegacyHAEBatch(
     let otherHeader = try writeLegacyHAEBatch(
         in: dir, name: UUID().uuidString.lowercased(), headerBatchID: "someone-else"
     )
+    let otherProducer = try writeLegacyHAEBatch(
+        in: dir, name: UUID().uuidString.lowercased(), producer: "another-tool"
+    )
     let userFile = dir.appendingPathComponent("batch.hae.json")
     try Data("{}".utf8).write(to: userFile)
 
@@ -3641,6 +3645,7 @@ private func writeLegacyHAEBatch(
         .appendingPathComponent("batch.json").path))
     #expect(manager.fileExists(atPath: notABatchName.path))
     #expect(manager.fileExists(atPath: otherHeader.path))
+    #expect(manager.fileExists(atPath: otherProducer.path))
     #expect(manager.fileExists(atPath: userFile.path))
 }
 
@@ -3701,6 +3706,30 @@ private func writeLegacyHAEBatch(
     }
     #expect(manager.fileExists(atPath: stuck.path))
     #expect(!manager.fileExists(atPath: free.path))
+}
+
+/// The per-send cleanup refuses a `.encodings` folder swapped for a link, too.
+@Test func localFileSinkDoesNotFollowALinkedEncodingsFolderToDelete() async throws {
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory
+        .appendingPathComponent("ohe-hae-link-send-\(UUID().uuidString)")
+    let dir = root.appendingPathComponent("chosen")
+    let outside = root.appendingPathComponent("outside")
+    try manager.createDirectory(at: dir, withIntermediateDirectories: true)
+    try manager.createDirectory(at: outside, withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: root) }
+    let (payload, batchID) = try writeMQTTPayload()
+    let sink = LocalFileSink(directory: dir)
+    _ = try await sink.send(fileHandle: payload.path, idempotencyKey: batchID)
+    let encodings = dir.appendingPathComponent(
+        NativeWire.outputFileName(batchID: batchID, demo: false)
+    ).deletingPathExtension().appendingPathExtension("encodings")
+    try manager.removeItem(at: encodings)
+    let target = outside.appendingPathComponent("batch.hae.json")
+    try Data("{}".utf8).write(to: target)
+    try manager.createSymbolicLink(at: encodings, withDestinationURL: outside)
+    _ = try await sink.send(fileHandle: payload.path, idempotencyKey: batchID)
+    #expect(manager.fileExists(atPath: target.path))
 }
 
 /// An archive that can't be read is a failure to retry, not a file to skip for good.
