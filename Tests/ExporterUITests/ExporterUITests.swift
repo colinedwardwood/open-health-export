@@ -293,7 +293,7 @@ final class ExporterUITests: XCTestCase {
                 "OHE_UNLOCK_STATE": state,
             ]
             app.launchArguments = ["-ohe.appPrivacyGateEnabled", "false"]
-            app.launch()
+            launchApp()
             for id in ["onboarding-start", "onboarding-types-continue", "onboarding-choose-files"] {
                 let button = app.buttons[id]
                 XCTAssertTrue(button.waitForExistence(timeout: uiWait), "\(state): \(id)")
@@ -317,7 +317,7 @@ final class ExporterUITests: XCTestCase {
                 "OHE_UNLOCK_STATE": state,
             ]
             app.launchArguments = ["-ohe.appPrivacyGateEnabled", "false"]
-            app.launch()
+            launchApp()
             for id in [
                 "onboarding-start", "onboarding-types-continue", "onboarding-choose-files",
                 "disclosure-continue", "health-priming-continue",
