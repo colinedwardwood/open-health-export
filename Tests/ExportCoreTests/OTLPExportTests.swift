@@ -599,6 +599,20 @@ import Testing
     #expect(selection.localOnly.map(\.runID.rawValue) == children.map(\.runID.rawValue))
 }
 
+/// #302: a note about a delivered batch is not a run, so it never becomes an
+/// `export.run` span.
+@Test func otlpBacklogKeepsHistoryNoticesOnDevice() {
+    let now: TimeInterval = 2_000_000_000
+    let run = otlpRunEvent(id: "run-heartRate", wall: now)
+    let notices = [RunEvent.sidecarsNotWrittenOutcomeKind, RunEvent.traceparentAutoDisabledOutcomeKind].map {
+        RunEvent(runID: RunID(rawValue: "batch-\($0)"), outcomeKind: $0, detail: "", wallTimeEpoch: now)
+    }
+    let selection = OTLPBacklog.select(events: [run] + notices, nowEpoch: now)
+    #expect(selection.events == [run])
+    #expect(selection.dropped.isEmpty)
+    #expect(selection.localOnly == notices)
+}
+
 @Test func otlpPreviewBytesContainOnlyAllowlistedAttributes() {
     let payload = OTLPPreview.payload(events: [otlpRunEvent()])
     let text = OTLPPreview.text(payload: payload)
