@@ -35,6 +35,39 @@ private func swiftFiles(under folder: String) -> [URL] {
     return (walker?.allObjects as? [URL] ?? []).filter { $0.pathExtension == "swift" }
 }
 
+/// Lowercased words, with camelCase identifiers split (`transactionLock` gives "lock"),
+/// so "clock" or "blocked" don't count as "lock".
+private func words(_ text: String) -> [String] {
+    var split = ""
+    var previous: Character?
+    for character in text {
+        if character.isUppercase, previous?.isLowercase == true { split.append(" ") }
+        split.append(character)
+        previous = character
+    }
+    return split.lowercased()
+        .split { !($0.isLetter || $0 == "-") }
+        .map(String.init)
+}
+
+/// Code lines that adopt `@unchecked Sendable` but that the scan below can't read,
+/// because the declaration doesn't fit on one line with its opening brace.
+private func unreadableDeclarations() throws -> [String] {
+    let rootPath = repoRoot().path + "/"
+    var found: [String] = []
+    for file in swiftFiles(under: "Sources") + swiftFiles(under: "Apps") {
+        let lines = try String(contentsOf: file, encoding: .utf8)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+        for (index, line) in lines.enumerated() where line.contains("@unchecked Sendable") {
+            let code = line.trimmingCharacters(in: .whitespaces)
+            if code.hasPrefix("//") { continue }
+            if code.contains("{"), code.contains("class ") || code.contains("struct ") { continue }
+            found.append("\(file.path.replacingOccurrences(of: rootPath, with: "")):\(index + 1)")
+        }
+    }
+    return found
+}
+
 private func indentation(_ line: Substring) -> Int {
     line.prefix { $0 == " " }.count
 }
@@ -59,7 +92,7 @@ private func uncheckedDeclarations() throws -> [UncheckedDeclaration] {
                 comment = lines[above] + " " + comment
                 above -= 1
             }
-            let justified = safetyWords.contains { comment.lowercased().contains($0) }
+            let justified = !Set(words(comment)).isDisjoint(with: safetyWords)
             // The body ends at the first closing brace back at the declaration's indent.
             let indent = indentation(line)
             var end = index + 1
@@ -111,6 +144,8 @@ private func uncheckedDeclarations() throws -> [UncheckedDeclaration] {
 #if os(macOS) || os(Linux)
 @Test func everyUncheckedSendableSaysWhyAndLocksItsMutableState() throws {
     let declarations = try uncheckedDeclarations()
+    let unreadable = try unreadableDeclarations()
+    #expect(unreadable.isEmpty, "put each on one line with its opening brace so this audit reads it: \(unreadable)")
     #expect(declarations.count > 10, "the scan found too few declarations to be working")
     #expect(declarations.contains { !$0.storedVars.isEmpty }, "the scan found no stored vars to check")
     let unexplained = declarations.filter { !$0.justified }.map(\.location)
