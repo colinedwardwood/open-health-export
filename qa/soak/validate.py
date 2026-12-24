@@ -124,6 +124,18 @@ def self_test(root: Path) -> int:
                 return outcome
             return mutate
 
+        def late_reinstall(d):
+            # The same check, recorded on day 8 instead of the protocol's day 7.
+            entries = d["entries"]
+            day7, day8 = entries[6], entries[7]
+            for key in ("events", "note", "reinstall"):
+                day7[key], day8[key] = day8.get(key), day7.get(key)
+            for e in (day7, day8):
+                for key in ("note", "reinstall"):
+                    if e.get(key) is None:
+                        e.pop(key, None)
+            return "pass"
+
         def dev_build(d):
             d["device"]["distribution"] = "development"
             return "pass"
@@ -131,6 +143,7 @@ def self_test(root: Path) -> int:
         case("no-reinstall", without_reinstall, False, "a soak without the reinstall check must not validate")
         case("paywall-pass", paywall("pass"), False, "a pass with the paywall after reinstall must not validate")
         case("paywall-fail", paywall("fail"), True, "a paywall after reinstall must validate as a fail")
+        case("late-reinstall", late_reinstall, False, "a reinstall recorded after day 7 must not validate")
         case("dev-build", dev_build, False, "a soak on a non-TestFlight build must not validate")
 
     if failures:
@@ -256,7 +269,7 @@ def main() -> int:
     reinstall_ok = False
     if len(reinstalls) == 1:
         index, entry = reinstalls[0]
-        require(index >= 6, "the reinstall must be on day 7 or later", errors)
+        require(index == 6, "the reinstall must be on day 7 (PROTOCOL.md)", errors)
         check = entry.get("reinstall")
         check = check if isinstance(check, dict) else {}
         for field in ("resumedAfterSetup", "paywallShown"):
