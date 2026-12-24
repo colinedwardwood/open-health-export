@@ -133,5 +133,7 @@ import Watchdog
     #expect(!CombinedExportSummary.sentData([.success, .failed]))
     #expect(!CombinedExportSummary.sentData([.success, .blockedDeviceLocked]))
     #expect(!CombinedExportSummary.sentData([.unknownAck]))
+    #expect(!CombinedExportSummary.sentData([.success, .unknownAck]))
+    #expect(!CombinedExportSummary.sentData([.success, .partial]))
     #expect(!CombinedExportSummary.sentData([.migrationPending]))
 }

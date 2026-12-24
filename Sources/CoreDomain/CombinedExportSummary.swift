@@ -8,13 +8,11 @@ public enum CombinedExportSummary {
         outcomes.filter { $0 == .success }.count
     }
 
-    /// #311: whether a pass sent data with nothing failing or held back, so onboarding
-    /// offers the unlock only after the first export has worked.
+    /// #311: whether a pass sent data and every type either delivered in full or had
+    /// nothing new, so onboarding offers the unlock only after the first export has
+    /// worked. A partial or unconfirmed delivery doesn't count.
     public static func sentData(_ outcomes: [RunOutcome.Kind]) -> Bool {
-        switch kind(outcomes) {
-        case .success, .partial: typesWithData(outcomes) > 0
-        default: false
-        }
+        outcomes.contains(.success) && outcomes.allSatisfy { $0 == .success || $0 == .successNothingDue }
     }
 
     public static func kind(_ outcomes: [RunOutcome.Kind]) -> RunOutcome.Kind {
