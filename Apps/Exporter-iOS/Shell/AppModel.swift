@@ -98,9 +98,11 @@ final class AppModel {
         }
     }
 
-    /// Whether the app is set up for an automatic foreground export.
+    /// Whether the app is set up for an automatic foreground export. Not while onboarding
+    /// is still showing: Health access and the first export come after the destination.
     private var automaticExportAllowed: Bool {
-        disclosureAcknowledged && services.destinations.hasAutomaticExport(trigger: .appForeground)
+        onboarding == nil && disclosureAcknowledged
+            && services.destinations.hasAutomaticExport(trigger: .appForeground)
     }
 
     var privacyGateEnabled: Bool {
