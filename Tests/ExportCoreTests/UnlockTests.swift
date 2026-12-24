@@ -80,26 +80,61 @@ func theStoreBuildCacheStartsLockedUnlessItSavedAnAnswer(raw: String?, expected:
     var launch = LaunchAutomation()
     let r1 = launch.checkAtLaunch(allowed: false)
     #expect(!r1)
-    let r2 = launch.unlockArrived()
+    let r2 = launch.unlockArrived(allowed: true)
     #expect(r2)
-    let r3 = launch.unlockArrived()
+    let r3 = launch.unlockArrived(allowed: true)
     #expect(!r3)
 }
 
 @Test func anUnlockBeforeTheLaunchCheckLeavesItToTheCheck() {
     var launch = LaunchAutomation()
-    let r4 = launch.unlockArrived()
+    let r4 = launch.unlockArrived(allowed: true)
     #expect(!r4)
     let r5 = launch.checkAtLaunch(allowed: true)
     #expect(r5)
-    let r6 = launch.unlockArrived()
+    let r6 = launch.unlockArrived(allowed: true)
     #expect(!r6)
+}
+
+/// After a reinstall the unlock can arrive before the disclosure and destination are set
+/// up again: the export waits for setup instead of being spent.
+@Test func anUnlockBeforeSetupLeavesTheExportToSetupFinishing() {
+    var launch = LaunchAutomation()
+    let a = launch.checkAtLaunch(allowed: false)
+    #expect(!a)
+    let b = launch.unlockArrived(allowed: false)
+    #expect(!b)
+    let c = launch.setupFinished(allowed: true)
+    #expect(c)
+    let d = launch.setupFinished(allowed: true)
+    #expect(!d)
+    let e = launch.unlockArrived(allowed: true)
+    #expect(!e)
+}
+
+@Test func anUnlockBeforeTheLaunchCheckStillLetsSetupRunTheExport() {
+    var launch = LaunchAutomation()
+    let a = launch.unlockArrived(allowed: false)
+    #expect(!a)
+    let b = launch.checkAtLaunch(allowed: false)
+    #expect(!b)
+    let c = launch.setupFinished(allowed: true)
+    #expect(c)
+}
+
+/// A first install never sees an unlock arrive; its first export stays onboarding's.
+@Test func setupWithoutAnUnlockArrivingRunsNothing() {
+    var launch = LaunchAutomation()
+    let a = launch.checkAtLaunch(allowed: false)
+    #expect(!a)
+    let b = launch.setupFinished(allowed: true)
+    #expect(!b)
 }
 
 @Test func anUnlockAfterALaunchThatExportedRunsNothingMore() {
     var launch = LaunchAutomation()
     let r7 = launch.checkAtLaunch(allowed: true)
     #expect(r7)
-    let r8 = launch.unlockArrived()
+    let r8 = launch.unlockArrived(allowed: true)
     #expect(!r8)
 }

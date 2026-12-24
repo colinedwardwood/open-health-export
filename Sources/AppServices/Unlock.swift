@@ -101,11 +101,14 @@ public struct UnlockRefreshSequence: Sendable {
     }
 }
 
-/// #210: one launch's automatic foreground export, decided either by the launch check or,
-/// when that ran before the unlock arrived (a reinstall has nothing saved), by the unlock.
-/// Never both: the unlock can land while launch is suspended, before or after its check.
+/// #210: one launch's automatic foreground export, decided by the launch check, by the
+/// unlock when that arrives after the check (a reinstall has nothing saved), or, when the
+/// unlock arrived but the app wasn't set up yet (a reinstall also loses the disclosure and
+/// the destination), by setup finishing. At most once: the unlock can land while launch is
+/// suspended, before or after its check.
 public struct LaunchAutomation: Sendable {
     private var launchChecked = false
+    private var unlockSeen = false
     private var exported = false
 
     public init() {}
@@ -118,9 +121,23 @@ public struct LaunchAutomation: Sendable {
     }
 
     /// The unlock arrived. True when the foreground export should run now: launch has
-    /// checked and ran nothing. Before the check, launch sees the unlock itself.
-    public mutating func unlockArrived() -> Bool {
-        guard launchChecked, !exported else { return false }
+    /// checked and ran nothing, and `allowed` says the app is set up for automatic export.
+    /// Before the check, launch sees the unlock itself.
+    public mutating func unlockArrived(allowed: Bool) -> Bool {
+        unlockSeen = true
+        return take(allowed)
+    }
+
+    /// Setup finished. True when the unlock arrived this launch but launch ran nothing,
+    /// and `allowed` now says the app is set up. A first install, which never sees an
+    /// unlock arrive, leaves its first export to onboarding as before.
+    public mutating func setupFinished(allowed: Bool) -> Bool {
+        guard unlockSeen else { return false }
+        return take(allowed)
+    }
+
+    private mutating func take(_ allowed: Bool) -> Bool {
+        guard launchChecked, !exported, allowed else { return false }
         exported = true
         return true
     }

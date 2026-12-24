@@ -92,6 +92,15 @@ final class AppModel {
         onboarding = nil
         setupGeneration += 1
         refreshStatus()
+        // #210: after a reinstall the unlock can arrive before the app is set up again.
+        if launchAutomation.setupFinished(allowed: automaticExportAllowed) {
+            Task { await exportNow(trigger: .appForeground) }
+        }
+    }
+
+    /// Whether the app is set up for an automatic foreground export.
+    private var automaticExportAllowed: Bool {
+        disclosureAcknowledged && services.destinations.hasAutomaticExport(trigger: .appForeground)
     }
 
     var privacyGateEnabled: Bool {
@@ -159,9 +168,7 @@ final class AppModel {
         // Once per launch: runs re-arm their own destination afterwards.
         await services.status.rescheduleAllOverdueNotifications()
         refreshStatus()
-        if launchAutomation.checkAtLaunch(
-            allowed: disclosureAcknowledged && services.destinations.hasAutomaticExport(trigger: .appForeground)
-        ) {
+        if launchAutomation.checkAtLaunch(allowed: automaticExportAllowed) {
             await exportNow(trigger: .appForeground)
         }
     }
@@ -171,9 +178,9 @@ final class AppModel {
     /// next time the app comes to the foreground.
     private func unlockGained() async {
         // Decided before anything awaits, so the launch check can't also run it.
-        let export = launchAutomation.unlockArrived()
+        let export = launchAutomation.unlockArrived(allowed: automaticExportAllowed)
         await AppLifecycleCoordinator.shared.startObserversIfEligible(trigger: .appForeground)
-        if export, disclosureAcknowledged, services.destinations.hasAutomaticExport(trigger: .appForeground) {
+        if export {
             await exportNow(trigger: .appForeground)
         }
     }
