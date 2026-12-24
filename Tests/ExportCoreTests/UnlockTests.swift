@@ -61,6 +61,8 @@ import Testing
         let line = UnlockDecision.whenItRunsCopy(state).english
         #expect(line.contains("Shortcut") == AutomationGate.allows(.shortcut, state: state))
         #expect(line.contains("Shortcut") == (UnlockDecision.freeTierCopy(state, price: nil) == nil))
+        // Background exports are automatic, so without the unlock they are named as its.
+        #expect(line.hasPrefix("With the unlock") == !state.isUnlocked)
     }
 }
 

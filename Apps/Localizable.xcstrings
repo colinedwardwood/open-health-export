@@ -6970,14 +6970,14 @@
         }
       }
     },
-    "Background exports happen when iOS allows. Export now or the Control Centre button runs one when you choose.": {
+    "With the unlock, background exports happen when iOS allows. Export now or the Control Centre button runs one when you choose.": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background exports happen when iOS allows. Export now or the Control Centre button runs one when you choose."
+            "value": "With the unlock, background exports happen when iOS allows. Export now or the Control Centre button runs one when you choose."
           }
         }
       }

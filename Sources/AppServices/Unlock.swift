@@ -79,7 +79,7 @@ public enum UnlockDecision {
         if state.isUnlocked {
             return "Background exports happen when iOS allows. Export now, the Control Centre button or a Shortcut runs one when you choose."
         }
-        return "Background exports happen when iOS allows. Export now or the Control Centre button runs one when you choose."
+        return "With the unlock, background exports happen when iOS allows. Export now or the Control Centre button runs one when you choose."
     }
 
     /// What Status and Settings say about it.

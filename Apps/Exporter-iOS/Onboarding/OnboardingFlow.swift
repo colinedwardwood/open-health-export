@@ -424,7 +424,11 @@ private struct FirstExportStep: View {
                 if case .failed = model.work {
                     WorkStatus(work: model.work)
                 }
-                UnlockMessage(store: store)
+                // A Buy or Restore message belongs beside the offer, not on a failed or
+                // empty first export where nothing is offered.
+                if model.exportSummary != nil, model.firstExportSentData, !store.state.isUnlocked {
+                    UnlockMessage(store: store)
+                }
             }
         } actions: {
             if model.exportSummary != nil {
