@@ -294,9 +294,11 @@ import WireFormat
     )
     #expect(source.contains("earliestAuthorizedSampleDate(for:)"))
     #expect(HealthKitAuthorization.objectType(for: MetricCatalog.heartRate.id) == HKQuantityType(.heartRate))
-    let days = try await HealthKitAuthorization.earliestAuthorizedDays(
+    // The package test host has no HealthKit entitlement, so on an iOS 27 simulator
+    // Health refuses the probe; the app reads it with `try?`, so that is "no limit" too.
+    let days = (try? await HealthKitAuthorization.earliestAuthorizedDays(
         for: [MetricCatalog.heartRate.id]
-    )
+    )) ?? [:]
     #expect(days.isEmpty)
 }
 
