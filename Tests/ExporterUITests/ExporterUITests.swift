@@ -281,6 +281,61 @@ final class ExporterUITests: XCTestCase {
         XCTAssertFalse(app.buttons["files-save"].isEnabled)
     }
 
+    /// #298: a locked store build says on How exporting works what's free and what the
+    /// unlock adds; a source build, with nothing to buy, doesn't.
+    func testOnboardingSaysWhatIsFreeBeforeSetup() {
+        for (state, shown) in [("locked", true), ("sourceBuild", false)] {
+            app.terminate()
+            app.launchEnvironment = [
+                "OHE_RESET_SEEDED_SURFACES": "1",
+                "OHE_RESET_FIRST_RUN": "1",
+                "OHE_SEED_LOCAL_EXPORT_FOLDER": "1",
+                "OHE_UNLOCK_STATE": state,
+            ]
+            app.launchArguments = ["-ohe.appPrivacyGateEnabled", "false"]
+            launchApp()
+            for id in ["onboarding-start", "onboarding-types-continue", "onboarding-choose-files"] {
+                let button = app.buttons[id]
+                XCTAssertTrue(button.waitForExistence(timeout: uiWait), "\(state): \(id)")
+                button.tap()
+            }
+            XCTAssertTrue(app.buttons["disclosure-continue"].waitForExistence(timeout: uiWait), state)
+            XCTAssertEqual(identified("onboarding-free-tier").firstMatch.exists, shown, state)
+        }
+    }
+
+    /// #298: after a first export that sent data, a locked build offers the unlock once
+    /// beneath Done, with Done still first; an unlocked build offers nothing.
+    func testTheFirstExportOffersTheUnlockOnlyWhenLocked() {
+        for (state, offered) in [("locked", true), ("unlocked", false)] {
+            app.terminate()
+            app.launchEnvironment = [
+                "OHE_RESET_SEEDED_SURFACES": "1",
+                "OHE_RESET_FIRST_RUN": "1",
+                "OHE_SEED_LOCAL_EXPORT_FOLDER": "1",
+                "OHE_UI_SYNTHETIC_SAMPLES": "1",
+                "OHE_UNLOCK_STATE": state,
+            ]
+            app.launchArguments = ["-ohe.appPrivacyGateEnabled", "false"]
+            launchApp()
+            for id in [
+                "onboarding-start", "onboarding-types-continue", "onboarding-choose-files",
+                "disclosure-continue", "health-priming-continue",
+            ] {
+                let button = app.buttons[id]
+                XCTAssertTrue(button.waitForExistence(timeout: uiWait), "\(state): \(id) missing: \(visibleIdentifiers().joined(separator: ","))")
+                button.tap()
+            }
+            allowHealthSheetIfShown()
+            XCTAssertTrue(
+                app.staticTexts["onboarding-export-summary"].waitForExistence(timeout: 90),
+                "\(state): \(visibleIdentifiers().joined(separator: ","))"
+            )
+            XCTAssertTrue(app.buttons["onboarding-done"].exists, state)
+            XCTAssertEqual(app.buttons["onboarding-unlock"].exists, offered, state)
+        }
+    }
+
     /// #68: without the unlock, Status says exports run on Export now and Settings
     /// offers Buy and Restore; unlocked shows neither; a refund keeps everything.
     func testUnlockStatesAreShownWhereTheyMatter() throws {

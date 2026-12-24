@@ -59,6 +59,29 @@ public enum UnlockDecision {
         return lastKnown ?? .locked
     }
 
+    /// #298: what onboarding says, before setup, about what's free and what the unlock
+    /// adds, so nobody learns it from Status afterwards. Nil when there is nothing to buy.
+    public static func freeTierCopy(_ state: UnlockState, price: String?) -> LocalizedCopy? {
+        guard !state.isUnlocked else { return nil }
+        guard let price else {
+            return "Free: Export now and the Control Centre button. A one-time unlock adds automatic exports and Shortcuts."
+        }
+        return LocalizedCopy(
+            "Free: Export now and the Control Centre button. A one-time unlock for %@ adds automatic exports and Shortcuts.",
+            .text(price)
+        )
+    }
+
+    /// #311: how onboarding says exports start. Shortcuts are named only where they
+    /// run (`AutomationGate.isManual` leaves them to the unlock), so this never
+    /// contradicts `freeTierCopy` beside it.
+    public static func whenItRunsCopy(_ state: UnlockState) -> LocalizedCopy {
+        if state.isUnlocked {
+            return "Background exports happen when iOS allows. Export now, the Control Centre button or a Shortcut runs one when you choose."
+        }
+        return "With the unlock, background exports happen when iOS allows. Export now or the Control Centre button runs one when you choose."
+    }
+
     /// What Status and Settings say about it.
     public static func summary(_ state: UnlockState) -> LocalizedCopy {
         switch state {
