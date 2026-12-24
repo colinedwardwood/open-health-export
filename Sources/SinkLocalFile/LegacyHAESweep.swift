@@ -114,7 +114,8 @@ public enum LegacyHAESweep {
 
     /// `.removed` here means "the archive is this batch's".
     private static func archiveHeaderNames(_ id: String, archive: String, root: Int32) -> Outcome {
-        let fd = openat(root, archive, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        // O_NONBLOCK: a FIFO named like an archive must not wait for a writer; fstat rejects it.
+        let fd = openat(root, archive, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { return classify(errnoCode()) }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         var info = stat()
