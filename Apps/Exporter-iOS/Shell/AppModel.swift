@@ -88,10 +88,12 @@ final class AppModel {
         refreshStatus()
     }
 
-    func finishOnboarding() {
+    /// `next`: where setup's last screen sends the person, if anywhere (#300).
+    func finishOnboarding(then next: NavigationTarget?) {
         onboarding = nil
         setupGeneration += 1
         refreshStatus()
+        if let next { show(next) }
         // #210: after a reinstall the unlock can arrive before the app is set up again.
         if launchAutomation.setupFinished(allowed: automaticExportAllowed) {
             Task { await exportNow(trigger: .appForeground) }
@@ -119,13 +121,17 @@ final class AppModel {
 
     // MARK: Navigation
 
+    private func show(_ target: NavigationTarget) {
+        selectedTab = target.tab
+        paths[target.tab] = target.path
+    }
+
     func route(_ url: URL) {
         guard let target = DeepLinkRouter.target(
             for: url,
             disclosureAcknowledged: disclosureAcknowledged
         ) else { return }
-        selectedTab = target.tab
-        paths[target.tab] = target.path
+        show(target)
         if target.exportNow {
             // Control Centre's button is the only link that asks for this, but any app
             // can open it (SEC-11): it honours the app lock and is throttled.

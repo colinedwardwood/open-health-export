@@ -80,7 +80,7 @@ struct SettingsScreen: View {
             }
 
             Section {
-                NavigationLink(value: AppRoute.backfill) {
+                NavigationLink(value: AppRoute.backfill()) {
                     Text("Send earlier history")
                 }
                 .accessibilityIdentifier("settings-backfill")

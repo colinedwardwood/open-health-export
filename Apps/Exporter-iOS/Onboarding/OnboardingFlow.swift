@@ -13,7 +13,7 @@ import Watchdog
 struct OnboardingFlow: View {
     @State private var model: OnboardingModel
 
-    init(resuming: Bool, finish: @escaping () -> Void) {
+    init(resuming: Bool, finish: @escaping (_ next: NavigationTarget?) -> Void) {
         _model = State(initialValue: OnboardingModel(resuming: resuming, finish: finish))
     }
 
@@ -408,6 +408,13 @@ private struct FirstExportStep: View {
                         Text("Open the \(folder) folder in Files to see it.")
                             .foregroundStyle(.secondaryText)
                     }
+                    if model.firstExportSentData {
+                        // #300: the first export is seven days; moving to another
+                        // platform means all of it.
+                        Text("That was the last seven days. Send all your earlier history too: years of it can take a while, and if you leave the app or stop, it keeps its place and carries on when you start it again.")
+                            .foregroundStyle(.secondaryText)
+                            .accessibilityIdentifier("onboarding-earlier-history-note")
+                    }
                 } else if model.nothingCameBack {
                     Text("Your folder is set up, but Apple Health had nothing from the last seven days for the types you chose.")
                         .accessibilityIdentifier("onboarding-nothing-came-back")
@@ -433,9 +440,15 @@ private struct FirstExportStep: View {
         } actions: {
             if model.exportSummary != nil {
                 PrimaryButton(title: "Done", identifier: "onboarding-done") { model.done() }
-                // #298: offered once, here, after it has worked. Done stays first.
-                if model.firstExportSentData, !store.state.isUnlocked {
-                    UnlockBuyButton(store: store, prominent: false, identifier: "onboarding-unlock")
+                if model.firstExportSentData {
+                    Button("Send all earlier history") {
+                        model.done(then: NavigationTarget(tab: .status, path: [.backfill(startingWith: .all)]))
+                    }
+                    .accessibilityIdentifier("onboarding-send-earlier-history")
+                    // #298: offered once, here, after it has worked. Done stays first.
+                    if !store.state.isUnlocked {
+                        UnlockBuyButton(store: store, prominent: false, identifier: "onboarding-unlock")
+                    }
                 }
             } else if model.nothingCameBack {
                 PrimaryButton(title: "Check again", identifier: "onboarding-check-again") {

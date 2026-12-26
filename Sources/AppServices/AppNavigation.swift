@@ -20,8 +20,9 @@ public enum AppRoute: Sendable, Hashable {
     /// notification named; without it the screen works it out from the snapshot.
     case destinationError(id: String, archetype: UserFacingErrorArchetype?)
     case settings
-    /// Choose how much history to send, start it, and watch it.
-    case backfill
+    /// Choose how much history to send, start it, and watch it. With a range, the
+    /// screen opens already sending it: the first export's "Send all earlier history" (#300).
+    case backfill(startingWith: BackfillRange? = nil)
 }
 
 /// Where a link sends the app: which tab, what is pushed on it, and whether the
