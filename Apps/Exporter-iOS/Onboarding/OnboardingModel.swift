@@ -43,13 +43,13 @@ final class OnboardingModel {
 
     @ObservationIgnored private let services: AppEnvironment
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let finish: () -> Void
+    @ObservationIgnored private let finish: (_ next: NavigationTarget?) -> Void
 
     init(
         resuming: Bool,
         services: AppEnvironment = .live,
         defaults: UserDefaults = .standard,
-        finish: @escaping () -> Void
+        finish: @escaping (_ next: NavigationTarget?) -> Void
     ) {
         self.resuming = resuming
         self.services = services
@@ -81,7 +81,7 @@ final class OnboardingModel {
         ) {
             step = next
         } else {
-            finish()
+            finish(nil)
         }
     }
 
@@ -219,6 +219,22 @@ final class OnboardingModel {
     }
 
     func done() {
-        finish()
+        finish(nil)
+    }
+
+    /// #300: the first export sends seven days. Widen the folder's grant to all of
+    /// Health's history (backfill never reads before it), then close setup on Earlier
+    /// history, already sending everything available.
+    func sendAllEarlierHistory() async {
+        work = .running("Saving your choice…")
+        do {
+            let current = try await services.destinations.scope("local-file")
+            let scope = try OnboardingPlan.allHistoryScope(widening: current)
+            try await services.destinations.applyScope(scope, previousMetrics: current.metrics)
+            work = .idle
+            finish(NavigationTarget(tab: .status, path: [.backfill(startingWith: .all)]))
+        } catch {
+            work = .failed("Your earlier history couldn't be set up. Try again, or set a start date on the Data tab.")
+        }
     }
 }

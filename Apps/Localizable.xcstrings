@@ -7006,6 +7006,28 @@
           }
         }
       }
+    },
+    "Send all earlier history": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send all earlier history"
+          }
+        }
+      }
+    },
+    "That was the last seven days. Send all your earlier history too, and your folder gets everything Health has for these types. Years of it can take a while; if you leave the app or stop, it keeps its place and carries on when you start it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That was the last seven days. Send all your earlier history too, and your folder gets everything Health has for these types. Years of it can take a while; if you leave the app or stop, it keeps its place and carries on when you start it again."
+          }
+        }
+      }
     }
   }
 }
