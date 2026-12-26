@@ -3620,6 +3620,83 @@ private func runUntilProcessExitSeam() async throws {
     #expect(names.contains { $0.hasPrefix("ohe1-quantity-") })
 }
 
+/// #302: a CSV that can't be written still lets the JSON Lines file count as delivered,
+/// and the run journal says so instead of losing the CSV silently.
+@Test func aSidecarThatCannotBeWrittenIsJournalledNotSwallowed() async throws {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-sidecar-fail-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (payload, batchID) = try writeMQTTPayload()
+    let encodings = dir.appendingPathComponent(
+        NativeWire.outputFileName(batchID: batchID, demo: false)
+    ).deletingPathExtension().appendingPathExtension("encodings")
+    // A file where the sidecar folder belongs makes every sidecar write fail.
+    try Data().write(to: encodings)
+    let store = MemoryStateStore()
+    let receipt = try await DeliveryExecutor.send(
+        batch: PendingBatch(id: batchID, payloadURL: payload.path, expectedRecords: 1, byteCount: 1),
+        destination: .testing(LocalFileSink(directory: dir)),
+        destinationName: "local-file",
+        store: store,
+        clock: FrozenClock(instant: Date(timeIntervalSince1970: 1_700_000_000)),
+        trigger: .bgProcessing
+    )
+    #expect(!receipt.sidecarsWritten)
+    #expect(!receipt.csvWritten)
+    #expect(receipt.accepted == 1)
+    let notice = try #require(
+        try store.transaction.loadJournal()
+            .first { $0.outcomeKind == RunEvent.sidecarsNotWrittenOutcomeKind }
+    )
+    #expect(notice.runID.rawValue == batchID.rawValue)
+    #expect(notice.facts.destinationID == "local-file")
+    #expect(notice.trigger == .bgProcessing)
+    #expect(notice.detail != RunEvent.sidecarsCSVWrittenDetail)
+    // The History detail for the note shows the batch, not zeros.
+    #expect(notice.samplesCommitted == 1)
+    // The size of the file actually sent, which a fan-out projection can make smaller
+    // than the batch's recorded `byteCount`.
+    let sentBytes = try FileManager.default.attributesOfItem(atPath: payload.path)[.size] as? NSNumber
+    #expect(notice.facts.byteCount == sentBytes?.intValue)
+    #expect(notice.facts.byteCount != 1)
+}
+
+/// #302: the CSV is written before the JSON copies, so when only a JSON copy fails the
+/// note must not say the CSV is missing.
+@Test func aJSONCopyThatCannotBeWrittenDoesNotBlameTheCSV() async throws {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-sidecar-json-fail-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (payload, batchID) = try writeMQTTPayload()
+    let encodings = dir.appendingPathComponent(
+        NativeWire.outputFileName(batchID: batchID, demo: false)
+    ).deletingPathExtension().appendingPathExtension("encodings")
+    // A folder where the canonical JSON belongs makes only that copy fail.
+    try FileManager.default.createDirectory(
+        at: encodings.appendingPathComponent("batch.json"),
+        withIntermediateDirectories: true
+    )
+    let store = MemoryStateStore()
+    let receipt = try await DeliveryExecutor.send(
+        batch: PendingBatch(id: batchID, payloadURL: payload.path, expectedRecords: 1),
+        destination: .testing(LocalFileSink(directory: dir)),
+        destinationName: "local-file",
+        store: store,
+        clock: FrozenClock(instant: Date(timeIntervalSince1970: 1_700_000_000))
+    )
+    #expect(!receipt.sidecarsWritten)
+    #expect(receipt.csvWritten)
+    let csv = try FileManager.default.contentsOfDirectory(atPath: encodings.path)
+    #expect(csv.contains { $0.hasSuffix(".csv") })
+    let notice = try #require(
+        try store.transaction.loadJournal()
+            .first { $0.outcomeKind == RunEvent.sidecarsNotWrittenOutcomeKind }
+    )
+    #expect(notice.detail == RunEvent.sidecarsCSVWrittenDetail)
+}
+
 /// The streaming sidecar writers exist only to keep a full page out of memory, so they
 /// must emit what the in-memory encoders emitted. Byte equality is the whole contract:
 /// a silent divergence here would change an archive format nobody is watching.

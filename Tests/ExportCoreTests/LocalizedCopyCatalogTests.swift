@@ -83,6 +83,14 @@ private func producedCopy() -> [LocalizedCopy] {
             copy += [row.result]
         }
     }
+    var sidecarNotice = historyEvent(.success, errorClass: nil, trigger: .manual, records: 1)
+    for kind in [RunEvent.sidecarsNotWrittenOutcomeKind, RunEvent.traceparentAutoDisabledOutcomeKind] {
+        sidecarNotice.outcomeKind = kind
+        copy.append(HistoryPresentation.row(sidecarNotice).result)
+    }
+    sidecarNotice.outcomeKind = RunEvent.sidecarsNotWrittenOutcomeKind
+    sidecarNotice.detail = RunEvent.sidecarsCSVWrittenDetail
+    copy.append(HistoryPresentation.row(sidecarNotice).result)
     copy += RunTrigger.allCases.map(HistoryPresentation.trigger)
     let delivered = historyEvent(.success, errorClass: nil, trigger: .manual, records: 1)
     for count in 1...2 {

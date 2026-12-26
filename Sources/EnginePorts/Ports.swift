@@ -434,13 +434,21 @@ public struct DeliveryReceipt: Sendable {
     /// False when a destination that shows today live (`DestinationSink.showsCurrentDay`)
     /// took the batch but couldn't update what it shows, so today is sent again (#204).
     public var currentDayShown: Bool
+    /// False when a local file was written but the CSV and other copies beside it
+    /// were not (#302). The JSON Lines file is the record, so the batch still counts.
+    public var sidecarsWritten: Bool
+    /// False when the CSV itself is missing. The CSV is written first, so with
+    /// `sidecarsWritten` false and this true, only the other copies are missing.
+    public var csvWritten: Bool
     public init(
         batchID: BatchID,
         accepted: Int,
         statusOnly: Bool,
         unconfirmed: Int = 0,
         traceparentAutoDisabled: Bool = false,
-        currentDayShown: Bool = true
+        currentDayShown: Bool = true,
+        sidecarsWritten: Bool = true,
+        csvWritten: Bool = true
     ) {
         self.batchID = batchID
         self.accepted = accepted
@@ -448,6 +456,8 @@ public struct DeliveryReceipt: Sendable {
         self.unconfirmed = unconfirmed
         self.traceparentAutoDisabled = traceparentAutoDisabled
         self.currentDayShown = currentDayShown
+        self.sidecarsWritten = sidecarsWritten
+        self.csvWritten = csvWritten
     }
 }
 
@@ -627,7 +637,8 @@ public struct RunEvent: Sendable, Equatable {
 
     public var isProblemOutcome: Bool {
         switch outcomeKind {
-        case "success", "successNothingDue", RunEvent.queuedOutcomeKind:
+        case "success", "successNothingDue", RunEvent.queuedOutcomeKind,
+             RunEvent.traceparentAutoDisabledOutcomeKind:
             false
         default:
             true
@@ -637,6 +648,22 @@ public struct RunEvent: Sendable, Equatable {
     /// A destination that was owed this batch but is not attempted from this trigger,
     /// so it is waiting rather than failing. Only ever used on a child row.
     public static let queuedOutcomeKind = "queued"
+
+    /// A delivered local file whose CSV and other copies weren't written (#302).
+    public static let sidecarsNotWrittenOutcomeKind = "sidecars_not_written"
+    /// `detail` of a `sidecarsNotWrittenOutcomeKind` row when the CSV was written and
+    /// only the other copies weren't. Any other detail means the CSV is missing.
+    public static let sidecarsCSVWrittenDetail = "csv_written"
+    /// A destination refused the trace header, so the batch was sent again without it.
+    public static let traceparentAutoDisabledOutcomeKind = "traceparent_auto_disabled"
+
+    /// A note about a delivered batch, not a run of its own. History lists it as one
+    /// row, and it takes one place in the cap, so a note that repeats every run can't
+    /// grow the list without bound. It is never counted as a delivered run.
+    public var isNotice: Bool {
+        outcomeKind == Self.sidecarsNotWrittenOutcomeKind
+            || outcomeKind == Self.traceparentAutoDisabledOutcomeKind
+    }
 
     /// One of the per-destination rows written under a parent read.
     public var isDestinationChild: Bool {

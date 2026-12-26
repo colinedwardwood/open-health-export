@@ -314,6 +314,7 @@ struct ExportService: Sendable {
         destinationName: String,
         store: SQLiteStateStore,
         scope: DestinationExportScope?,
+        trigger: RunTrigger = .manual,
         limit: Int = 32
     ) async throws {
         for _ in 0..<max(1, limit) {
@@ -321,7 +322,8 @@ struct ExportService: Sendable {
                 destination: destination,
                 store: store,
                 destinationName: destinationName,
-                scope: scope
+                scope: scope,
+                trigger: trigger
             ).runOnce()
             if receipts.isEmpty { return }
         }

@@ -43,6 +43,7 @@ final class AppModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let services: AppEnvironment
     @ObservationIgnored private var started = false
+    @ObservationIgnored private var launchAutomation = LaunchAutomation()
     @ObservationIgnored private var linkExports = LinkExportThrottle()
 
     init(
@@ -96,6 +97,17 @@ final class AppModel {
         onboarding = nil
         setupGeneration += 1
         refreshStatus()
+        // #210: after a reinstall the unlock can arrive before the app is set up again.
+        if launchAutomation.setupFinished(allowed: automaticExportAllowed) {
+            Task { await exportNow(trigger: .appForeground) }
+        }
+    }
+
+    /// Whether the app is set up for an automatic foreground export. Not while onboarding
+    /// is still showing: Health access and the first export come after the destination.
+    private var automaticExportAllowed: Bool {
+        onboarding == nil && disclosureAcknowledged
+            && services.destinations.hasAutomaticExport(trigger: .appForeground)
     }
 
     var privacyGateEnabled: Bool {
@@ -148,6 +160,9 @@ final class AppModel {
             self?.route(url)
         }
         // #68: purchases made elsewhere, Family Sharing and refunds update the unlock.
+        PurchaseStore.shared.onUnlockGained = { [weak self] in
+            Task { await self?.unlockGained() }
+        }
         PurchaseStore.shared.start()
         #if DEBUG
         UITestFixtures.applyOpenURL(to: self)
@@ -160,7 +175,19 @@ final class AppModel {
         // Once per launch: runs re-arm their own destination afterwards.
         await services.status.rescheduleAllOverdueNotifications()
         refreshStatus()
-        if disclosureAcknowledged, services.destinations.hasAutomaticExport(trigger: .appForeground) {
+        if launchAutomation.checkAtLaunch(allowed: automaticExportAllowed) {
+            await exportNow(trigger: .appForeground)
+        }
+    }
+
+    /// #210: the unlock turned on after launch decided without it, as after a reinstall
+    /// (nothing saved) or a purchase. Start what launch skipped instead of waiting for the
+    /// next time the app comes to the foreground.
+    private func unlockGained() async {
+        // Decided before anything awaits, so the launch check can't also run it.
+        let export = launchAutomation.unlockArrived(allowed: automaticExportAllowed)
+        await AppLifecycleCoordinator.shared.startObserversIfEligible(trigger: .appForeground)
+        if export {
             await exportNow(trigger: .appForeground)
         }
     }
