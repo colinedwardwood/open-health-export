@@ -2,9 +2,9 @@
   {
     "id": "ohe0000000000001",
     "type": "tab",
-    "label": "KeepMyMetrics to Postgres",
+    "label": "KeepMyMetrics MQTT to Postgres",
     "disabled": false,
-    "info": "Receives KeepMyMetrics exports over HTTPS or MQTT and stores them in Postgres.\n\nSet PGHOST, PGDATABASE, PGUSER and PGPASSWORD in Node-RED's environment. Optionally set OHE_TOKEN and give the app's HTTPS destination the same token. MQTT: set OHE_MQTT_HOST and subscribe to the app's topic (default ohe/health)."
+    "info": "Subscribes to KeepMyMetrics exports on MQTT and stores them in Postgres. Set OHE_MQTT_HOST, PGHOST, PGDATABASE, PGUSER and PGPASSWORD in Node-RED's environment. The topic is the app's default, ohe/health."
   },
   {
     "id": "ohepg0000000001",
@@ -48,23 +48,6 @@
     "autoUnsubscribe": true
   },
   {
-    "id": "ohein0000000001",
-    "z": "ohe0000000000001",
-    "type": "http in",
-    "name": "POST /ohe/ingest",
-    "url": "/ohe/ingest",
-    "method": "post",
-    "upload": false,
-    "swaggerDoc": "",
-    "x": 150,
-    "y": 100,
-    "wires": [
-      [
-        "ohefn0000000001"
-      ]
-    ]
-  },
-  {
     "id": "ohein0000000002",
     "z": "ohe0000000000001",
     "type": "mqtt in",
@@ -78,7 +61,7 @@
     "rh": 0,
     "inputs": 0,
     "x": 150,
-    "y": 160,
+    "y": 100,
     "wires": [
       [
         "ohefn0000000001"
@@ -90,30 +73,23 @@
     "z": "ohe0000000000001",
     "type": "function",
     "name": "Parse ohe.wire/1 batch",
-    "func": "// Turns one KeepMyMetrics delivery (ohe.wire/1 NDJSON) into the parameter for\n// one SQL statement. Accepts the HTTPS body (gzipped) and an MQTT message\n// (plain). Nothing here interprets the health values.\nconst fromHttp = Boolean(msg.req);\n\nfunction reject(code, text) {\n    if (!fromHttp) {\n        node.warn(text);\n        return null;\n    }\n    msg.statusCode = code;\n    msg.payload = text;\n    return [null, msg];\n}\n\n// Optional bearer token: set OHE_TOKEN in Node-RED's environment and the same\n// token on the app's HTTPS destination.\nconst token = env.get(\"OHE_TOKEN\");\nif (fromHttp && token) {\n    const got = Buffer.from(String(msg.req.headers.authorization || \"\"));\n    const want = Buffer.from(\"Bearer \" + token);\n    if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) {\n        return reject(401, \"unauthorized\");\n    }\n}\n\nlet body = msg.payload;\nif (typeof body === \"string\") body = Buffer.from(body, \"utf8\");\nif (!Buffer.isBuffer(body)) return reject(400, \"expected an NDJSON body\");\nif (body.length > 1 && body[0] === 0x1f && body[1] === 0x8b) {\n    try {\n        body = zlib.gunzipSync(body);\n    } catch (e) {\n        return reject(400, \"body is not valid gzip\");\n    }\n}\n\nconst records = [];\nlet digest = null;\nfor (const line of body.toString(\"utf8\").split(\"\\n\")) {\n    if (!line) continue;\n    let record;\n    try {\n        record = JSON.parse(line);\n    } catch (e) {\n        return reject(400, \"a line is not JSON\");\n    }\n    if (record.kind === \"batch.header\") {\n        digest = crypto.createHash(\"sha256\");\n        continue;\n    }\n    if (record.kind === \"batch.footer\") {\n        // The footer's digest covers every line between header and footer,\n        // each with its newline, exactly as sent.\n        if (digest && \"sha256:\" + digest.digest(\"hex\") !== record.contentDigest) {\n            return reject(400, \"contentDigest mismatch in batch \" + record.batchId);\n        }\n        digest = null;\n        continue;\n    }\n    if (digest) digest.update(line + \"\\n\");\n    // Samples, workouts and tombstones carry a uuid; aggregates a bucketKey.\n    // Anything else (a kind added in a later minor version) is skipped.\n    if (record.uuid || record.kind === \"aggregate\") records.push(record);\n}\n\nmsg.params = [JSON.stringify(records)];\nmsg.accepted = records.length;\nreturn [msg, null];\n",
-    "outputs": 2,
+    "func": "// Turns one KeepMyMetrics MQTT message (an ohe.wire/1 NDJSON batch) into the\n// parameter for one SQL statement. Nothing here interprets the health values.\nconst records = [];\nlet digest = null;\nfor (const line of String(msg.payload).split(\"\\n\")) {\n    if (!line) continue;\n    let record;\n    try {\n        record = JSON.parse(line);\n    } catch (e) {\n        node.warn(\"Skipped a message: a line is not JSON\");\n        return null;\n    }\n    if (record.kind === \"batch.header\") {\n        digest = crypto.createHash(\"sha256\");\n        continue;\n    }\n    if (record.kind === \"batch.footer\") {\n        // The footer's digest covers every line between header and footer,\n        // each with its newline, exactly as sent.\n        if (digest && \"sha256:\" + digest.digest(\"hex\") !== record.contentDigest) {\n            node.warn(\"Skipped batch \" + record.batchId + \": contentDigest doesn't match\");\n            return null;\n        }\n        digest = null;\n        continue;\n    }\n    if (digest) digest.update(line + \"\\n\");\n    // Samples, workouts and tombstones carry a uuid; aggregates a bucketKey.\n    // Anything else (a kind added in a later minor version) is skipped.\n    if (record.uuid || record.kind === \"aggregate\") records.push(record);\n}\nmsg.params = [JSON.stringify(records)];\nreturn msg;\n",
+    "outputs": 1,
     "timeout": 0,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
     "libs": [
       {
-        "var": "zlib",
-        "module": "zlib"
-      },
-      {
         "var": "crypto",
         "module": "crypto"
       }
     ],
     "x": 380,
-    "y": 130,
+    "y": 100,
     "wires": [
       [
         "ohepg0000000002"
-      ],
-      [
-        "ohehr0000000001"
       ]
     ]
   },
@@ -130,29 +106,7 @@
     "x": 600,
     "y": 100,
     "wires": [
-      [
-        "ohefn0000000002"
-      ]
-    ]
-  },
-  {
-    "id": "ohefn0000000002",
-    "z": "ohe0000000000001",
-    "type": "function",
-    "name": "Receipt",
-    "func": "if (!msg.res) return null; // MQTT has no one to reply to\nmsg.statusCode = 200;\nmsg.headers = { \"Content-Type\": \"application/json\" };\nmsg.payload = { accepted: msg.accepted };\nreturn msg;\n",
-    "outputs": 1,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 800,
-    "y": 100,
-    "wires": [
-      [
-        "ohehr0000000001"
-      ]
+      []
     ]
   },
   {
@@ -165,44 +119,12 @@
     ],
     "uncaught": false,
     "x": 600,
-    "y": 200,
+    "y": 180,
     "wires": [
       [
-        "ohefn0000000003",
         "ohedb0000000001"
       ]
     ]
-  },
-  {
-    "id": "ohefn0000000003",
-    "z": "ohe0000000000001",
-    "type": "function",
-    "name": "503 so the app retries",
-    "func": "if (!msg.res) return null;\nmsg.statusCode = 503;\nmsg.payload = \"not stored\";\nreturn msg;\n",
-    "outputs": 1,
-    "timeout": 0,
-    "noerr": 0,
-    "initialize": "",
-    "finalize": "",
-    "libs": [],
-    "x": 800,
-    "y": 200,
-    "wires": [
-      [
-        "ohehr0000000001"
-      ]
-    ]
-  },
-  {
-    "id": "ohehr0000000001",
-    "z": "ohe0000000000001",
-    "type": "http response",
-    "name": "Reply",
-    "statusCode": "",
-    "headers": {},
-    "x": 1160,
-    "y": 130,
-    "wires": []
   },
   {
     "id": "ohedb0000000001",
@@ -216,7 +138,7 @@
     "complete": "error",
     "targetType": "msg",
     "x": 800,
-    "y": 260,
+    "y": 180,
     "wires": []
   },
   {
@@ -230,8 +152,8 @@
     "once": true,
     "onceDelay": "1",
     "topic": "",
-    "x": 180,
-    "y": 320,
+    "x": 150,
+    "y": 260,
     "wires": [
       [
         "ohepg0000000003"
@@ -248,8 +170,8 @@
     "split": false,
     "rowsPerMsg": 1,
     "outputs": 1,
-    "x": 420,
-    "y": 320,
+    "x": 380,
+    "y": 260,
     "wires": [
       []
     ]

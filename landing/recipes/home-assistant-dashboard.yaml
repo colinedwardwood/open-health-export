@@ -4,9 +4,9 @@
 # KeepMyMetrics: Home Assistant dashboard for the MQTT destination.
 #
 # 1. Set up the app's MQTT destination with Home Assistant discovery and export once,
-#    so the sensors exist. Needs Home Assistant 2024.12 or later.
-# 2. Check the entity ids under Settings > Devices & services > MQTT > Keep Metrics.
-#    If yours differ, for example after you renamed the device, replace them below.
+#    so the sensors exist. Needs Home Assistant 2025.10 or later, which gives the
+#    sensors the fixed entity ids used below.
+# 2. If a second iPhone exports to the same Home Assistant, its sensors end in _2.
 # 3. Settings > Dashboards > Add dashboard > New dashboard from scratch. Open it,
 #    choose the pencil, then the three-dot menu > Raw configuration editor, and paste
 #    this file over the contents.
@@ -23,18 +23,18 @@ views:
       - type: entities
         title: Today
         entities:
-          - entity: sensor.keep_metrics_step_count
+          - entity: sensor.ohe_step_count_daily_sum
             name: Steps
-          - entity: sensor.keep_metrics_active_energy
+          - entity: sensor.ohe_active_energy_daily_sum
             name: Active energy
-          - entity: sensor.keep_metrics_resting_heart_rate_daily_mean
+          - entity: sensor.ohe_resting_heart_rate_daily_mean
             name: Resting heart rate
-          - entity: sensor.keep_metrics_heart_rate_variability_daily_mean
+          - entity: sensor.ohe_heart_rate_variability_sdnn_daily_mean
             name: Heart rate variability
       - type: statistics-graph
         title: Steps per day
         entities:
-          - sensor.keep_metrics_step_count
+          - sensor.ohe_step_count_daily_sum
         stat_types:
           - change
         period: day
@@ -43,7 +43,7 @@ views:
       - type: statistics-graph
         title: Active energy per day
         entities:
-          - sensor.keep_metrics_active_energy
+          - sensor.ohe_active_energy_daily_sum
         stat_types:
           - change
         period: day
@@ -52,7 +52,7 @@ views:
       - type: statistics-graph
         title: Resting heart rate
         entities:
-          - sensor.keep_metrics_resting_heart_rate_daily_mean
+          - sensor.ohe_resting_heart_rate_daily_mean
         stat_types:
           - mean
         period: day
@@ -61,7 +61,7 @@ views:
       - type: statistics-graph
         title: Heart rate variability
         entities:
-          - sensor.keep_metrics_heart_rate_variability_daily_mean
+          - sensor.ohe_heart_rate_variability_sdnn_daily_mean
         stat_types:
           - mean
         period: day

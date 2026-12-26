@@ -6,8 +6,6 @@ Runs the notebook's core cell and the Node-RED flow's function node against
 synthetic batches. The flow's SQL needs Postgres and is not run here.
 """
 
-import base64
-import gzip
 import hashlib
 import json
 import re
@@ -115,17 +113,13 @@ class NotebookTests(unittest.TestCase):
 
 
 NODE_RUNNER = r"""
-const zlib = require("zlib"), crypto = require("crypto"), fs = require("fs");
+const crypto = require("crypto"), fs = require("fs");
 const input = JSON.parse(fs.readFileSync(0, "utf8"));
-const fn = new Function("msg", "env", "node", "zlib", "crypto", "Buffer", input.func);
-const results = input.cases.map(c => {
-  const msg = { payload: Buffer.from(c.body, "base64") };
-  if (c.headers) msg.req = { headers: c.headers };
+const fn = new Function("msg", "node", "crypto", input.func);
+const results = input.payloads.map(payload => {
   const warnings = [];
-  const out = fn(msg, { get: k => input.env[k] }, { warn: w => warnings.push(w) }, zlib, crypto, Buffer);
-  if (out === null) return { warning: warnings[0] };
-  if (out[0]) return { records: JSON.parse(out[0].params[0]), accepted: out[0].accepted };
-  return { status: out[1].statusCode, text: out[1].payload };
+  const out = fn({ payload: Buffer.from(payload, "utf8") }, { warn: w => warnings.push(w) }, crypto);
+  return out === null ? { warning: warnings[0] } : { records: JSON.parse(out.params[0]) };
 });
 process.stdout.write(JSON.stringify(results));
 """
@@ -141,43 +135,24 @@ class NodeRedFlowTests(unittest.TestCase):
         (found,) = [n for n in self.flow if n.get("name") == name]
         return found
 
-    def run_function(self, cases):
-        payload = {"func": self.node("Parse ohe.wire/1 batch")["func"], "env": {"OHE_TOKEN": "synthetic-token"},
-                   "cases": cases}
+    def run_function(self, *payloads):
+        payload = {"func": self.node("Parse ohe.wire/1 batch")["func"], "payloads": payloads}
         result = subprocess.run(["node", "-e", NODE_RUNNER], input=json.dumps(payload),
                                 capture_output=True, text=True, check=True)
         return json.loads(result.stdout)
 
-    @staticmethod
-    def http(body, token="synthetic-token"):
-        data = base64.b64encode(gzip.compress(body.encode())).decode()
-        return {"body": data, "headers": {"authorization": "Bearer " + token}}
+    def test_function_keeps_records_with_an_identity(self):
+        (result,) = self.run_function(THIRD)
+        self.assertEqual([r["kind"] for r in result["records"]], ["tombstone", "aggregate"])
 
-    @staticmethod
-    def mqtt(body):
-        return {"body": base64.b64encode(body.encode()).decode()}
-
-    def test_function_parses_gzip_https_and_plain_mqtt(self):
-        https, mqtt = self.run_function([self.http(THIRD), self.mqtt(THIRD)])
-        for result in (https, mqtt):
-            self.assertEqual([r["kind"] for r in result["records"]], ["tombstone", "aggregate"])
-            self.assertEqual(result["accepted"], 2)
-
-    def test_function_rejects_bad_token_and_tampered_batch(self):
-        bad_token, tampered, mqtt_tampered = self.run_function([
-            self.http(FIRST, token="wrong"),
-            self.http(TAMPERED),
-            self.mqtt(TAMPERED),
-        ])
-        self.assertEqual(bad_token["status"], 401)
-        self.assertEqual(tampered["status"], 400)
-        self.assertIn("contentDigest mismatch", tampered["text"])
-        self.assertIn("contentDigest mismatch", mqtt_tampered["warning"])
+    def test_function_skips_a_tampered_batch(self):
+        (result,) = self.run_function(TAMPERED)
+        self.assertIn("contentDigest doesn't match", result["warning"])
 
     def test_function_passes_the_conformance_fixture_records_through(self):
         # Unknown kinds (future.record) are dropped; every record with an identity is kept.
         sequence = (FIXTURES / "receiver-sequence.ndjson").read_text(encoding="utf-8")
-        (result,) = self.run_function([self.mqtt(sequence)])
+        (result,) = self.run_function(sequence)
         expected = [json.loads(l) for l in sequence.splitlines() if '"uuid"' in l]
         self.assertEqual(result["records"], expected)
 
@@ -193,15 +168,17 @@ class NodeRedFlowTests(unittest.TestCase):
 
 
 class HomeAssistantDashboardTests(unittest.TestCase):
-    # Home Assistant derives these ids from the device and sensor names. Emitting a
-    # fixed default_entity_id in the discovery config would remove the dependency.
-    def test_entity_ids_follow_the_app_device_name(self):
-        display = re.search(r"^DISPLAY_NAME\s*=\s*(.+)$", (ROOT / "Brand.xcconfig").read_text(), re.M).group(1)
-        prefix = "sensor." + re.sub(r"[^a-z0-9]+", "_", display.strip().lower()).strip("_") + "_"
+    def test_dashboard_names_the_fixed_entity_ids_discovery_sends(self):
+        # HADiscovery.defaultEntityId: sensor.ohe_<wireId>_daily_<sum|mean>.
         dashboard = (RECIPES / "home-assistant-dashboard.yaml").read_text(encoding="utf-8")
         entities = set(re.findall(r"sensor\.[a-z0-9_]+", dashboard))
-        self.assertEqual(entities, {prefix + s for s in (
-            "step_count", "active_energy", "resting_heart_rate_daily_mean", "heart_rate_variability_daily_mean")})
+        catalogue = json.loads((ROOT / "spec" / "v1.0.0" / "catalogue" / "metrics.json").read_text())
+        metric_ids = {m["metricId"] for m in catalogue["metrics"]}
+        for entity in entities:
+            self.assertIn(re.fullmatch(r"sensor\.ohe_(\w+?)_daily_(?:sum|mean)", entity).group(1), metric_ids)
+        self.assertEqual(entities, {
+            "sensor.ohe_step_count_daily_sum", "sensor.ohe_active_energy_daily_sum",
+            "sensor.ohe_resting_heart_rate_daily_mean", "sensor.ohe_heart_rate_variability_sdnn_daily_mean"})
 
 
 if __name__ == "__main__":

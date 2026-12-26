@@ -8,7 +8,7 @@ SPDX-License-Identifier: FSL-1.1-ALv2
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Recipes · KeepMyMetrics</title>
-  <meta name="description" content="Copy-paste recipes for KeepMyMetrics: a Home Assistant dashboard, a Node-RED flow into Postgres, and a pandas notebook.">
+  <meta name="description" content="Copy-paste recipes for KeepMyMetrics: a Home Assistant dashboard, a Node-RED flow from MQTT into Postgres, and a pandas notebook.">
   <link rel="canonical" href="https://keepmymetrics.com/recipes/">
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -32,52 +32,40 @@ SPDX-License-Identifier: FSL-1.1-ALv2
     <p>Three ready-made ways to use your exported data. Each one is a file you download and import. You can copy and change the files under the Apache License 2.0.</p>
     <ul>
       <li><a href="#home-assistant">Home Assistant dashboard</a>: today's steps, energy, resting heart rate and HRV, with daily graphs.</li>
-      <li><a href="#node-red">Node-RED flow into Postgres</a>: every record stored in a database that Grafana and other tools can read.</li>
+      <li><a href="#node-red">MQTT into Postgres with Node-RED</a>: every record stored in a database that Grafana and other tools can read.</li>
       <li><a href="#pandas">pandas notebook</a>: load a Files export on your computer and plot it.</li>
     </ul>
 
     <section aria-labelledby="home-assistant">
       <h2 id="home-assistant">Home Assistant dashboard</h2>
-      <p>For the <strong>MQTT</strong> destination with Home Assistant discovery. Needs Home Assistant 2024.12 or later, with the MQTT integration connected to the same broker.</p>
+      <p>For the <strong>MQTT</strong> destination with Home Assistant discovery. Needs Home Assistant 2025.10 or later, with the MQTT integration connected to the same broker.</p>
       <ol>
         <li>In the app, set up the MQTT destination and export once, so Home Assistant creates the sensors.</li>
         <li>Download <a href="/recipes/home-assistant-dashboard.yaml" download>home-assistant-dashboard.yaml</a>.</li>
         <li>In Home Assistant, open Settings, then Dashboards, and add a new dashboard from scratch. Open it, choose the pencil, then the menu, then <strong>Raw configuration editor</strong>, and paste the file.</li>
-        <li>If a card says an entity isn't available, check the sensor names under Settings, Devices &amp; services, MQTT, <strong>Keep Metrics</strong>, and change them in the file.</li>
+        <li>If a second iPhone exports to the same Home Assistant, its sensors end in <code>_2</code>. Add those to the file if you want them on the dashboard.</li>
       </ol>
       <p>The graphs use Home Assistant's own history, so they start on the day the sensors appear. Earlier days aren't added to them. Sleep has no Home Assistant sensor yet. To chart sleep, use one of the other two recipes.</p>
       <p><a href="https://apps.apple.com/app/id{{APP_ID}}?ct=recipe-ha">Get KeepMyMetrics on the App Store</a></p>
     </section>
 
     <section aria-labelledby="node-red">
-      <h2 id="node-red">Node-RED flow into Postgres</h2>
-      <p>For the <strong>HTTPS</strong> or <strong>MQTT</strong> destination. The flow stores every record in Postgres. Then you can chart it in Grafana, or read it from any tool that reads Postgres. It handles repeats and deletions for you:</p>
+      <h2 id="node-red">MQTT into Postgres with Node-RED</h2>
+      <p>For the <strong>MQTT</strong> destination. <a href="https://nodered.org/">Node-RED</a> is a free tool for connecting services: you wire boxes together in a browser instead of writing a program. This flow listens on your MQTT broker and stores every record in Postgres, where Grafana and other tools can read it. It handles repeats and deletions for you:</p>
       <ul>
         <li>A record sent twice is stored once.</li>
         <li>A revised daily total replaces the older one. An older revision that arrives late doesn't overwrite a newer one.</li>
         <li>A deleted reading is removed and stays deleted.</li>
+        <li>A batch that was changed or cut short on the way is skipped.</li>
       </ul>
-      <p>An upload that can't be stored is answered with an error, so the app sends it again later. Tested with Node-RED 5.0 and Postgres 17.</p>
+      <p>Tested with Node-RED 5.0, Postgres 17 and Mosquitto 2.</p>
       <ol>
         <li>In Node-RED, install <code>node-red-contrib-postgresql</code> from Manage palette.</li>
-        <li>Set these environment variables for Node-RED: <code>PGHOST</code>, <code>PGDATABASE</code>, <code>PGUSER</code> and <code>PGPASSWORD</code>. For HTTPS, also set <code>OHE_TOKEN</code> to a long random value. For MQTT, set <code>OHE_MQTT_HOST</code> to your broker.</li>
-        <li>For HTTPS only, add the block below inside <code>module.exports</code> in Node-RED's <code>settings.js</code>, then restart Node-RED. The app compresses what it sends. Without this block, Node-RED corrupts the upload before the flow sees it.
-<pre><code>httpNodeMiddleware: function (req, res, next) {
-    if (req.headers["content-encoding"] !== "gzip") return next();
-    const chunks = [];
-    let size = 0;
-    req.on("data", function (chunk) {
-        size += chunk.length;
-        if (size &gt; 16 * 1024 * 1024) { res.status(413).end(); req.destroy(); return; }
-        chunks.push(chunk);
-    });
-    req.on("end", function () { req.body = Buffer.concat(chunks); req._body = true; next(); });
-    req.on("error", next);
-},</code></pre>
-        </li>
+        <li>Set these environment variables for Node-RED: <code>OHE_MQTT_HOST</code> (your broker), <code>PGHOST</code>, <code>PGDATABASE</code>, <code>PGUSER</code> and <code>PGPASSWORD</code>. If your broker needs a login, add it to the flow's broker node after importing.</li>
         <li>Download <a href="/recipes/node-red-flow.json" download>node-red-flow.json</a>. In Node-RED, open the menu, choose <strong>Import</strong>, select the file, then <strong>Deploy</strong>. The flow creates its tables on the first deploy.</li>
-        <li>In the app, add an <strong>HTTPS</strong> destination with the URL <code>https://your-server/ohe/ingest</code> and the same token as <code>OHE_TOKEN</code>. The app only sends over HTTPS, so put Node-RED behind a reverse proxy with a certificate. Alternatively, add an <strong>MQTT</strong> destination on the topic <code>ohe/health</code>, which is the app's default.</li>
+        <li>In the app, add an <strong>MQTT</strong> destination for the same broker and keep the topic <code>ohe/health</code>, which is the default.</li>
       </ol>
+      <p>MQTT doesn't tell the app whether Postgres stored a batch. If Postgres is down, the flow shows the error in Node-RED's debug panel and that batch isn't stored. Export the missing days again from the app to fill the gap.</p>
       <p>Each daily total is in <code>ohe_aggregates</code>, cut at local midnight. For example, steps per day in Grafana:</p>
 <pre><code>SELECT bucket_start AS time, value AS steps
 FROM ohe_aggregates
