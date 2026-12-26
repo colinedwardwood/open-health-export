@@ -46,7 +46,7 @@ public struct LocalFileSink: DestinationSink, Sendable {
             sidecarsWritten = false
             csvWritten = false
         }
-        try? LegacyHAESweep.remove(
+        _ = try? LegacyHAESweep.remove(
             batchNamed: destination.deletingPathExtension().lastPathComponent,
             in: directory
         )
