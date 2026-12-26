@@ -1,21 +1,23 @@
-Send your Apple Health data to places you own, automatically.
+Send your Apple Health data automatically to places you own, and know when something didn't arrive.
 
-KeepMyMetrics reads the Health types you choose and delivers them to destinations you set up:
+It never calls a failure a success: a run that delivered nothing is never shown as done. Status says in plain words which destination is behind and what to do about it. History keeps 90 days of runs: what was sent, where, and how long it took.
+
+It tells you when exports go quiet. If automatic exports stop running, you get an Export overdue alert, so a silent gap doesn't turn into a missing month.
+
+It re-sends late data. Sleep and readings your Apple Watch syncs hours later are still picked up and sent, and a send that didn't get through is retried.
+
+Where your data can go:
 • Home Assistant, as sensors through MQTT discovery, or through a webhook
-• An MQTT broker, such as the Mosquitto add-on
+• An MQTT broker, such as Mosquitto
 • Your own server, over HTTPS
 • A folder in Files, on your iPhone
 
-No account, and no cloud of ours. Data goes straight from your iPhone to your destination, and we never see it. There are no analytics.
-
-It catches late data. Readings your Apple Watch syncs hours later are still picked up and sent.
-
-It tells you when something's wrong. Status shows every destination in plain words, and if one stops answering you'll know which one and what to do. History keeps 90 days of runs: what was sent, where, and how long it took.
+No account, no cloud of ours and no analytics. Data goes straight from your iPhone to your destination, and we never see it.
 
 It's honest about iOS. iOS decides when background exports run, and Health data stays locked while your iPhone is locked, so exports catch up after you unlock. Export now, or the Control Centre button, runs one whenever you choose.
 
-Try it free: Export now works with every destination and every data type. A one-time purchase adds automatic exports. No subscription, and Family Sharing is included.
-
-The source for every version is public, and you can build it yourself.
+Try it free: Export now works with every destination and every data type. A one-time purchase adds automatic exports. No subscription, and Family Sharing is included. iPhone only.
 
 This is not a medical device. It does not diagnose or treat anything.
+
+KeepMyMetrics is source-available: every version is public under the Functional Source License.

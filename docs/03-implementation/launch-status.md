@@ -6,8 +6,8 @@ what's next. Decisions live in the PRD's decision table (§11.0a) and the ADRs.
 
 ## Product
 
-- **Name:** KeepMyMetrics (store), "Keep Metrics" (home screen). Subtitle "Your vitals,
-  on your server" (confirmed). Bundle root `com.cewdesign.exporter`. Brand guide:
+- **Name:** KeepMyMetrics (store), "Keep Metrics" (home screen). Subtitle "Health export
+  to MQTT & HTTPS" (#91). Bundle root `com.cewdesign.exporter`. Brand guide:
   `docs/02-design/10-brand.md`.
 - **Model (D-08a, D-08b):** free download; Export now and the Control Centre button are
   free to every destination; a one-time US$14.99 unlock adds automatic exports
