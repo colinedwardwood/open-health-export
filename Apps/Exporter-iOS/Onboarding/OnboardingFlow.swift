@@ -411,7 +411,7 @@ private struct FirstExportStep: View {
                     if model.firstExportSentData {
                         // #300: the first export is seven days; moving to another
                         // platform means all of it.
-                        Text("That was the last seven days. Send all your earlier history too: years of it can take a while, and if you leave the app or stop, it keeps its place and carries on when you start it again.")
+                        Text("That was the last seven days. Send all your earlier history too, and your folder gets everything Health has for these types. Years of it can take a while; if you leave the app or stop, it keeps its place and carries on when you start it again.")
                             .foregroundStyle(.secondaryText)
                             .accessibilityIdentifier("onboarding-earlier-history-note")
                     }
@@ -442,8 +442,9 @@ private struct FirstExportStep: View {
                 PrimaryButton(title: "Done", identifier: "onboarding-done") { model.done() }
                 if model.firstExportSentData {
                     Button("Send all earlier history") {
-                        model.done(then: NavigationTarget(tab: .status, path: [.backfill(startingWith: .all)]))
+                        Task { await model.sendAllEarlierHistory() }
                     }
+                    .disabled(model.isWorking)
                     .accessibilityIdentifier("onboarding-send-earlier-history")
                     // #298: offered once, here, after it has worked. Done stays first.
                     if !store.state.isUnlocked {

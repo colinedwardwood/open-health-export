@@ -1,3 +1,4 @@
 After a first export that sent data, the last setup screen offers to send all your
-earlier history in one tap. It opens Earlier history already sending everything
-available, and keeps its place if you leave the app or stop.
+earlier history in one tap. It sets your folder to receive everything Health has for
+the chosen types, then opens Earlier history already sending it; leaving the app or
+stopping keeps its place.
