@@ -1,0 +1,122 @@
+<!doctype html>
+<!--
+SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
+SPDX-License-Identifier: FSL-1.1-ALv2
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recipes · KeepMyMetrics</title>
+  <meta name="description" content="Copy-paste recipes for KeepMyMetrics: a Home Assistant dashboard, a Node-RED flow into Postgres, and a pandas notebook.">
+  <link rel="canonical" href="https://keepmymetrics.com/recipes/">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="/">KeepMyMetrics</a>
+      <nav class="site-nav" aria-label="Site">
+        <ul>
+          <li><a href="/support/">Support</a></li>
+          <li><a href="/privacy/">Privacy</a></li>
+          <li><a href="/terms/">Terms</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap doc">
+    <h1>Recipes</h1>
+    <p>Three ready-made ways to use your exported data. Each one is a file you download and import. You can copy and change the files under the Apache License 2.0.</p>
+    <ul>
+      <li><a href="#home-assistant">Home Assistant dashboard</a>: today's steps, energy, resting heart rate and HRV, with daily graphs.</li>
+      <li><a href="#node-red">Node-RED flow into Postgres</a>: every record stored in a database that Grafana and other tools can read.</li>
+      <li><a href="#pandas">pandas notebook</a>: load a Files export on your computer and plot it.</li>
+    </ul>
+
+    <section aria-labelledby="home-assistant">
+      <h2 id="home-assistant">Home Assistant dashboard</h2>
+      <p>For the <strong>MQTT</strong> destination with Home Assistant discovery. Needs Home Assistant 2024.12 or later, with the MQTT integration connected to the same broker.</p>
+      <ol>
+        <li>In the app, set up the MQTT destination and export once, so Home Assistant creates the sensors.</li>
+        <li>Download <a href="/recipes/home-assistant-dashboard.yaml" download>home-assistant-dashboard.yaml</a>.</li>
+        <li>In Home Assistant, open Settings, then Dashboards, and add a new dashboard from scratch. Open it, choose the pencil, then the menu, then <strong>Raw configuration editor</strong>, and paste the file.</li>
+        <li>If a card says an entity isn't available, check the sensor names under Settings, Devices &amp; services, MQTT, <strong>Keep Metrics</strong>, and change them in the file.</li>
+      </ol>
+      <p>The graphs use Home Assistant's own history, so they start on the day the sensors appear. Earlier days aren't added to them. Sleep has no Home Assistant sensor yet. To chart sleep, use one of the other two recipes.</p>
+      <p><a href="https://apps.apple.com/app/id{{APP_ID}}?ct=recipe-ha">Get KeepMyMetrics on the App Store</a></p>
+    </section>
+
+    <section aria-labelledby="node-red">
+      <h2 id="node-red">Node-RED flow into Postgres</h2>
+      <p>For the <strong>HTTPS</strong> or <strong>MQTT</strong> destination. The flow stores every record in Postgres. Then you can chart it in Grafana, or read it from any tool that reads Postgres. It handles repeats and deletions for you:</p>
+      <ul>
+        <li>A record sent twice is stored once.</li>
+        <li>A revised daily total replaces the older one. An older revision that arrives late doesn't overwrite a newer one.</li>
+        <li>A deleted reading is removed and stays deleted.</li>
+      </ul>
+      <p>An upload that can't be stored is answered with an error, so the app sends it again later. Tested with Node-RED 5.0 and Postgres 17.</p>
+      <ol>
+        <li>In Node-RED, install <code>node-red-contrib-postgresql</code> from Manage palette.</li>
+        <li>Set these environment variables for Node-RED: <code>PGHOST</code>, <code>PGDATABASE</code>, <code>PGUSER</code> and <code>PGPASSWORD</code>. For HTTPS, also set <code>OHE_TOKEN</code> to a long random value. For MQTT, set <code>OHE_MQTT_HOST</code> to your broker.</li>
+        <li>For HTTPS only, add the block below inside <code>module.exports</code> in Node-RED's <code>settings.js</code>, then restart Node-RED. The app compresses what it sends. Without this block, Node-RED corrupts the upload before the flow sees it.
+<pre><code>httpNodeMiddleware: function (req, res, next) {
+    if (req.headers["content-encoding"] !== "gzip") return next();
+    const chunks = [];
+    let size = 0;
+    req.on("data", function (chunk) {
+        size += chunk.length;
+        if (size &gt; 16 * 1024 * 1024) { res.status(413).end(); req.destroy(); return; }
+        chunks.push(chunk);
+    });
+    req.on("end", function () { req.body = Buffer.concat(chunks); req._body = true; next(); });
+    req.on("error", next);
+},</code></pre>
+        </li>
+        <li>Download <a href="/recipes/node-red-flow.json" download>node-red-flow.json</a>. In Node-RED, open the menu, choose <strong>Import</strong>, select the file, then <strong>Deploy</strong>. The flow creates its tables on the first deploy.</li>
+        <li>In the app, add an <strong>HTTPS</strong> destination with the URL <code>https://your-server/ohe/ingest</code> and the same token as <code>OHE_TOKEN</code>. The app only sends over HTTPS, so put Node-RED behind a reverse proxy with a certificate. Alternatively, add an <strong>MQTT</strong> destination on the topic <code>ohe/health</code>, which is the app's default.</li>
+      </ol>
+      <p>Each daily total is in <code>ohe_aggregates</code>, cut at local midnight. For example, steps per day in Grafana:</p>
+<pre><code>SELECT bucket_start AS time, value AS steps
+FROM ohe_aggregates
+WHERE metric_id = 'step_count' AND statistic = 'sum'
+  AND granularity = 'P1D' AND source_scope = 'all'
+  AND $__timeFilter(bucket_start)
+ORDER BY 1</code></pre>
+      <p>Individual readings, including sleep stages, are in <code>ohe_samples</code>. Deletions are in <code>ohe_tombstones</code>. Use the daily totals for steps and energy: an iPhone and an Apple Watch both count steps, so adding up readings counts some steps twice.</p>
+      <p><a href="https://apps.apple.com/app/id{{APP_ID}}?ct=recipe-node-red">Get KeepMyMetrics on the App Store</a></p>
+    </section>
+
+    <section aria-labelledby="pandas">
+      <h2 id="pandas">pandas notebook</h2>
+      <p>For the <strong>Files</strong> destination. The notebook reads every export in a folder and applies repeats and deletions in the same way as the Node-RED flow. It skips any file that was changed or cut short, then plots daily steps and heart rate variability.</p>
+      <ol>
+        <li>Copy the export folder from the Files app to your computer, for example with AirDrop.</li>
+        <li>Download <a href="/recipes/pandas-notebook.ipynb" download>pandas-notebook.ipynb</a> and open it in Jupyter or VS Code. You need Python 3.9 or later, <code>pandas</code> and <code>matplotlib</code>.</li>
+        <li>Set <code>EXPORT_FOLDER</code> in the first cell to the folder you copied, and run every cell.</li>
+      </ol>
+      <p><a href="https://apps.apple.com/app/id{{APP_ID}}?ct=recipe-pandas">Get KeepMyMetrics on the App Store</a></p>
+    </section>
+
+    <p>The full format is described in the <a href="https://github.com/colinedwardwood/open-health-export/blob/main/docs/02-design/03-wire-format-spec.md">wire format specification</a>. Questions about a recipe go to <a href="/support/">support</a>.</p>
+
+    <p class="notice"><strong>This is not a medical device. It does not diagnose or treat anything.</strong></p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <nav aria-label="Legal and support">
+        <ul>
+          <li><a href="/privacy/">Privacy</a></li>
+          <li><a href="/terms/">Terms</a></li>
+          <li><a href="/support/">Support</a></li>
+          <li><a href="https://github.com/colinedwardwood/open-health-export">Source</a></li>
+        </ul>
+      </nav>
+      <p>© 2026 {{PUBLISHER_NAME}}. Apple, Apple Watch, iPhone and iCloud are trademarks of Apple Inc. Home Assistant is a trademark of its owner. KeepMyMetrics is not affiliated with either.</p>
+    </div>
+  </footer>
+</body>
+</html>

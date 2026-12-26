@@ -1,0 +1,257 @@
+[
+  {
+    "id": "ohe0000000000001",
+    "type": "tab",
+    "label": "KeepMyMetrics to Postgres",
+    "disabled": false,
+    "info": "Receives KeepMyMetrics exports over HTTPS or MQTT and stores them in Postgres.\n\nSet PGHOST, PGDATABASE, PGUSER and PGPASSWORD in Node-RED's environment. Optionally set OHE_TOKEN and give the app's HTTPS destination the same token. MQTT: set OHE_MQTT_HOST and subscribe to the app's topic (default ohe/health)."
+  },
+  {
+    "id": "ohepg0000000001",
+    "type": "postgreSQLConfig",
+    "name": "Postgres (from env)",
+    "host": "PGHOST",
+    "hostFieldType": "env",
+    "port": "5432",
+    "portFieldType": "num",
+    "database": "PGDATABASE",
+    "databaseFieldType": "env",
+    "ssl": "false",
+    "sslFieldType": "bool",
+    "applicationName": "keepmymetrics-recipe",
+    "applicationNameType": "str",
+    "max": "10",
+    "maxFieldType": "num",
+    "idle": "1000",
+    "idleFieldType": "num",
+    "connectionTimeout": "10000",
+    "connectionTimeoutFieldType": "num",
+    "user": "",
+    "userFieldType": "env",
+    "userEnv": "PGUSER",
+    "password": "",
+    "passwordFieldType": "env",
+    "passwordEnv": "PGPASSWORD"
+  },
+  {
+    "id": "ohemqtt00000001",
+    "type": "mqtt-broker",
+    "name": "Broker (from env)",
+    "broker": "${OHE_MQTT_HOST}",
+    "port": "1883",
+    "clientid": "",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true
+  },
+  {
+    "id": "ohein0000000001",
+    "z": "ohe0000000000001",
+    "type": "http in",
+    "name": "POST /ohe/ingest",
+    "url": "/ohe/ingest",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 150,
+    "y": 100,
+    "wires": [
+      [
+        "ohefn0000000001"
+      ]
+    ]
+  },
+  {
+    "id": "ohein0000000002",
+    "z": "ohe0000000000001",
+    "type": "mqtt in",
+    "name": "MQTT ohe/health",
+    "topic": "ohe/health",
+    "qos": "1",
+    "datatype": "buffer",
+    "broker": "ohemqtt00000001",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 160,
+    "wires": [
+      [
+        "ohefn0000000001"
+      ]
+    ]
+  },
+  {
+    "id": "ohefn0000000001",
+    "z": "ohe0000000000001",
+    "type": "function",
+    "name": "Parse ohe.wire/1 batch",
+    "func": "// Turns one KeepMyMetrics delivery (ohe.wire/1 NDJSON) into the parameter for\n// one SQL statement. Accepts the HTTPS body (gzipped) and an MQTT message\n// (plain). Nothing here interprets the health values.\nconst fromHttp = Boolean(msg.req);\n\nfunction reject(code, text) {\n    if (!fromHttp) {\n        node.warn(text);\n        return null;\n    }\n    msg.statusCode = code;\n    msg.payload = text;\n    return [null, msg];\n}\n\n// Optional bearer token: set OHE_TOKEN in Node-RED's environment and the same\n// token on the app's HTTPS destination.\nconst token = env.get(\"OHE_TOKEN\");\nif (fromHttp && token) {\n    const got = Buffer.from(String(msg.req.headers.authorization || \"\"));\n    const want = Buffer.from(\"Bearer \" + token);\n    if (got.length !== want.length || !crypto.timingSafeEqual(got, want)) {\n        return reject(401, \"unauthorized\");\n    }\n}\n\nlet body = msg.payload;\nif (typeof body === \"string\") body = Buffer.from(body, \"utf8\");\nif (!Buffer.isBuffer(body)) return reject(400, \"expected an NDJSON body\");\nif (body.length > 1 && body[0] === 0x1f && body[1] === 0x8b) {\n    try {\n        body = zlib.gunzipSync(body);\n    } catch (e) {\n        return reject(400, \"body is not valid gzip\");\n    }\n}\n\nconst records = [];\nlet digest = null;\nfor (const line of body.toString(\"utf8\").split(\"\\n\")) {\n    if (!line) continue;\n    let record;\n    try {\n        record = JSON.parse(line);\n    } catch (e) {\n        return reject(400, \"a line is not JSON\");\n    }\n    if (record.kind === \"batch.header\") {\n        digest = crypto.createHash(\"sha256\");\n        continue;\n    }\n    if (record.kind === \"batch.footer\") {\n        // The footer's digest covers every line between header and footer,\n        // each with its newline, exactly as sent.\n        if (digest && \"sha256:\" + digest.digest(\"hex\") !== record.contentDigest) {\n            return reject(400, \"contentDigest mismatch in batch \" + record.batchId);\n        }\n        digest = null;\n        continue;\n    }\n    if (digest) digest.update(line + \"\\n\");\n    // Samples, workouts and tombstones carry a uuid; aggregates a bucketKey.\n    // Anything else (a kind added in a later minor version) is skipped.\n    if (record.uuid || record.kind === \"aggregate\") records.push(record);\n}\n\nmsg.params = [JSON.stringify(records)];\nmsg.accepted = records.length;\nreturn [msg, null];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [
+      {
+        "var": "zlib",
+        "module": "zlib"
+      },
+      {
+        "var": "crypto",
+        "module": "crypto"
+      }
+    ],
+    "x": 380,
+    "y": 130,
+    "wires": [
+      [
+        "ohepg0000000002"
+      ],
+      [
+        "ohehr0000000001"
+      ]
+    ]
+  },
+  {
+    "id": "ohepg0000000002",
+    "z": "ohe0000000000001",
+    "type": "postgresql",
+    "name": "Upsert batch",
+    "query": "-- One statement per batch, so the batch is stored whole or not at all.\n-- A tombstone is permanent: its uuid is never stored as a sample again.\nWITH input AS (\n  SELECT r FROM jsonb_array_elements($1::jsonb) AS r\n), tombstoned AS (\n  SELECT DISTINCT r->>'uuid' AS uuid FROM input WHERE r->>'kind' = 'tombstone'\n), new_tombstones AS (\n  INSERT INTO ohe_tombstones (uuid, reason, observed_at, record)\n  SELECT DISTINCT ON (r->>'uuid') r->>'uuid', r->>'reason', (r->>'observedAt')::timestamptz, r\n  FROM input WHERE r->>'kind' = 'tombstone'\n  ON CONFLICT (uuid) DO NOTHING\n), removed AS (\n  DELETE FROM ohe_samples WHERE uuid IN (SELECT uuid FROM tombstoned)\n), samples AS (\n  INSERT INTO ohe_samples (uuid, kind, metric_id, start_at, end_at, value, unit,\n                           category_name, tz_offset_minutes, tz_source, record)\n  SELECT DISTINCT ON (r->>'uuid')\n    r->>'uuid', r->>'kind', r->>'metricId',\n    (r->>'start')::timestamptz, (r->>'end')::timestamptz,\n    CASE WHEN jsonb_typeof(r->'value') = 'number' THEN (r->>'value')::double precision END,\n    r->>'unit', r->>'categoryName',\n    CASE WHEN jsonb_typeof(r->'tzOffsetMinutes') = 'number' THEN (r->>'tzOffsetMinutes')::integer END,\n    r->>'tzSource', r\n  FROM input\n  WHERE r ? 'uuid'\n    AND r->>'uuid' NOT IN (SELECT uuid FROM tombstoned)\n    AND NOT EXISTS (SELECT 1 FROM ohe_tombstones t WHERE t.uuid = r->>'uuid')\n  ON CONFLICT (uuid) DO UPDATE SET\n    kind = EXCLUDED.kind, metric_id = EXCLUDED.metric_id,\n    start_at = EXCLUDED.start_at, end_at = EXCLUDED.end_at,\n    value = EXCLUDED.value, unit = EXCLUDED.unit, category_name = EXCLUDED.category_name,\n    tz_offset_minutes = EXCLUDED.tz_offset_minutes, tz_source = EXCLUDED.tz_source,\n    record = EXCLUDED.record\n), aggregates AS (\n  INSERT INTO ohe_aggregates (bucket_key, metric_id, statistic, granularity, source_scope,\n                              bucket_start, bucket_end, local_start, tz_id, value, unit,\n                              sample_count, state, emit_seq, record)\n  SELECT DISTINCT ON (r->>'bucketKey')\n    r->>'bucketKey', r->>'metricId', r->>'statistic', r->>'granularity', r->>'sourceScope',\n    (r->>'bucketStart')::timestamptz, (r->>'bucketEnd')::timestamptz, r->>'localStart', r->>'tzId',\n    CASE WHEN jsonb_typeof(r->'value') = 'number' THEN (r->>'value')::double precision END,\n    r->>'unit', (r->>'sampleCount')::integer, r->>'state', (r->>'emitSeq')::bigint, r\n  FROM input WHERE r->>'kind' = 'aggregate'\n  ORDER BY r->>'bucketKey', (r->>'emitSeq')::bigint DESC\n  -- A revision replaces a bucket only if it is at least as new (emitSeq).\n  ON CONFLICT (bucket_key) DO UPDATE SET\n    value = EXCLUDED.value, sample_count = EXCLUDED.sample_count, state = EXCLUDED.state,\n    emit_seq = EXCLUDED.emit_seq, record = EXCLUDED.record\n  WHERE EXCLUDED.emit_seq >= ohe_aggregates.emit_seq\n)\nSELECT 1 AS stored;\n",
+    "postgreSQLConfig": "ohepg0000000001",
+    "split": false,
+    "rowsPerMsg": 1,
+    "outputs": 1,
+    "x": 600,
+    "y": 100,
+    "wires": [
+      [
+        "ohefn0000000002"
+      ]
+    ]
+  },
+  {
+    "id": "ohefn0000000002",
+    "z": "ohe0000000000001",
+    "type": "function",
+    "name": "Receipt",
+    "func": "if (!msg.res) return null; // MQTT has no one to reply to\nmsg.statusCode = 200;\nmsg.headers = { \"Content-Type\": \"application/json\" };\nmsg.payload = { accepted: msg.accepted };\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 800,
+    "y": 100,
+    "wires": [
+      [
+        "ohehr0000000001"
+      ]
+    ]
+  },
+  {
+    "id": "ohect0000000001",
+    "z": "ohe0000000000001",
+    "type": "catch",
+    "name": "Database error",
+    "scope": [
+      "ohepg0000000002"
+    ],
+    "uncaught": false,
+    "x": 600,
+    "y": 200,
+    "wires": [
+      [
+        "ohefn0000000003",
+        "ohedb0000000001"
+      ]
+    ]
+  },
+  {
+    "id": "ohefn0000000003",
+    "z": "ohe0000000000001",
+    "type": "function",
+    "name": "503 so the app retries",
+    "func": "if (!msg.res) return null;\nmsg.statusCode = 503;\nmsg.payload = \"not stored\";\nreturn msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 800,
+    "y": 200,
+    "wires": [
+      [
+        "ohehr0000000001"
+      ]
+    ]
+  },
+  {
+    "id": "ohehr0000000001",
+    "z": "ohe0000000000001",
+    "type": "http response",
+    "name": "Reply",
+    "statusCode": "",
+    "headers": {},
+    "x": 1160,
+    "y": 130,
+    "wires": []
+  },
+  {
+    "id": "ohedb0000000001",
+    "z": "ohe0000000000001",
+    "type": "debug",
+    "name": "Database error",
+    "active": true,
+    "tosidebar": true,
+    "console": true,
+    "tostatus": false,
+    "complete": "error",
+    "targetType": "msg",
+    "x": 800,
+    "y": 260,
+    "wires": []
+  },
+  {
+    "id": "ohein0000000003",
+    "z": "ohe0000000000001",
+    "type": "inject",
+    "name": "Create tables on deploy",
+    "props": [],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "1",
+    "topic": "",
+    "x": 180,
+    "y": 320,
+    "wires": [
+      [
+        "ohepg0000000003"
+      ]
+    ]
+  },
+  {
+    "id": "ohepg0000000003",
+    "z": "ohe0000000000001",
+    "type": "postgresql",
+    "name": "Create tables",
+    "query": "CREATE TABLE IF NOT EXISTS ohe_samples (\n  uuid text PRIMARY KEY,\n  kind text NOT NULL,\n  metric_id text,\n  start_at timestamptz,\n  end_at timestamptz,\n  value double precision,\n  unit text,\n  category_name text,\n  tz_offset_minutes integer,\n  tz_source text,\n  record jsonb NOT NULL\n);\nCREATE TABLE IF NOT EXISTS ohe_tombstones (\n  uuid text PRIMARY KEY,\n  reason text,\n  observed_at timestamptz,\n  record jsonb NOT NULL\n);\nCREATE TABLE IF NOT EXISTS ohe_aggregates (\n  bucket_key text PRIMARY KEY,\n  metric_id text NOT NULL,\n  statistic text NOT NULL,\n  granularity text NOT NULL,\n  source_scope text NOT NULL,\n  bucket_start timestamptz NOT NULL,\n  bucket_end timestamptz NOT NULL,\n  local_start text NOT NULL,\n  tz_id text NOT NULL,\n  value double precision,\n  unit text NOT NULL,\n  sample_count integer NOT NULL,\n  state text NOT NULL,\n  emit_seq bigint NOT NULL,\n  record jsonb NOT NULL\n);\nCREATE INDEX IF NOT EXISTS ohe_samples_metric_start ON ohe_samples (metric_id, start_at);\nCREATE INDEX IF NOT EXISTS ohe_aggregates_metric_start ON ohe_aggregates (metric_id, granularity, bucket_start);\n",
+    "postgreSQLConfig": "ohepg0000000001",
+    "split": false,
+    "rowsPerMsg": 1,
+    "outputs": 1,
+    "x": 420,
+    "y": 320,
+    "wires": [
+      []
+    ]
+  }
+]

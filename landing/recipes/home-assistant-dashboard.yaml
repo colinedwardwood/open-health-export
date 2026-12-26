@@ -1,0 +1,69 @@
+# SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# KeepMyMetrics: Home Assistant dashboard for the MQTT destination.
+#
+# 1. Set up the app's MQTT destination with Home Assistant discovery and export once,
+#    so the sensors exist. Needs Home Assistant 2024.12 or later.
+# 2. Check the entity ids under Settings > Devices & services > MQTT > Keep Metrics.
+#    If yours differ, for example after you renamed the device, replace them below.
+# 3. Settings > Dashboards > Add dashboard > New dashboard from scratch. Open it,
+#    choose the pencil, then the three-dot menu > Raw configuration editor, and paste
+#    this file over the contents.
+#
+# The graphs use Home Assistant's own statistics, so they start on the day the
+# sensors were created. Earlier days the app backfills aren't added to them.
+# Sleep has no Home Assistant sensor in 1.0.
+title: Health
+views:
+  - title: Health
+    path: health
+    icon: mdi:heart-pulse
+    cards:
+      - type: entities
+        title: Today
+        entities:
+          - entity: sensor.keep_metrics_step_count
+            name: Steps
+          - entity: sensor.keep_metrics_active_energy
+            name: Active energy
+          - entity: sensor.keep_metrics_resting_heart_rate_daily_mean
+            name: Resting heart rate
+          - entity: sensor.keep_metrics_heart_rate_variability_daily_mean
+            name: Heart rate variability
+      - type: statistics-graph
+        title: Steps per day
+        entities:
+          - sensor.keep_metrics_step_count
+        stat_types:
+          - change
+        period: day
+        days_to_show: 30
+        chart_type: bar
+      - type: statistics-graph
+        title: Active energy per day
+        entities:
+          - sensor.keep_metrics_active_energy
+        stat_types:
+          - change
+        period: day
+        days_to_show: 30
+        chart_type: bar
+      - type: statistics-graph
+        title: Resting heart rate
+        entities:
+          - sensor.keep_metrics_resting_heart_rate_daily_mean
+        stat_types:
+          - mean
+        period: day
+        days_to_show: 30
+        chart_type: line
+      - type: statistics-graph
+        title: Heart rate variability
+        entities:
+          - sensor.keep_metrics_heart_rate_variability_daily_mean
+        stat_types:
+          - mean
+        period: day
+        days_to_show: 30
+        chart_type: line
