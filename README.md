@@ -95,9 +95,12 @@ On the wire, destinations receive **`ohe.wire/1` NDJSON**. Schema and semantics:
 Supported sinks in this tree:
 
 - **Local folder** — native NDJSON is the archive. The same destination also
-  writes JSON, CSV, and Health Auto Export sidecars. The HAE sidecar is a
-  compatibility export: correctness claims do not apply to it, and it never arms
-  freshness, overdue, or monitoring surfaces.
+  writes JSON and CSV sidecars. The Health Auto Export–compatible sidecar is lossy
+  (no record IDs, no deletions), so it is written only after the person has
+  acknowledged that loss in the app (#303). 1.0 has no screen that asks, so 1.0
+  writes none, and it removes one left by an earlier build. Where it is written, it
+  is a compatibility export: correctness claims do not apply to it, and it never
+  arms freshness, overdue, or monitoring surfaces.
 - **HTTPS** — POST of that NDJSON file with `Idempotency-Key` and
   `Content-Type: application/x-ndjson; profile="ohe.wire/1"`.
 - **MQTT 3.1.1** (publish-only) — including Home Assistant discovery generated

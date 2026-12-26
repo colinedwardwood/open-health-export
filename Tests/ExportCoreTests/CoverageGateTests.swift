@@ -104,7 +104,7 @@ import Testing
     )
     let url = dir.appendingPathComponent("batch.ndjson")
     try ndjson.write(to: url)
-    try NativeSidecars.write(fromNDJSON: ndjson, beside: url)
+    try NativeSidecars.write(fromNDJSON: ndjson, beside: url, haeLoss: HAELossAccepted())
     let encodings = dir.appendingPathComponent("batch.encodings")
     #expect(!FileManager.default.fileExists(atPath: encodings.appendingPathComponent("batch.hae.json").path))
 }

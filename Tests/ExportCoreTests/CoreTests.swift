@@ -3602,7 +3602,9 @@ private func runUntilProcessExitSeam() async throws {
     #expect(files.count == 1)
 }
 
-@Test func localFileSinkWritesJSONCSVAndHAESidecars() async throws {
+/// #303: the Files destination writes the lossless sidecars, and no HAE file, because
+/// nobody has acknowledged that format's losses.
+@Test func localFileSinkWritesJSONAndCSVSidecarsButNoHAEFile() async throws {
     let dir = FileManager.default.temporaryDirectory
         .appendingPathComponent("ohe-sidecars-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -3615,9 +3617,173 @@ private func runUntilProcessExitSeam() async throws {
     let names = try FileManager.default.contentsOfDirectory(atPath: encodings.path)
     #expect(names.contains("batch.json"))
     #expect(names.contains("batch.pretty.json"))
-    #expect(names.contains("batch.hae.json"))
+    #expect(!names.contains("batch.hae.json"))
+    // One left by an earlier build goes on the next write of the same batch.
+    let stale = encodings.appendingPathComponent("batch.hae.json")
+    try Data("{}".utf8).write(to: stale)
+    _ = try await sink.send(fileHandle: payload.path, idempotencyKey: batchID)
+    #expect(!FileManager.default.fileExists(atPath: stale.path))
     #expect(names.contains("_meta.json"))
     #expect(names.contains { $0.hasPrefix("ohe1-quantity-") })
+}
+
+/// #303: an earlier build's batch folder: `<name>.ndjson` with its header, and
+/// `<name>.encodings/batch.hae.json`.
+private func writeLegacyHAEBatch(
+    in dir: URL,
+    name: String,
+    headerBatchID: String? = nil,
+    producer: String = WireEnvelope.appProducerName
+) throws -> URL {
+    let manager = FileManager.default
+    let id = name.hasPrefix(NativeWire.demoFilePrefix)
+        ? String(name.dropFirst(NativeWire.demoFilePrefix.count)) : name
+    let encodings = dir.appendingPathComponent("\(name).encodings")
+    try manager.createDirectory(at: encodings, withIntermediateDirectories: true)
+    try Data("{}".utf8).write(to: encodings.appendingPathComponent("batch.hae.json"))
+    try Data("{}".utf8).write(to: encodings.appendingPathComponent("batch.json"))
+    let header = #"{"batchId":"\#(headerBatchID ?? id)","kind":"batch.header","producer":{"name":"\#(producer)"},"spec":"ohe.wire/1"}"# + "\n"
+    try Data(header.utf8).write(to: dir.appendingPathComponent("\(name).ndjson"))
+    return encodings.appendingPathComponent("batch.hae.json")
+}
+
+/// #303: settled batches are never sent again, so an earlier build's HAE files beside
+/// them go on the folder's first send. Files the app can't be shown to have written stay.
+@Test func localFileSinkRemovesEarlierBuildsHAEFilesBesideSettledBatches() async throws {
+    let manager = FileManager.default
+    let dir = manager.temporaryDirectory
+        .appendingPathComponent("ohe-legacy-hae-\(UUID().uuidString)")
+    try manager.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: dir) }
+    let settled = try writeLegacyHAEBatch(in: dir, name: UUID().uuidString.lowercased())
+    let demo = try writeLegacyHAEBatch(
+        in: dir, name: NativeWire.demoFilePrefix + UUID().uuidString.lowercased()
+    )
+    let notABatchName = try writeLegacyHAEBatch(in: dir, name: "holiday")
+    let otherHeader = try writeLegacyHAEBatch(
+        in: dir, name: UUID().uuidString.lowercased(), headerBatchID: "someone-else"
+    )
+    let otherProducer = try writeLegacyHAEBatch(
+        in: dir, name: UUID().uuidString.lowercased(), producer: "another-tool"
+    )
+    let userFile = dir.appendingPathComponent("batch.hae.json")
+    try Data("{}".utf8).write(to: userFile)
+
+    let (payload, batchID) = try writeMQTTPayload()
+    _ = try await LocalFileSink(directory: dir).send(fileHandle: payload.path, idempotencyKey: batchID)
+
+    #expect(!manager.fileExists(atPath: settled.path))
+    #expect(!manager.fileExists(atPath: demo.path))
+    #expect(manager.fileExists(atPath: settled.deletingLastPathComponent()
+        .appendingPathComponent("batch.json").path))
+    #expect(manager.fileExists(atPath: notABatchName.path))
+    #expect(manager.fileExists(atPath: otherHeader.path))
+    #expect(manager.fileExists(atPath: otherProducer.path))
+    #expect(manager.fileExists(atPath: userFile.path))
+}
+
+/// A symlinked `.encodings` folder could point outside the chosen folder: never followed.
+@Test func legacyHAESweepSkipsSymlinkedEncodings() throws {
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory
+        .appendingPathComponent("ohe-legacy-hae-link-\(UUID().uuidString)")
+    let dir = root.appendingPathComponent("chosen")
+    let outside = root.appendingPathComponent("outside")
+    try manager.createDirectory(at: dir, withIntermediateDirectories: true)
+    try manager.createDirectory(at: outside, withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: root) }
+    let name = UUID().uuidString.lowercased()
+    let target = try writeLegacyHAEBatch(in: outside, name: name)
+    try manager.copyItem(
+        at: outside.appendingPathComponent("\(name).ndjson"),
+        to: dir.appendingPathComponent("\(name).ndjson")
+    )
+    try manager.createSymbolicLink(
+        at: dir.appendingPathComponent("\(name).encodings"),
+        withDestinationURL: target.deletingLastPathComponent()
+    )
+    #expect(try LegacyHAESweep.run(in: dir) == 0)
+    #expect(manager.fileExists(atPath: target.path))
+}
+
+@Test func legacyHAESweepCountsOnlyTheAppsBatches() throws {
+    let manager = FileManager.default
+    let dir = manager.temporaryDirectory
+        .appendingPathComponent("ohe-legacy-hae-count-\(UUID().uuidString)")
+    try manager.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: dir) }
+    _ = try writeLegacyHAEBatch(in: dir, name: UUID().uuidString.lowercased())
+    _ = try writeLegacyHAEBatch(in: dir, name: UUID().uuidString.lowercased())
+    _ = try writeLegacyHAEBatch(in: dir, name: "notes")
+    #expect(try LegacyHAESweep.run(in: dir) == 2)
+    #expect(try LegacyHAESweep.run(in: dir) == 0)
+}
+
+/// One file that can't be removed doesn't stop the rest, and the sweep reports it.
+@Test func legacyHAESweepKeepsGoingPastAFailure() throws {
+    guard getuid() != 0 else { return } // root ignores the read-only folder
+    let manager = FileManager.default
+    let dir = manager.temporaryDirectory
+        .appendingPathComponent("ohe-legacy-hae-fail-\(UUID().uuidString)")
+    try manager.createDirectory(at: dir, withIntermediateDirectories: true)
+    let stuck = try writeLegacyHAEBatch(in: dir, name: UUID().uuidString.lowercased())
+    let free = try writeLegacyHAEBatch(in: dir, name: UUID().uuidString.lowercased())
+    let locked = stuck.deletingLastPathComponent()
+    try manager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked.path)
+    defer {
+        try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path)
+        try? manager.removeItem(at: dir)
+    }
+    #expect(throws: LegacyHAESweep.Incomplete(removed: 1, failed: 1)) {
+        try LegacyHAESweep.run(in: dir)
+    }
+    #expect(manager.fileExists(atPath: stuck.path))
+    #expect(!manager.fileExists(atPath: free.path))
+}
+
+/// The per-send cleanup refuses a `.encodings` folder swapped for a link, too.
+@Test func localFileSinkDoesNotFollowALinkedEncodingsFolderToDelete() async throws {
+    let manager = FileManager.default
+    let root = manager.temporaryDirectory
+        .appendingPathComponent("ohe-hae-link-send-\(UUID().uuidString)")
+    let dir = root.appendingPathComponent("chosen")
+    let outside = root.appendingPathComponent("outside")
+    try manager.createDirectory(at: dir, withIntermediateDirectories: true)
+    try manager.createDirectory(at: outside, withIntermediateDirectories: true)
+    defer { try? manager.removeItem(at: root) }
+    let (payload, batchID) = try writeMQTTPayload()
+    let sink = LocalFileSink(directory: dir)
+    _ = try await sink.send(fileHandle: payload.path, idempotencyKey: batchID)
+    let encodings = dir.appendingPathComponent(
+        NativeWire.outputFileName(batchID: batchID, demo: false)
+    ).deletingPathExtension().appendingPathExtension("encodings")
+    try manager.removeItem(at: encodings)
+    let target = outside.appendingPathComponent("batch.hae.json")
+    try Data("{}".utf8).write(to: target)
+    try manager.createSymbolicLink(at: encodings, withDestinationURL: outside)
+    _ = try await sink.send(fileHandle: payload.path, idempotencyKey: batchID)
+    #expect(manager.fileExists(atPath: target.path))
+}
+
+/// An archive that can't be read is a failure to retry, not a file to skip for good.
+@Test func legacyHAESweepReportsAnUnreadableArchive() throws {
+    guard getuid() != 0 else { return } // root reads it anyway
+    let manager = FileManager.default
+    let dir = manager.temporaryDirectory
+        .appendingPathComponent("ohe-legacy-hae-unreadable-\(UUID().uuidString)")
+    try manager.createDirectory(at: dir, withIntermediateDirectories: true)
+    let name = UUID().uuidString.lowercased()
+    let hae = try writeLegacyHAEBatch(in: dir, name: name)
+    let archive = dir.appendingPathComponent("\(name).ndjson")
+    try manager.setAttributes([.posixPermissions: 0o000], ofItemAtPath: archive.path)
+    defer {
+        try? manager.setAttributes([.posixPermissions: 0o644], ofItemAtPath: archive.path)
+        try? manager.removeItem(at: dir)
+    }
+    #expect(throws: LegacyHAESweep.Incomplete(removed: 0, failed: 1)) {
+        try LegacyHAESweep.run(in: dir)
+    }
+    #expect(manager.fileExists(atPath: hae.path))
 }
 
 /// #302: a CSV that can't be written still lets the JSON Lines file count as delivered,
@@ -3723,7 +3889,7 @@ private func runUntilProcessExitSeam() async throws {
     let payload = dir.appendingPathComponent("batch.ndjson")
     try ndjson.write(to: payload)
 
-    try NativeSidecars.write(fromNDJSONAt: payload, beside: payload)
+    try NativeSidecars.write(fromNDJSONAt: payload, beside: payload, haeLoss: HAELossAccepted())
     let encodings = payload.deletingPathExtension().appendingPathExtension("encodings")
 
     let parsed = try NativeSidecars.parse(at: payload)

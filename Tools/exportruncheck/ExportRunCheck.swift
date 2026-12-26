@@ -451,7 +451,10 @@ private struct AuditingSink: DestinationSink {
             )
         }
         if exerciseSidecars {
-            try NativeSidecars.write(fromNDJSONAt: payloadURL, beside: payloadURL)
+            // The check exercises the HAE encoder too, as a caller with the acknowledgement.
+            try NativeSidecars.write(
+                fromNDJSONAt: payloadURL, beside: payloadURL, haeLoss: HAELossAccepted()
+            )
             let encodings = payloadURL.deletingPathExtension().appendingPathExtension("encodings")
             let names = Set(
                 try FileManager.default.contentsOfDirectory(atPath: encodings.path)

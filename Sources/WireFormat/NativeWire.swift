@@ -21,16 +21,20 @@ public struct WireEnvelope: Sendable, Equatable {
     public var verifiedThrough: String?
     public var tzDatabaseVersion: String?
 
+    /// What this app writes in a batch header's `producer.name` and `spec`.
+    public static let appProducerName = "open-health-exporter"
+    public static let wireSpec = "ohe.wire/1"
+
     public init(
         exporterId: String,
         seq: Int,
         emittedAt: String,
         observedAt: String,
         reason: String = "delta",
-        producerName: String = "open-health-exporter",
+        producerName: String = WireEnvelope.appProducerName,
         producerVersion: String = "0.1.0",
         mode: String = "samples",
-        spec: String = "ohe.wire/1",
+        spec: String = WireEnvelope.wireSpec,
         specVersion: String = "1.0",
         demo: Bool = false,
         completeThrough: String? = nil,
