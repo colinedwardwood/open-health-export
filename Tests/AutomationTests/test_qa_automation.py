@@ -142,7 +142,7 @@ class ReleaseTests(unittest.TestCase):
             "updateBaseline": {
                 "firstRelease": "v1.0.0",
                 "section": "Baseline (updates only)",
-                "terms": ["crash-free", "background terminations"],
+                "terms": ["crash-free", "background termination"],
             },
         }
         def body(version, baseline):
@@ -156,14 +156,21 @@ class ReleaseTests(unittest.TestCase):
         )
         self.assertEqual(
             release.check_issue(body("v1.0.1", "crash-free 99.8 %"), policy, None),
-            ["Baseline (updates only) lacks a figure for: background terminations"],
+            ["Baseline (updates only) lacks a figure for: background termination"],
         )
         self.assertEqual(
             release.check_issue(body("v1.0.1", "crash-free 99.8 %, background terminations TBD"), policy, None),
-            ["Baseline (updates only) lacks a figure for: background terminations"],
+            ["Baseline (updates only) lacks a figure for: background termination"],
         )
         whole = "Crash-free 99.8 %, background terminations 3 a day"
         self.assertEqual(release.check_issue(body("v1.0.1", whole), policy, None), [])
+        hyphenated = "crash-free 99.8 %; background-termination figures 3/day"
+        self.assertEqual(release.check_issue(body("v1.0.1", hyphenated), policy, None), [])
+        borrowed = "crash-free, background terminations 3 a day"
+        self.assertEqual(
+            release.check_issue(body("v1.0.1", borrowed), policy, None),
+            ["Baseline (updates only) lacks a figure for: crash-free"],
+        )
 
     def test_repository_paths_are_accepted_as_evidence(self):
         policy = {

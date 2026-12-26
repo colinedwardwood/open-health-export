@@ -8,7 +8,7 @@
   "updateBaseline": {
     "firstRelease": "v1.0.0",
     "section": "Baseline (updates only)",
-    "terms": ["crash-free", "background terminations"]
+    "terms": ["crash-free", "background termination"]
   },
   "requiredIssueSections": [
     "App version",
