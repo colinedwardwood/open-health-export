@@ -694,9 +694,10 @@ containment design, in four escalating steps, each with a named precondition:
    This is the strongest business justification for R-108's toolchain and dependency pinning —
    not purity, but the ability to reproduce a known-good build under time pressure. Record the
    last-good tag's `BUILDINFO` at every release so this is mechanical rather than archaeological.
-3. **Remove from sale.** Stops new downloads. Does not remove the app from devices, and it
+3. **Remove from sale.** Stops new purchases; people who downloaded it before can still
+   reinstall it from their purchase history. Does not remove the app from devices, and it
    delists us — losing the R-107 credibility signal and the HACS and Grafana acquisition
-   channels. The only way to stop new downloads, so it is the first action for the stop
+   channels. The only way to stop new purchases, so it is the first action for the stop
    criteria in the runbook.
 4. **Advisory.** R-38's signed advisory feed is fetched on user-visible foreground launch. It can
    carry a "this version has a known correctness defect; here is what to do" notice.

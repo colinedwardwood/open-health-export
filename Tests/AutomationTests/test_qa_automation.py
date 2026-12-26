@@ -156,7 +156,11 @@ class ReleaseTests(unittest.TestCase):
         )
         self.assertEqual(
             release.check_issue(body("v1.0.1", "crash-free 99.8 %"), policy, None),
-            ["Baseline (updates only) lacks: background terminations"],
+            ["Baseline (updates only) lacks a figure for: background terminations"],
+        )
+        self.assertEqual(
+            release.check_issue(body("v1.0.1", "crash-free 99.8 %, background terminations TBD"), policy, None),
+            ["Baseline (updates only) lacks a figure for: background terminations"],
         )
         whole = "Crash-free 99.8 %, background terminations 3 a day"
         self.assertEqual(release.check_issue(body("v1.0.1", whole), policy, None), [])

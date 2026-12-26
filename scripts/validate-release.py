@@ -66,8 +66,9 @@ def check_issue(body: str, policy: dict, tag: str | None) -> list[str]:
             problems.append(f"an update needs its baseline: {baseline['section']}")
         else:
             for term in baseline.get("terms", []):
-                if term.casefold() not in value.casefold():
-                    problems.append(f"{baseline['section']} lacks: {term}")
+                # The term with a figure after it on the same line, such as "crash-free 99.8 %".
+                if not re.search(re.escape(term) + r"[^\n]*?\d", value, re.IGNORECASE):
+                    problems.append(f"{baseline['section']} lacks a figure for: {term}")
     if tag:
         version = sections.get("App version", "").strip()
         if version != tag:
