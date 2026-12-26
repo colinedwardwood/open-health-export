@@ -60,7 +60,10 @@ def check_issue(body: str, policy: dict, tag: str | None) -> list[str]:
     if not checked:
         problems.append("release issue contains no completed checklist gates")
     baseline = policy.get("updateBaseline")
-    if baseline and sections.get("App version", "").strip() != baseline["firstRelease"]:
+    expedited = sections.get(baseline["expeditedSection"], "") if baseline else ""
+    is_expedited = expedited.lower() not in {"", "_no response_", "n/a", "none"}
+    if (baseline and not is_expedited
+            and sections.get("App version", "").strip() != baseline["firstRelease"]):
         # One box per metric, each holding just its figure.
         for heading, kind in baseline["sections"].items():
             if baseline_figure(sections.get(heading, ""), kind) is None:

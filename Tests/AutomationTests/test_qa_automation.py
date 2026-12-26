@@ -142,6 +142,7 @@ class ReleaseTests(unittest.TestCase):
             "requiredIssueSections": ["App version"],
             "updateBaseline": {
                 "firstRelease": "v1.0.0",
+                "expeditedSection": "Expedited fix",
                 "sections": {crash: "percentage", terminations: "daily count"},
             },
         }
@@ -169,6 +170,8 @@ class ReleaseTests(unittest.TestCase):
             [f"an update needs a percentage in: {crash}"],
         )
         self.assertEqual(release.check_issue(body("v1.0.1", "99.8 %", "3"), policy, None), [])
+        expedited = body("v1.0.1", empty, empty) + "\n### Expedited fix\n\nlaunch crash on two devices\n"
+        self.assertEqual(release.check_issue(expedited, policy, None), [])
 
     def test_repository_paths_are_accepted_as_evidence(self):
         policy = {

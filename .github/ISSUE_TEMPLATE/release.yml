@@ -83,6 +83,11 @@ body:
         - label: Roll-forward instructions and the last-good tag are recorded.
           required: true
   - type: input
+    id: expedited-fix
+    attributes:
+      label: Expedited fix (the criterion it answers)
+      description: Only for a fix released under docs/runbooks/release-rollout.md "Expedited review". Filling it waives the baseline boxes below.
+  - type: input
     id: baseline-crash-free
     attributes:
       label: Baseline crash-free sessions (updates only)

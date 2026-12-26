@@ -7,6 +7,7 @@
   ],
   "updateBaseline": {
     "firstRelease": "v1.0.0",
+    "expeditedSection": "Expedited fix (the criterion it answers)",
     "sections": {
       "Baseline crash-free sessions (updates only)": "percentage",
       "Baseline background terminations per day (updates only)": "daily count"
