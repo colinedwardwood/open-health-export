@@ -83,7 +83,8 @@ is true:
 - A vulnerability that is exploited or likely to be (`CYBERSECURITY.md`: contain first). Any
   other vulnerability follows `incident.md` without stopping installs.
 
-Ship a fix, without stopping new installs, if any of these is true:
+Ship a fix, staying on sale (pause the phased release, if there is one), if any of these is
+true:
 
 - The same crash signature from two or more devices, outside launch.
 - Three or more reports of the same failure from different people in one week, such as exports

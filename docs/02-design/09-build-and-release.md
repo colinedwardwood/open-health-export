@@ -678,8 +678,8 @@ The OSS-specific problems, and the answers:
 **Phased release** distributes over seven days at 1, 2, 5, 10, 20, 50 and 100 percent to users
 with automatic updates on; users who update manually get the new version immediately regardless
 of the phase. It can be paused for up to 30 cumulative days with no limit on the number of
-pauses, and can be pushed to 100% manually at any point [2, secondary]. Enable it for every update. A
-first version can't have one (D-34): for 1.0, step 1 below is unavailable and remove from sale
+pauses, and can be pushed to 100% manually at any point [2, secondary]. Enable it for every update
+except an expedited fix, which goes to everyone at once. A first version can't have one (D-34): for 1.0, step 1 below is unavailable and remove from sale
 (step 3) is the way to stop new installs, as `docs/runbooks/release-rollout.md` sets out.
 
 **Apple's position, in Apple's words: "it's not possible to revert to a previous version on the
