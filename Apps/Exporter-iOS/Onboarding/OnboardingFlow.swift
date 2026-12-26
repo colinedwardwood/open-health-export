@@ -147,7 +147,7 @@ private struct WorkStatus: View {
 private struct Point: View {
     let systemImage: String
     let title: LocalizedStringKey
-    let detail: LocalizedStringKey
+    let detail: Text
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
@@ -158,11 +158,17 @@ private struct Point: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.headline)
-                Text(detail).foregroundStyle(.secondaryText)
+                detail.foregroundStyle(.secondaryText)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+extension Point {
+    init(systemImage: String, title: LocalizedStringKey, detail: LocalizedStringKey) {
+        self.init(systemImage: systemImage, title: title, detail: Text(detail))
     }
 }
 
@@ -312,6 +318,7 @@ private struct DestinationStep: View {
 
 private struct HowItWorksStep: View {
     let model: OnboardingModel
+    @State private var store = PurchaseStore.shared
 
     var body: some View {
         StepLayout(title: "How exporting works", message: nil) {
@@ -319,8 +326,12 @@ private struct HowItWorksStep: View {
                 Point(
                     systemImage: "clock",
                     title: "iOS decides when it runs",
-                    detail: "Background exports happen when iOS allows. Export now, the Control Centre button or a Shortcut runs one when you choose."
+                    detail: Text(copy: UnlockDecision.whenItRunsCopy(store.state))
                 )
+                if let freeTier = UnlockDecision.freeTierCopy(store.state, price: store.displayPrice) {
+                    Point(systemImage: "lock.open", title: "What's free", detail: Text(copy: freeTier))
+                        .accessibilityIdentifier("onboarding-free-tier")
+                }
                 Point(
                     systemImage: "lock",
                     title: "Nothing while your \(DeviceNoun.current) is locked",
@@ -339,6 +350,7 @@ private struct HowItWorksStep: View {
         } actions: {
             PrimaryButton(title: "Continue", identifier: "disclosure-continue") { model.acknowledgeDisclosure() }
         }
+        .task { await store.loadProduct() }
     }
 }
 
@@ -380,6 +392,7 @@ private struct HealthAccessStep: View {
 
 private struct FirstExportStep: View {
     let model: OnboardingModel
+    @State private var store = PurchaseStore.shared
 
     var body: some View {
         StepLayout(title: "Your first export", message: nil) {
@@ -411,10 +424,19 @@ private struct FirstExportStep: View {
                 if case .failed = model.work {
                     WorkStatus(work: model.work)
                 }
+                // A Buy or Restore message belongs beside the offer, not on a failed or
+                // empty first export where nothing is offered.
+                if model.exportSummary != nil, model.firstExportSentData, !store.state.isUnlocked {
+                    UnlockMessage(store: store)
+                }
             }
         } actions: {
             if model.exportSummary != nil {
                 PrimaryButton(title: "Done", identifier: "onboarding-done") { model.done() }
+                // #298: offered once, here, after it has worked. Done stays first.
+                if model.firstExportSentData, !store.state.isUnlocked {
+                    UnlockBuyButton(store: store, prominent: false, identifier: "onboarding-unlock")
+                }
             } else if model.nothingCameBack {
                 PrimaryButton(title: "Check again", identifier: "onboarding-check-again") {
                     Task { await model.runFirstExport() }

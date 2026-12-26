@@ -8,6 +8,7 @@ import RunJournal
 
 public final class MemoryTransaction: StateTransaction {
     public var journal: [RunEvent] = []
+    private var lastJournalID: Int64 = 0
     public var ledger: [EgressEntry] = []
     public var cursors: [MetricID: CursorSnapshot] = [:]
     public var backfillCheckpoints: [String: Data] = [:]
@@ -293,6 +294,9 @@ public final class MemoryTransaction: StateTransaction {
     }
 
     public func appendJournal(_ event: RunEvent) throws {
+        var event = event
+        lastJournalID += 1
+        event.journalID = lastJournalID
         journal.append(event)
         // OBS-02: same policy as the SQLite store, so a test that passes here is not
         // passing because the in-memory double is more permissive.
@@ -329,9 +333,9 @@ public final class MemoryTransaction: StateTransaction {
         Array(journal.filter { $0.projectedAtEpoch == nil }.prefix(max(0, limit)))
     }
 
-    public func markJournalProjected(runIDs: [RunID], atEpoch: TimeInterval) throws {
-        let ids = Set(runIDs)
-        for index in journal.indices where ids.contains(journal[index].runID) {
+    public func markJournalProjected(journalIDs: [Int64], atEpoch: TimeInterval) throws {
+        let ids = Set(journalIDs)
+        for index in journal.indices where journal[index].journalID.map(ids.contains) == true {
             if journal[index].projectedAtEpoch == nil {
                 journal[index].projectedAtEpoch = atEpoch
             }
@@ -591,6 +595,7 @@ public final class MemoryTransaction: StateTransaction {
     }
 }
 
+/// The in-memory store. Its mutable transaction is only touched under `lock`.
 public final class MemoryStateStore: StateStore, @unchecked Sendable {
     public let transaction = MemoryTransaction()
     /// One transaction at a time, as `SQLiteStateStore.transactionLock` does. Without it
@@ -713,7 +718,7 @@ private actor ReadCounter {
 
 /// Counts day reads so a fan-out repair can prove it read the history once for
 /// all of its destinations rather than once per destination.
-public final class CountingFixtureDays: BoundedDayObservationSource, @unchecked Sendable {
+public final class CountingFixtureDays: BoundedDayObservationSource, Sendable {
     public let base: FixtureDays
     private let counter = ReadCounter()
 

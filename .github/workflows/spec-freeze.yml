@@ -9,6 +9,9 @@ on:
   push:
     paths:
       - spec/v1.0.0/**
+permissions:
+  contents: read
+
 concurrency:
   group: spec-freeze-${{ github.ref }}
   cancel-in-progress: true

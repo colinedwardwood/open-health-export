@@ -147,6 +147,7 @@ extension ExportService {
                 destinationName: destination.id,
                 store: store,
                 scope: destination.scope,
+                trigger: trigger,
                 limit: ExportPlan.drainLimit(trigger: trigger)
             )
         }

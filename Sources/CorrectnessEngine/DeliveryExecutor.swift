@@ -17,7 +17,8 @@ enum DeliveryExecutor {
         store: any StateStore,
         clock: any Clock = SystemClock(),
         scope: DestinationExportScope? = nil,
-        skipRangeGate: Bool = false
+        skipRangeGate: Bool = false,
+        trigger: RunTrigger = .manual
     ) async throws -> DeliveryReceipt {
         try await sendImpl(
             batch: batch,
@@ -27,6 +28,7 @@ enum DeliveryExecutor {
             clock: clock,
             scope: scope,
             skipRangeGate: skipRangeGate,
+            trigger: trigger,
             beforeAckObservation: {}
         )
     }
@@ -40,7 +42,8 @@ enum DeliveryExecutor {
         faults: any ExportFaultInjector,
         clock: any Clock = SystemClock(),
         scope: DestinationExportScope? = nil,
-        skipRangeGate: Bool = false
+        skipRangeGate: Bool = false,
+        trigger: RunTrigger = .manual
     ) async throws -> DeliveryReceipt {
         try await sendImpl(
             batch: batch,
@@ -50,6 +53,7 @@ enum DeliveryExecutor {
             clock: clock,
             scope: scope,
             skipRangeGate: skipRangeGate,
+            trigger: trigger,
             beforeAckObservation: { try faults.hit(.afterDestinationWriteBeforeAck) }
         )
     }
@@ -80,6 +84,7 @@ enum DeliveryExecutor {
         clock: any Clock,
         scope: DestinationExportScope?,
         skipRangeGate: Bool,
+        trigger: RunTrigger,
         beforeAckObservation: () throws -> Void
     ) async throws -> DeliveryReceipt {
         if let scope, !batch.metric.rawValue.isEmpty {
@@ -109,16 +114,19 @@ enum DeliveryExecutor {
                 idempotencyKey: batch.id
             )
             if receipt.traceparentAutoDisabled {
-                try await store.transact { tx in
-                    try tx.appendJournal(
-                        RunEvent(
-                            runID: RunID(rawValue: batch.id.rawValue),
-                            outcomeKind: "traceparent_auto_disabled",
-                            detail: "retried_without_header",
-                            wallTimeEpoch: clock.now().timeIntervalSince1970
-                        )
-                    )
-                }
+                await journalNotice(
+                    RunEvent.traceparentAutoDisabledOutcomeKind, detail: "retried_without_header",
+                    batch: batch, receipt: receipt, destinationName: destinationName,
+                    trigger: trigger, store: store, clock: clock
+                )
+            }
+            if !receipt.sidecarsWritten {
+                await journalNotice(
+                    RunEvent.sidecarsNotWrittenOutcomeKind,
+                    detail: receipt.csvWritten ? RunEvent.sidecarsCSVWrittenDetail : "",
+                    batch: batch, receipt: receipt, destinationName: destinationName,
+                    trigger: trigger, store: store, clock: clock
+                )
             }
             try beforeAckObservation()
             let phase: DeliveryPhase
@@ -197,6 +205,44 @@ enum DeliveryExecutor {
             let next = RetryPolicy.record(result, snapshot: current, now: now, jitter: 1)
             try DestinationBreaker.save(next, to: tx, destinationID: destinationName)
         }
+    }
+
+    /// A note beside a delivered batch for History (#302). Best effort: the batch was
+    /// delivered, so a journal hiccup here must not turn it into a failure.
+    private static func journalNotice(
+        _ outcomeKind: String,
+        detail: String,
+        batch: PendingBatch,
+        receipt: DeliveryReceipt,
+        destinationName: String,
+        trigger: RunTrigger,
+        store: any StateStore,
+        clock: any Clock
+    ) async {
+        try? await store.transact { tx in
+            try tx.appendJournal(
+                RunEvent(
+                    runID: RunID(rawValue: batch.id.rawValue),
+                    outcomeKind: outcomeKind,
+                    detail: detail,
+                    trigger: trigger,
+                    samplesCommitted: receipt.accepted,
+                    wallTimeEpoch: clock.now().timeIntervalSince1970,
+                    facts: RunHistoryFacts(
+                        destinationID: destinationName,
+                        metric: batch.metric.rawValue,
+                        byteCount: attemptedBytes(batch)
+                    )
+                )
+            )
+        }
+    }
+
+    /// The size of the file this attempt sent. Fan-out can project a narrower payload
+    /// than the canonical batch without updating `byteCount`, so read it from disk.
+    private static func attemptedBytes(_ batch: PendingBatch) -> Int {
+        let size = try? FileManager.default.attributesOfItem(atPath: batch.payloadURL)[.size] as? NSNumber
+        return size?.intValue ?? batch.byteCount
     }
 
     private static func append(

@@ -1298,21 +1298,22 @@ private final class SQLiteTransaction: StateTransaction {
 
     func unprojectedJournal(limit: Int) throws -> [RunEvent] {
         let stmt = try store.prepare(
-            "SELECT run_id, outcome, detail, trigger, samples_read, samples_committed, samples_acked, wall_time_epoch, error_class, projected_at_epoch, history_facts FROM journal WHERE projected_at_epoch IS NULL ORDER BY id LIMIT ?;"
+            "SELECT run_id, outcome, detail, trigger, samples_read, samples_committed, samples_acked, wall_time_epoch, error_class, projected_at_epoch, history_facts, id FROM journal WHERE projected_at_epoch IS NULL ORDER BY id LIMIT ?;"
         )
         defer { sqlite3_finalize(stmt) }
         sqlite3_bind_int64(stmt, 1, sqlite3_int64(max(0, limit)))
         return try readJournalRows(stmt)
     }
 
-    func markJournalProjected(runIDs: [RunID], atEpoch: TimeInterval) throws {
-        for runID in runIDs {
-            let stmt = try store.prepare(
-                "UPDATE journal SET projected_at_epoch = ? WHERE run_id = ? AND projected_at_epoch IS NULL;"
-            )
-            defer { sqlite3_finalize(stmt) }
+    func markJournalProjected(journalIDs: [Int64], atEpoch: TimeInterval) throws {
+        let stmt = try store.prepare(
+            "UPDATE journal SET projected_at_epoch = ? WHERE id = ? AND projected_at_epoch IS NULL;"
+        )
+        defer { sqlite3_finalize(stmt) }
+        for journalID in journalIDs {
+            sqlite3_reset(stmt)
             sqlite3_bind_double(stmt, 1, atEpoch)
-            bindText(stmt, 2, runID.rawValue)
+            sqlite3_bind_int64(stmt, 2, journalID)
             try stepDone(stmt)
         }
     }
@@ -1684,7 +1685,7 @@ private final class SQLiteTransaction: StateTransaction {
 
     func loadJournal() throws -> [RunEvent] {
         let stmt = try store.prepare(
-            "SELECT run_id, outcome, detail, trigger, samples_read, samples_committed, samples_acked, wall_time_epoch, error_class, projected_at_epoch, history_facts FROM journal ORDER BY id;"
+            "SELECT run_id, outcome, detail, trigger, samples_read, samples_committed, samples_acked, wall_time_epoch, error_class, projected_at_epoch, history_facts, id FROM journal ORDER BY id;"
         )
         defer { sqlite3_finalize(stmt) }
         return try readJournalRows(stmt)
@@ -1713,7 +1714,8 @@ private final class SQLiteTransaction: StateTransaction {
                         sqlite3_column_type(stmt, 10) == SQLITE_NULL
                             ? nil
                             : text(stmt, 10)
-                    ))
+                    )),
+                    journalID: sqlite3_column_int64(stmt, 11)
                 )
             )
         }

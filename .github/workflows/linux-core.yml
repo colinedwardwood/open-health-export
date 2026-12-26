@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
   pull_request:
+permissions:
+  contents: read
+
 concurrency:
   # A newer commit is the evidence candidate for this ref. Retaining superseded
   # main SHAs duplicated the full Linux suite during implementation slices.

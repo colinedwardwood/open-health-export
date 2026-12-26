@@ -1,0 +1,288 @@
+/*
+SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
+SPDX-License-Identifier: FSL-1.1-ALv2
+*/
+
+/* Shared by every page on the site. System fonts only: no web fonts, images or
+   third-party requests. Colours follow docs/02-design/10-brand.md. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #1c1c1e;
+  --muted: #6c6c70;
+  --surface: #f2f2f7;
+  --border: #c7c7cc;
+  --accent: #0f766e;
+  --accent-fg: #ffffff;
+  --focus: #0f766e;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111113;
+    --fg: #f2f2f7;
+    --muted: #a1a1a6;
+    --surface: #1e1e22;
+    --border: #3a3a40;
+    --accent: #2dd4bf;
+    --accent-fg: #0b0b0d;
+    --focus: #2dd4bf;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  margin: 0;
+}
+
+.wrap {
+  margin: 0 auto;
+  max-width: 48rem;
+  padding: 0 1.25rem;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: clamp(1.9rem, 5vw, 2.6rem);
+  margin: 0.5rem 0 1rem;
+}
+
+h2 {
+  font-size: 1.45rem;
+  margin: 2.5rem 0 0.75rem;
+}
+
+h3 {
+  font-size: 1.1rem;
+  margin: 1.5rem 0 0.4rem;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 0.18em;
+}
+
+a:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+code {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.95em;
+}
+
+.skip-link {
+  left: -10000px;
+  position: absolute;
+}
+
+.skip-link:focus {
+  background: var(--bg);
+  left: 1rem;
+  padding: 0.5rem;
+  position: absolute;
+  top: 1rem;
+}
+
+/* Header and navigation */
+
+.site-header {
+  border-bottom: 1px solid var(--border);
+}
+
+.site-header .wrap {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  justify-content: space-between;
+  padding-bottom: 0.75rem;
+  padding-top: 0.75rem;
+}
+
+.brand {
+  color: var(--fg);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.site-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.site-nav a[aria-current="page"] {
+  color: var(--fg);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+/* Home page */
+
+.hero {
+  padding: 2.5rem 0 1rem;
+}
+
+.lede {
+  color: var(--muted);
+  font-size: 1.15rem;
+  margin: 0 0 1.5rem;
+}
+
+.cta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+}
+
+.store-badge {
+  background: var(--fg);
+  border-radius: 0.6rem;
+  color: var(--bg);
+  display: inline-block;
+  font-weight: 600;
+  padding: 0.7rem 1.2rem;
+  text-decoration: none;
+}
+
+.store-badge:hover {
+  opacity: 0.88;
+}
+
+.price-note {
+  color: var(--muted);
+  margin: 0;
+}
+
+.proof {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+}
+
+.proof li {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  padding: 1rem 1.1rem;
+}
+
+.proof h3 {
+  margin-top: 0;
+}
+
+.proof p {
+  margin: 0;
+}
+
+.destinations {
+  padding-left: 1.2rem;
+}
+
+.destinations li {
+  margin-bottom: 0.4rem;
+}
+
+.pricing {
+  border-collapse: collapse;
+  margin-top: 0.5rem;
+  width: 100%;
+}
+
+.pricing th,
+.pricing td {
+  border-bottom: 1px solid var(--border);
+  padding: 0.6rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+/* FAQ */
+
+details {
+  border-bottom: 1px solid var(--border);
+  padding: 0.75rem 0;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+details p {
+  margin: 0.5rem 0 0;
+}
+
+/* Long-form pages */
+
+.doc {
+  padding: 1.5rem 0 1rem;
+}
+
+.doc .meta {
+  color: var(--muted);
+}
+
+.notice {
+  border: 2px solid currentColor;
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+}
+
+/* Footer */
+
+.site-footer {
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.92rem;
+  margin-top: 3rem;
+  padding: 1.5rem 0 2.5rem;
+}
+
+.site-footer ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+.site-footer p {
+  margin: 0.4rem 0;
+}
+
+.visually-hidden {
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: 1px;
+}

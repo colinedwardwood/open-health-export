@@ -72,6 +72,13 @@ public enum NativeSidecars {
         try write(fromNDJSONAt: staging, beside: ndjsonURL, haeLoss: haeLoss)
     }
 
+    /// Thrown by `write(fromNDJSONAt:beside:haeLoss:)`. The CSV is written first, so a
+    /// later copy can fail with the CSV already in place; `csvWritten` says which (#302).
+    public struct WriteFailure: Error {
+        public var csvWritten: Bool
+        public var underlying: any Error
+    }
+
     /// Every sidecar is derived from the NDJSON already on disk, so none of them needs
     /// the page in memory. Re-reading the file per encoding costs IO the OS caches;
     /// holding a 10k-record page as records, CSV rows and a `CanonicalJSON` tree at the
@@ -80,35 +87,44 @@ public enum NativeSidecars {
     /// The Health Auto Export–compatible `batch.hae.json` is lossy (no UUIDs, no deletes,
     /// local-time timestamps), so it is written only for a caller holding the person's
     /// recorded acknowledgement (#303). Every caller must say which it has.
+
     public static func write(
         fromNDJSONAt url: URL,
         beside ndjsonURL: URL,
         haeLoss: HAELossAccepted?
     ) throws {
-        let scan = try scan(at: url)
         let encodings = ndjsonURL.deletingPathExtension().appendingPathExtension("encodings")
-        try FileManager.default.createDirectory(at: encodings, withIntermediateDirectories: true)
-        try NativeCSV.writeQuantityFiles(
-            scan: scan,
-            readingSamplesFrom: url,
-            into: encodings
-        )
-        let hae = encodings.appendingPathComponent("batch.hae.json")
-        if let haeLoss, scan.haeEligible, let metric = scan.metric {
-            try HAEWire.write(
+        let scan: Scan
+        do {
+            scan = try Self.scan(at: url)
+            try FileManager.default.createDirectory(at: encodings, withIntermediateDirectories: true)
+            try NativeCSV.writeQuantityFiles(
+                scan: scan,
                 readingSamplesFrom: url,
-                metric: metric,
-                to: hae,
-                acknowledgingLoss: haeLoss
+                into: encodings
             )
+        } catch {
+            throw WriteFailure(csvWritten: false, underlying: error)
         }
-        // A stale `batch.hae.json` from an earlier build isn't removed here: that delete
-        // has to refuse symbolic links, which `LegacyHAESweep` (SinkLocalFile) does.
-        try NativeJSON.writeDocuments(
-            fromNDJSONAt: url,
-            canonical: encodings.appendingPathComponent("batch.json"),
-            pretty: encodings.appendingPathComponent("batch.pretty.json")
-        )
+        do {
+            if let haeLoss, scan.haeEligible, let metric = scan.metric {
+                try HAEWire.write(
+                    readingSamplesFrom: url,
+                    metric: metric,
+                    to: encodings.appendingPathComponent("batch.hae.json"),
+                    acknowledgingLoss: haeLoss
+                )
+            }
+            // A stale `batch.hae.json` from an earlier build isn't removed here: that
+            // delete has to refuse symbolic links, which `LegacyHAESweep` (SinkLocalFile) does.
+            try NativeJSON.writeDocuments(
+                fromNDJSONAt: url,
+                canonical: encodings.appendingPathComponent("batch.json"),
+                pretty: encodings.appendingPathComponent("batch.pretty.json")
+            )
+        } catch {
+            throw WriteFailure(csvWritten: true, underlying: error)
+        }
     }
 
     /// Batch framing plus the counts and window the sidecars need, and not one sample.

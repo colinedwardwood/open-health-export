@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import re
 import subprocess
@@ -13,7 +14,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-EVENTS = {"none", "restart", "os-update", "app-update", "offline", "queue-gap", "other"}
+EVENTS = {"none", "reinstall", "restart", "os-update", "app-update", "offline", "queue-gap", "other"}
 CLASSES = {
     "healthkit-no-callback-deletion",
     "r71-platform-cap",
@@ -93,6 +94,58 @@ def self_test(root: Path) -> int:
         if run_cli(script, diary, missing_path) == 0:
             failures.append("an omitted duplicates count must not read as zero")
 
+        base_diary = read_json(diary)
+
+        def case(name: str, mutate, should_validate: bool, failure: str) -> None:
+            changed = copy.deepcopy(base_diary)
+            outcome = mutate(changed)
+            changed_result = copy.deepcopy(base)
+            changed_result["signoff"]["outcome"] = outcome
+            diary_path, result_path = Path(tmp) / f"{name}-diary.json", Path(tmp) / f"{name}-result.json"
+            diary_path.write_text(json.dumps(changed), encoding="utf-8")
+            result_path.write_text(json.dumps(changed_result), encoding="utf-8")
+            if (run_cli(script, diary_path, result_path) == 0) != should_validate:
+                failures.append(failure)
+
+        reinstall_day = next(e for e in base_diary["entries"] if "reinstall" in e["events"])
+
+        def without_reinstall(d):
+            for e in d["entries"]:
+                if "reinstall" in e["events"]:
+                    e["events"] = ["none"]
+                    e.pop("reinstall", None)
+            return "pass"
+
+        def paywall(outcome):
+            def mutate(d):
+                for e in d["entries"]:
+                    if e["date"] == reinstall_day["date"]:
+                        e["reinstall"]["paywallShown"] = True
+                return outcome
+            return mutate
+
+        def late_reinstall(d):
+            # The same check, recorded on day 8 instead of the protocol's day 7.
+            entries = d["entries"]
+            day7, day8 = entries[6], entries[7]
+            for key in ("events", "note", "reinstall"):
+                day7[key], day8[key] = day8.get(key), day7.get(key)
+            for e in (day7, day8):
+                for key in ("note", "reinstall"):
+                    if e.get(key) is None:
+                        e.pop(key, None)
+            return "pass"
+
+        def dev_build(d):
+            d["device"]["distribution"] = "development"
+            return "pass"
+
+        case("no-reinstall", without_reinstall, False, "a soak without the reinstall check must not validate")
+        case("paywall-pass", paywall("pass"), False, "a pass with the paywall after reinstall must not validate")
+        case("paywall-fail", paywall("fail"), True, "a paywall after reinstall must validate as a fail")
+        case("late-reinstall", late_reinstall, False, "a reinstall recorded after day 7 must not validate")
+        case("dev-build", dev_build, False, "a soak on a non-TestFlight build must not validate")
+
     if failures:
         print("soak-check self-test: FAILED\n- " + "\n- ".join(failures), file=sys.stderr)
         return 1
@@ -130,6 +183,10 @@ def main() -> int:
     device = diary.get("device", {})
     for field in ("model", "osBuild", "appBuild"):
         require(bool(device.get(field)), f"device.{field} is required", errors)
+    # #210: a dev-signed build is unlocked by construction, so it never tests the
+    # store build's unlock cache.
+    require(device.get("distribution") == "testflight-appstore",
+            "device.distribution must be testflight-appstore", errors)
     profile = diary.get("destinationProfile")
     require(profile in PROFILES, "destinationProfile is invalid", errors)
 
@@ -204,11 +261,26 @@ def main() -> int:
     require(bool(re.fullmatch(r"sha256:[0-9a-f]{64}", reconciliation.get("evidenceDigest", ""))),
             "reconciliation.evidenceDigest must be sha256:<64 lowercase hex>", errors)
 
+    # #210: deleting and reinstalling clears the saved unlock (and the app's settings);
+    # setting the same destination up again, with no purchase or restore, must bring
+    # automatic export back without the paywall.
+    reinstalls = [(i, e) for i, e in enumerate(entries) if "reinstall" in e.get("events", [])]
+    require(len(reinstalls) == 1, "exactly one diary day must record the reinstall", errors)
+    reinstall_ok = False
+    if len(reinstalls) == 1:
+        index, entry = reinstalls[0]
+        require(index == 6, "the reinstall must be on day 7 (PROTOCOL.md)", errors)
+        check = entry.get("reinstall")
+        check = check if isinstance(check, dict) else {}
+        for field in ("resumedAfterSetup", "paywallShown"):
+            require(isinstance(check.get(field), bool), f"entries[{index}].reinstall.{field} must be boolean", errors)
+        reinstall_ok = check.get("resumedAfterSetup") is True and check.get("paywallShown") is False
+
     signoff = result.get("signoff", {})
     for field in ("operator", "reviewer"):
         require(bool(signoff.get(field)), f"signoff.{field} is required", errors)
     require(valid_datetime(signoff.get("completedAt")), "signoff.completedAt is invalid", errors)
-    expected = "pass" if not errors and unexplained == 0 else "fail"
+    expected = "pass" if not errors and unexplained == 0 and reinstall_ok else "fail"
     require(signoff.get("outcome") == expected, f"signoff.outcome must be {expected}", errors)
 
     if errors:

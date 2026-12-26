@@ -21,7 +21,17 @@ final class PurchaseStore {
     private(set) var purchasing = false
     private(set) var message: String?
 
+    /// The App Store's localized price, once StoreKit has answered.
+    var displayPrice: String? { product?.displayPrice }
+
     @ObservationIgnored private var updates: Task<Void, Never>?
+    @ObservationIgnored private var refreshes = UnlockRefreshSequence()
+    /// #210: called when the unlock turns on. After a reinstall nothing is saved, so the
+    /// first refresh can land after launch already skipped the automatic work.
+    @ObservationIgnored var onUnlockGained: (@MainActor () -> Void)?
+    /// The one product request in flight. Buy and the screen's `.task` both await it,
+    /// so a second request can't finish later and overwrite the first's answer.
+    @ObservationIgnored private var productLoad: Task<Product?, Never>?
 
     private init() {
         state = Self.cachedState()
@@ -44,8 +54,7 @@ final class PurchaseStore {
         if let forced = UITestFixtures.unlockState { return forced }
         #endif
         #if OHE_STORE_BUILD
-        let raw = UserDefaults.standard.string(forKey: SettingKey.unlockLastKnown.rawValue) ?? ""
-        return UnlockState(rawValue: raw) ?? .locked
+        return UnlockDecision.cached(UserDefaults.standard.string(forKey: SettingKey.unlockLastKnown.rawValue))
         #else
         return .sourceBuild
         #endif
@@ -77,43 +86,49 @@ final class PurchaseStore {
         #if DEBUG
         if let forced = UITestFixtures.unlockState { state = forced; return }
         #endif
-        var entitled = false
-        var revoked = false
+        let ticket = refreshes.begin()
+        var currentRevoked: [Bool] = []
         for await result in Transaction.currentEntitlements {
             guard case let .verified(transaction) = result,
                   transaction.productID == Self.productID else { continue }
-            if transaction.revocationDate != nil {
-                revoked = true
-            } else {
-                entitled = true
-            }
+            currentRevoked.append(transaction.revocationDate != nil)
         }
-        if !entitled, !revoked,
-           let latest = await Transaction.latest(for: Self.productID),
-           case let .verified(transaction) = latest,
-           transaction.revocationDate != nil {
-            revoked = true
+        var latestRevoked: Bool?
+        if currentRevoked.isEmpty, case let .verified(transaction)? = await Transaction.latest(for: Self.productID) {
+            latestRevoked = transaction.revocationDate != nil
         }
-        set(UnlockDecision.state(
-            isStoreBuild: true,
-            hasEntitlement: entitled,
-            wasRevoked: revoked && !entitled,
-            lastKnown: state
-        ))
+        guard refreshes.isNewest(ticket) else { return }
+        set(UnlockDecision.storeState(currentRevoked: currentRevoked, latestRevoked: latestRevoked))
     }
 
     func loadProduct() async {
         guard Self.isStoreBuild, product == nil else { return }
-        product = try? await Product.products(for: [Self.productID]).first
+        let load: Task<Product?, Never>
+        if let productLoad {
+            load = productLoad
+        } else {
+            load = Task { try? await Product.products(for: [Self.productID]).first }
+            productLoad = load
+        }
+        let loaded = await load.value
+        // Only the first awaiter to finish clears the request; a nil answer is kept
+        // out of `product` so a later call asks StoreKit again.
+        if productLoad == load { productLoad = nil }
+        if product == nil, let loaded { product = loaded }
     }
 
     func purchase() async {
+        // One purchase at a time. Set before the first await, so a second tap (or a
+        // second Buy button) sees it and Buy is disabled before StoreKit is asked.
+        guard !purchasing else { return }
+        purchasing = true
+        defer { purchasing = false }
+        // A screen can offer Buy before anything has asked StoreKit for the product.
+        await loadProduct()
         guard let product else {
             message = "The App Store isn't reachable right now. Try again in a moment."
             return
         }
-        purchasing = true
-        defer { purchasing = false }
         do {
             switch try await product.purchase() {
             case let .success(.verified(transaction)):
@@ -145,7 +160,9 @@ final class PurchaseStore {
     }
 
     private func set(_ new: UnlockState) {
+        let gained = new.isUnlocked && !state.isUnlocked
         state = new
         UserDefaults.standard.set(new.rawValue, forKey: SettingKey.unlockLastKnown.rawValue)
+        if gained { onUnlockGained?() }
     }
 }

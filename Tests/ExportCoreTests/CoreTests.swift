@@ -725,6 +725,39 @@ private struct DeviceLockedSource: SampleSource {
     #expect(snapshot.errorClass == ErrorClass.lowPowerMode.rawValue)
 }
 
+private struct AccessNotDeterminedSource: SampleSource {
+    func page(metric: MetricID, afterAnchor: Data?) async throws -> SamplePage {
+        throw SourceAccessNotDetermined()
+    }
+}
+
+/// #296: iOS 27 throws for a type Health was never asked to allow. That is nothing due,
+/// not an internal fault, and not a read that proves the type is fresh.
+@Test func aReadHealthWasNeverAskedToAllowIsNothingDue() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-not-determined-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = MemoryStateStore()
+    let run = ExportRun(
+        source: AccessNotDeterminedSource(),
+        destination: .testing(LocalFileSink(directory: root)),
+        store: store,
+        metric: MetricCatalog.heartRate.id,
+        scratchDirectory: root,
+        envelope: testEnvelope(),
+        trigger: .appForeground
+    )
+
+    let outcome = try await run.run()
+
+    #expect(outcome.kind == .successNothingDue)
+    #expect(!outcome.readExecuted)
+    let event = try #require(store.transaction.journal.last)
+    #expect(event.outcomeKind == RunOutcome.Kind.successNothingDue.rawValue)
+    #expect(event.errorClass == nil)
+    #expect(store.transaction.pending.isEmpty)
+}
+
 private struct HealthDataRestrictedSource: SampleSource {
     func page(metric: MetricID, afterAnchor: Data?) async throws -> SamplePage {
         throw DestinationSendError.healthDataRestricted
@@ -3753,6 +3786,83 @@ private func writeLegacyHAEBatch(
     #expect(manager.fileExists(atPath: hae.path))
 }
 
+/// #302: a CSV that can't be written still lets the JSON Lines file count as delivered,
+/// and the run journal says so instead of losing the CSV silently.
+@Test func aSidecarThatCannotBeWrittenIsJournalledNotSwallowed() async throws {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-sidecar-fail-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (payload, batchID) = try writeMQTTPayload()
+    let encodings = dir.appendingPathComponent(
+        NativeWire.outputFileName(batchID: batchID, demo: false)
+    ).deletingPathExtension().appendingPathExtension("encodings")
+    // A file where the sidecar folder belongs makes every sidecar write fail.
+    try Data().write(to: encodings)
+    let store = MemoryStateStore()
+    let receipt = try await DeliveryExecutor.send(
+        batch: PendingBatch(id: batchID, payloadURL: payload.path, expectedRecords: 1, byteCount: 1),
+        destination: .testing(LocalFileSink(directory: dir)),
+        destinationName: "local-file",
+        store: store,
+        clock: FrozenClock(instant: Date(timeIntervalSince1970: 1_700_000_000)),
+        trigger: .bgProcessing
+    )
+    #expect(!receipt.sidecarsWritten)
+    #expect(!receipt.csvWritten)
+    #expect(receipt.accepted == 1)
+    let notice = try #require(
+        try store.transaction.loadJournal()
+            .first { $0.outcomeKind == RunEvent.sidecarsNotWrittenOutcomeKind }
+    )
+    #expect(notice.runID.rawValue == batchID.rawValue)
+    #expect(notice.facts.destinationID == "local-file")
+    #expect(notice.trigger == .bgProcessing)
+    #expect(notice.detail != RunEvent.sidecarsCSVWrittenDetail)
+    // The History detail for the note shows the batch, not zeros.
+    #expect(notice.samplesCommitted == 1)
+    // The size of the file actually sent, which a fan-out projection can make smaller
+    // than the batch's recorded `byteCount`.
+    let sentBytes = try FileManager.default.attributesOfItem(atPath: payload.path)[.size] as? NSNumber
+    #expect(notice.facts.byteCount == sentBytes?.intValue)
+    #expect(notice.facts.byteCount != 1)
+}
+
+/// #302: the CSV is written before the JSON copies, so when only a JSON copy fails the
+/// note must not say the CSV is missing.
+@Test func aJSONCopyThatCannotBeWrittenDoesNotBlameTheCSV() async throws {
+    let dir = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-sidecar-json-fail-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let (payload, batchID) = try writeMQTTPayload()
+    let encodings = dir.appendingPathComponent(
+        NativeWire.outputFileName(batchID: batchID, demo: false)
+    ).deletingPathExtension().appendingPathExtension("encodings")
+    // A folder where the canonical JSON belongs makes only that copy fail.
+    try FileManager.default.createDirectory(
+        at: encodings.appendingPathComponent("batch.json"),
+        withIntermediateDirectories: true
+    )
+    let store = MemoryStateStore()
+    let receipt = try await DeliveryExecutor.send(
+        batch: PendingBatch(id: batchID, payloadURL: payload.path, expectedRecords: 1),
+        destination: .testing(LocalFileSink(directory: dir)),
+        destinationName: "local-file",
+        store: store,
+        clock: FrozenClock(instant: Date(timeIntervalSince1970: 1_700_000_000))
+    )
+    #expect(!receipt.sidecarsWritten)
+    #expect(receipt.csvWritten)
+    let csv = try FileManager.default.contentsOfDirectory(atPath: encodings.path)
+    #expect(csv.contains { $0.hasSuffix(".csv") })
+    let notice = try #require(
+        try store.transaction.loadJournal()
+            .first { $0.outcomeKind == RunEvent.sidecarsNotWrittenOutcomeKind }
+    )
+    #expect(notice.detail == RunEvent.sidecarsCSVWrittenDetail)
+}
+
 /// The streaming sidecar writers exist only to keep a full page out of memory, so they
 /// must emit what the in-memory encoders emitted. Byte equality is the whole contract:
 /// a silent divergence here would change an archive format nobody is watching.
@@ -5160,31 +5270,75 @@ private func anchorHoldFixture(
     #expect(payload.contains(recent.key.uuid))
 }
 
+private struct AccessNotDeterminedDays: BoundedDayObservationSource {
+    func samples(metric: MetricID, day: String) async throws -> [SampleRecord] {
+        throw SourceAccessNotDetermined()
+    }
+
+    func availableDayRange(metric: MetricID) async throws -> ClosedRange<String>? {
+        throw SourceAccessNotDetermined()
+    }
+}
+
+/// #296: reconcile and full reconcile treat a type Health was never asked to allow the
+/// way an export does, as nothing due; backfill rethrows, so the day stays unread.
+@Test func aSweepHealthWasNeverAskedToAllowIsNothingDueButBackfillWaits() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-not-determined-sweep-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    let store = MemoryStateStore()
+    let sweep = ReconcileSweep(
+        observations: AccessNotDeterminedDays(),
+        destination: .testing(LocalFileSink(directory: root)),
+        store: store,
+        metric: MetricCatalog.heartRate.id,
+        scratchDirectory: root.appendingPathComponent("scratch"),
+        envelope: testEnvelope()
+    )
+
+    for outcome in [
+        try await sweep.run(throughDay: "2024-01-01"),
+        try await sweep.runFullHistory(throughDay: "2024-01-01"),
+    ] {
+        #expect(outcome.kind == .successNothingDue)
+        let event = try #require(store.transaction.journal.last)
+        #expect(event.outcomeKind == RunOutcome.Kind.successNothingDue.rawValue)
+        #expect(event.errorClass == nil)
+    }
+    await #expect(throws: SourceAccessNotDetermined.self) {
+        _ = try await sweep.runBackfill(days: ["2024-01-01"], mode: .aggregateOnly)
+    }
+    #expect(store.transaction.pending.isEmpty)
+}
+
 /// Copy that names the device has to name the device the person is holding. The
 /// same binary runs on both, and an iPad reads its own Health store, so "this
 /// iPhone" on an iPad was wrong about the device and about whose data it meant.
 @Test func copyNamesTheDeviceItIsRunningOn() {
-    DeviceNoun.configure(idiomIsPad: false)
-    #expect(DeviceNoun.current == "iPhone")
-    #expect(DataFlowExplainer.title.english == "Where this iPhone sends health data")
-    #expect(DataBrowser.noDataCopy == "No data on this iPhone")
-    #expect(HealthAuthorizationPriming.title.english == "Next, iPhone will ask for permission")
-    #expect(CredentialDisclosure.copy.contains("only on this iPhone"))
-    DeviceNoun.configure(idiomIsPad: true)
-    #expect(DeviceNoun.current == "iPad")
-    #expect(DataFlowExplainer.title.english == "Where this iPad sends health data")
-    #expect(DataBrowser.noDataCopy == "No data on this iPad")
-    #expect(HealthAuthorizationPriming.title.english == "Next, iPad will ask for permission")
-    #expect(CredentialDisclosure.copy.contains("only on this iPad"))
-    #expect(
-        UserFacingErrorObject
-            .make(archetype: .healthLocked, destinationLabel: "Archive folder")
-            .cause
-            .english
-            .hasPrefix("The iPad")
-    )
-    // Back to the default so this test cannot change what any other one reads.
-    DeviceNoun.configure(idiomIsPad: false)
+    // Scoped to this test's task: `configure(idiomIsPad:)` is process-wide, and
+    // flipping it raced every test running in parallel that reads device copy.
+    DeviceNoun.$scopedIdiomIsPad.withValue(false) {
+        #expect(DeviceNoun.current == "iPhone")
+        #expect(DataFlowExplainer.title.english == "Where this iPhone sends health data")
+        #expect(DataBrowser.noDataCopy == "No data on this iPhone")
+        #expect(HealthAuthorizationPriming.title.english == "Next, iPhone will ask for permission")
+        #expect(CredentialDisclosure.copy.contains("only on this iPhone"))
+    }
+    DeviceNoun.$scopedIdiomIsPad.withValue(true) {
+        #expect(DeviceNoun.current == "iPad")
+        #expect(DataFlowExplainer.title.english == "Where this iPad sends health data")
+        #expect(DataBrowser.noDataCopy == "No data on this iPad")
+        #expect(HealthAuthorizationPriming.title.english == "Next, iPad will ask for permission")
+        #expect(CredentialDisclosure.copy.contains("only on this iPad"))
+        #expect(
+            UserFacingErrorObject
+                .make(archetype: .healthLocked, destinationLabel: "Archive folder")
+                .cause
+                .english
+                .hasPrefix("The iPad")
+        )
+    }
 }
 
 /// A repair sweep is the same fan-out as an export, and its per-sink rows are
@@ -6441,7 +6595,9 @@ private func anchorHoldFixture(
         )
         try tx.appendJournal(event)
     }
-    #expect(try await store.transact { try $0.loadJournal() } == [event])
+    var stored = event
+    stored.journalID = 1
+    #expect(try await store.transact { try $0.loadJournal() } == [stored])
     try await store.wipe(atEpoch: 1_234)
     #expect(try await store.transact { try $0.loadCursor(metric: metric) } == nil)
     #expect(try await store.transact { try $0.pendingBatches() }.isEmpty)
@@ -7220,6 +7376,31 @@ private struct LockedKeychainSource: SampleSource {
     #expect(result.destinations.map(\.destinationID).sorted() == ["https", "mqtt"])
     #expect(result.kind(for: "mqtt") == .blockedDeviceLocked)
     #expect(result.destinations.allSatisfy { $0.errorClass == ErrorClass.deviceLocked.rawValue })
+}
+
+/// #296: a read Health was never asked to allow is a nothing-due row for every
+/// destination it was owed to, so each one's status moves, not only the primary's.
+@Test func aReadNobodyWasAskedToAllowRecordsANothingDueRowForEveryDestination() async throws {
+    let root = FileManager.default.temporaryDirectory
+        .appendingPathComponent("ohe-not-determined-rows-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let sink = VerifiedDestination.testing(LocalFileSink(directory: root))
+    let result = try await ExportRun(
+        source: AccessNotDeterminedSource(),
+        destination: sink,
+        store: MemoryStateStore(),
+        metric: MetricID(rawValue: "heartRate"),
+        scratchDirectory: root,
+        destinationName: "https",
+        envelope: testEnvelope(),
+        destinations: ["https", "mqtt"].map { RunDestination(id: $0, destination: sink) }
+    ).runFanout()
+
+    #expect(result.outcome.kind == .successNothingDue)
+    #expect(!result.outcome.readExecuted)
+    #expect(result.destinations.map(\.destinationID).sorted() == ["https", "mqtt"])
+    #expect(result.kind(for: "mqtt") == .successNothingDue)
+    #expect(result.destinations.allSatisfy { $0.errorClass == nil })
 }
 
 /// A locked read for one sink is one History row, not a parent and a copy of it.

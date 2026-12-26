@@ -34,8 +34,18 @@ public struct LocalFileSink: DestinationSink, Sendable {
         } else {
             try FileWriteKit.copyAtomically(from: source, to: destination)
         }
-        // #303: 1.0 has no screen that asks for the HAE loss acknowledgement.
-        try? NativeSidecars.write(fromNDJSONAt: destination, beside: destination, haeLoss: nil)
+        var sidecarsWritten = true
+        var csvWritten = true
+        do {
+            // #303: 1.0 has no screen that asks for the HAE loss acknowledgement.
+            try NativeSidecars.write(fromNDJSONAt: destination, beside: destination, haeLoss: nil)
+        } catch let failure as NativeSidecars.WriteFailure {
+            sidecarsWritten = false
+            csvWritten = failure.csvWritten
+        } catch {
+            sidecarsWritten = false
+            csvWritten = false
+        }
         try? LegacyHAESweep.remove(
             batchNamed: destination.deletingPathExtension().lastPathComponent,
             in: directory
@@ -44,7 +54,9 @@ public struct LocalFileSink: DestinationSink, Sendable {
         return DeliveryReceipt(
             batchID: idempotencyKey,
             accepted: try NativeWire.countRecords(at: destination),
-            statusOnly: false
+            statusOnly: false,
+            sidecarsWritten: sidecarsWritten,
+            csvWritten: csvWritten
         )
     }
 

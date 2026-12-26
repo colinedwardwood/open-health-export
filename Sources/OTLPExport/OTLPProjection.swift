@@ -10,7 +10,8 @@ public struct OTLPBacklogSelection: Sendable, Equatable {
     public var dropped: [RunEvent]
     /// Per-destination child rows. They describe the same read as their parent span,
     /// so sending them would multiply one run into several. Callers mark them
-    /// projected without emitting them, and without recording a drop.
+    /// projected without emitting them, and without recording a drop. History's notes
+    /// about a delivered batch (`RunEvent.isNotice`) are not runs, so they stay here too.
     public var localOnly: [RunEvent]
 
     public init(events: [RunEvent], dropped: [RunEvent], localOnly: [RunEvent] = []) {
@@ -34,8 +35,8 @@ public enum OTLPBacklog {
     ) -> OTLPBacklogSelection {
         let cutoff = nowEpoch - maxAgeSeconds
         let candidates = events.filter { $0.projectedAtEpoch == nil }
-        let localOnly = candidates.filter(\.isDestinationChild)
-        let unprojected = candidates.filter { !$0.isDestinationChild }
+        let localOnly = candidates.filter { $0.isDestinationChild || $0.isNotice }
+        let unprojected = candidates.filter { !$0.isDestinationChild && !$0.isNotice }
         var dropped: [RunEvent] = []
         var remaining: [RunEvent] = []
         remaining.reserveCapacity(unprojected.count)

@@ -83,6 +83,14 @@ private func producedCopy() -> [LocalizedCopy] {
             copy += [row.result]
         }
     }
+    var sidecarNotice = historyEvent(.success, errorClass: nil, trigger: .manual, records: 1)
+    for kind in [RunEvent.sidecarsNotWrittenOutcomeKind, RunEvent.traceparentAutoDisabledOutcomeKind] {
+        sidecarNotice.outcomeKind = kind
+        copy.append(HistoryPresentation.row(sidecarNotice).result)
+    }
+    sidecarNotice.outcomeKind = RunEvent.sidecarsNotWrittenOutcomeKind
+    sidecarNotice.detail = RunEvent.sidecarsCSVWrittenDetail
+    copy.append(HistoryPresentation.row(sidecarNotice).result)
     copy += RunTrigger.allCases.map(HistoryPresentation.trigger)
     let delivered = historyEvent(.success, errorClass: nil, trigger: .manual, records: 1)
     for count in 1...2 {
@@ -125,6 +133,8 @@ private func producedCopy() -> [LocalizedCopy] {
         copy.append(WipeCopy.receivedLine(range))
     }
     copy += [UnlockState.sourceBuild, .unlocked, .locked, .revoked].map(UnlockDecision.summary)
+    copy += [nil, "$1"].compactMap { UnlockDecision.freeTierCopy(.locked, price: $0) }
+    copy += [UnlockState.sourceBuild, .unlocked, .locked, .revoked].map(UnlockDecision.whenItRunsCopy)
     copy += UserFacingFixAction.allCases.map { LocalizedCopy(verbatimKey: $0.label) }
     for refresh in BackgroundRefreshAvailability.allCases {
         for lowPower in [false, true] {

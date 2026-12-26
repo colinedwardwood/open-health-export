@@ -1,5 +1,8 @@
 # Privacy policy
 
+The App Store listing links to the published policy at <https://keepmymetrics.com/privacy/>
+(source: [`landing/privacy/index.html`](landing/privacy/index.html)). Keep the two in step.
+
 No account. No analytics. No third-party Swift packages. Health data goes only to
 destinations you add.
 

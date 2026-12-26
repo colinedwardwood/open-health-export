@@ -15,11 +15,20 @@ import Testing
 /// framer without an in-repo TLS stack. Darwin still covers TLS+ALPN `h2`.
 final class LocalHTTP2CleartextServer: @unchecked Sendable {
     private let lock = NSLock()
-    private var listenFD: Int32 = -1
-    private var acceptThread: Thread?
+    private var acceptor: LoopbackAcceptor?
     private var sawPreface = false
     private var requests = 0
-    private(set) var port: UInt16 = 0
+    private var boundPort: UInt16 = 0
+    /// Held for the whole of each `start` and `stop`, so concurrent calls run one at
+    /// a time and `port` always belongs to the installed acceptor.
+    private let lifecycle = NSLock()
+
+    /// The port the current `start` listens on; 0 when stopped.
+    var port: UInt16 {
+        lock.lock()
+        defer { lock.unlock() }
+        return boundPort
+    }
 
     var prefaceSeen: Bool {
         lock.lock()
@@ -33,53 +42,42 @@ final class LocalHTTP2CleartextServer: @unchecked Sendable {
         return requests
     }
 
+    /// Listens on a new port. A server already started stops its earlier socket first.
     func start() throws {
+        lifecycle.lock()
+        defer { lifecycle.unlock() }
+        stopLocked()
         guard let (fd, bound) = LoopbackListener.open(backlog: 8) else { throw StreamError.badPort }
-        port = bound
-        listenFD = fd
-        let thread = Thread { [weak self] in
-            self?.acceptLoop()
+        let accepting = LoopbackAcceptor(fd: fd, name: "ohe.local-h2c") { [weak self] client in
+            self?.handle(client: client)
         }
-        acceptThread = thread
-        thread.start()
+        lock.lock()
+        acceptor = accepting
+        boundPort = bound
+        lock.unlock()
     }
 
+    /// Returns once the accept thread has ended and the socket is closed.
     func stop() {
-        let fd = listenFD
-        listenFD = -1
-        if fd >= 0 {
-            #if canImport(Darwin)
-            _ = Darwin.shutdown(fd, SHUT_RDWR)
-            _ = Darwin.close(fd)
-            #else
-            _ = Glibc.shutdown(fd, Int32(SHUT_RDWR))
-            _ = Glibc.close(fd)
-            #endif
-        }
-        acceptThread = nil
-        port = 0
+        lifecycle.lock()
+        defer { lifecycle.unlock() }
+        stopLocked()
+    }
+
+    /// Caller holds `lifecycle`.
+    private func stopLocked() {
+        lock.lock()
+        let stopping = acceptor
+        acceptor = nil
+        boundPort = 0
+        lock.unlock()
+        stopping?.stop()
     }
 
     deinit { stop() }
 
-    private func acceptLoop() {
-        while listenFD >= 0 {
-            guard let client = LoopbackListener.accept(listenFD) else {
-                if listenFD < 0 { return }
-                continue
-            }
-            handle(client: client)
-        }
-    }
-
+    /// The acceptor closes `fd` once this returns.
     private func handle(client fd: Int32) {
-        defer {
-            #if canImport(Darwin)
-            _ = Darwin.close(fd)
-            #else
-            _ = Glibc.close(fd)
-            #endif
-        }
         var inbound = Data()
         var prefaceOK = false
         while true {

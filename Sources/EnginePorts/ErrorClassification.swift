@@ -14,3 +14,10 @@ extension ErrorClass {
         return nil
     }
 }
+
+/// The source was never told whether it may read this type. iOS 27's HealthKit throws for
+/// such a read where iOS 26 returned nothing (#296). Nothing was read and nothing failed:
+/// the run is nothing due, and the next one after the person answers reads normally.
+public struct SourceAccessNotDetermined: Error, Sendable, Equatable {
+    public init() {}
+}
