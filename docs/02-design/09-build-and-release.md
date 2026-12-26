@@ -702,8 +702,8 @@ containment design, in four escalating steps, each with a named precondition:
    carry a "this version has a known correctness defect; here is what to do" notice.
 
 `docs/runbooks/release-rollout.md` turns these into pre-committed criteria and is what to
-follow. It removes from sale for data loss or misdirected data, a launch crash, or an exploited
-vulnerability, and ships a fix without stopping installs for the lesser criteria.
+follow. It removes from sale for data loss or misdirected data, a launch crash, or a vulnerability
+that is exploited or likely to be, and ships a fix without stopping installs for the lesser criteria.
 
 The asymmetry in step 4 must be stated plainly in `CONTINUITY.md` and in the incident runbook:
 
