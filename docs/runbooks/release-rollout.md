@@ -57,7 +57,8 @@ moves users forward ([design background](../02-design/09-build-and-release.md#st
 
 - **Pause the phased release**, if this version has one. It only holds back automatic updates:
   new downloads and manual updates still get the version. A first version can't have one
-  (D-34); from 1.0.1, turn it on for automatic updates when you submit.
+  (D-34); from 1.0.1, turn it on for automatic updates when you submit, except for an
+  expedited fix (below).
 - **Remove from sale** (App Store Connect, Pricing and Availability). Stops new downloads only:
   installed copies keep working. Put the app back on sale when the fix is live.
 - **Ship a fix** with an expedited review (below). There is no other way to change what an
