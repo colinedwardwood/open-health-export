@@ -1182,7 +1182,7 @@ Generation rules, all mechanical from the catalogue:
 | Discovery field | Source |
 |---|---|
 | `unique_id` | `ohe_<exporterId8>_<metricId>_<statistic>_<granularity>` — stable forever, so entity identity survives reinstall |
-| `default_entity_id` | `sensor.ohe_<metricId>_daily_<statistic>`, fixed so a published dashboard can name it. Applied by Home Assistant 2025.10+ when it first creates the entity (it replaced the removed `object_id`); older releases drop the key and derive the id from the device and sensor names |
+| `default_entity_id` | `sensor.ohe_<metricId>_daily_<statistic>`, fixed so a published dashboard can name it. Applied by Home Assistant 2025.10+ when it first creates the entity (it replaced the removed `object_id`); older releases drop the key and derive the id from the device and sensor names. Not namespaced by exporter, so it assumes one exporter per Home Assistant |
 | `unit_of_measurement` | Catalogue `haUnit`. Omitted entirely when `null` (BMI) |
 | `device_class` | Catalogue `haDeviceClass`. **Omitted when `null`** — never guessed |
 | `state_class` | Catalogue `haStateClass`. Omitted only where the catalogue says none (enum, timestamp, passthrough) |

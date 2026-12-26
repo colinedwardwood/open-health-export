@@ -100,7 +100,8 @@ public enum HADiscovery {
     }
 
     /// `sensor.ohe_<wireId>_daily_<statistic>`, such as `sensor.ohe_step_count_daily_sum`.
-    /// A second iPhone on the same Home Assistant gets Home Assistant's `_2` suffix.
+    /// One iPhone per Home Assistant: a second exporter's copies get `_2` in whatever
+    /// order Home Assistant creates them, so the suffix doesn't identify a device.
     public static func defaultEntityId(_ declaration: MetricDeclaration) -> String {
         "sensor.ohe_\(declaration.wireId)_daily_\(declaration.dailyStatistic.rawValue)"
     }
