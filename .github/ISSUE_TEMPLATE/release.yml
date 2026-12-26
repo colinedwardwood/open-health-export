@@ -91,9 +91,10 @@ body:
         - Not an expedited fix
         - "Expedited: data loss, wrong data or data sent to the wrong place"
         - "Expedited: launch crash"
-        - "Expedited: exploited vulnerability"
+        - "Expedited: vulnerability exploited or likely to be"
         - "Expedited: repeated crash or failure"
         - "Expedited: iOS update broke HealthKit"
+        - "Expedited: crash-free or background terminations worse than the previous release"
       default: 0
     validations:
       required: true

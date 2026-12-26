@@ -143,6 +143,7 @@ class ReleaseTests(unittest.TestCase):
             "updateBaseline": {
                 "firstRelease": "v1.0.0",
                 "expeditedSection": "Expedited fix",
+                "expeditedChoices": ["Expedited: launch crash"],
                 "sections": {crash: "percentage", terminations: "daily count"},
             },
         }
@@ -176,6 +177,18 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(
             len(release.check_issue(expedited("Not an expedited fix"), policy, None)), 2)
         self.assertEqual(len(release.check_issue(expedited("No"), policy, None)), 2)
+        self.assertEqual(len(release.check_issue(expedited("Expedited: anything"), policy, None)), 2)
+
+    def test_the_release_template_offers_exactly_the_policys_expedited_choices(self):
+        # Read without PyYAML, which the Linux runner doesn't install.
+        root = Path(__file__).resolve().parents[2]
+        policy = json.loads((root / "qa/release-gate.json").read_text())["updateBaseline"]
+        template = (root / ".github/ISSUE_TEMPLATE/release.yml").read_text()
+        field = template[template.index("id: expedited-fix"):]
+        field = field[:field.index("default:")]
+        self.assertIn(f"label: {policy['expeditedSection']}", field)
+        options = re.findall(r'^        - "(Expedited: [^"]+)"$', field, re.MULTILINE)
+        self.assertEqual(options, policy["expeditedChoices"])
 
     def test_repository_paths_are_accepted_as_evidence(self):
         policy = {
