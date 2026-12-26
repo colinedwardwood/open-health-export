@@ -132,7 +132,8 @@ const fn = new Function("msg", "node", "crypto", input.func);
 const results = input.payloads.map(payload => {
   const warnings = [];
   const out = fn({ payload: Buffer.from(payload, "utf8") }, { warn: w => warnings.push(w) }, crypto);
-  return out === null ? { warning: warnings[0] } : { records: JSON.parse(out.params[0]) };
+  return out === null ? { warning: warnings[0] }
+    : { records: JSON.parse(out.params[0]), exporterId: out.params[1] };
 });
 process.stdout.write(JSON.stringify(results));
 """
@@ -165,6 +166,12 @@ class NodeRedFlowTests(unittest.TestCase):
         self.assertIn("no footer", truncated["warning"])
         self.assertIn("incomplete", incomplete["warning"])
         self.assertIn("outside a batch", unframed["warning"])
+
+    def test_function_passes_the_exporter_and_refuses_a_mixed_message(self):
+        other = SECOND.replace(EXPORTER, "00000000-0000-4000-8000-0000000000e2", 1)
+        (single, mixed) = self.run_function(THIRD, FIRST + other)
+        self.assertEqual(single["exporterId"], EXPORTER)
+        self.assertIn("two exporters", mixed["warning"])
 
     def test_function_passes_the_conformance_fixture_records_through(self):
         # Unknown kinds (future.record) are dropped; every record with an identity is kept.

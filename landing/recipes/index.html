@@ -65,7 +65,8 @@ SPDX-License-Identifier: FSL-1.1-ALv2
         <li>Download <a href="/recipes/node-red-flow.json" download>node-red-flow.json</a>. In Node-RED, open the menu, choose <strong>Import</strong>, select the file, then <strong>Deploy</strong>. The flow creates its tables on the first deploy.</li>
         <li>In the app, add an <strong>MQTT</strong> destination for the same broker and keep the topic <code>ohe/health</code>, which is the default.</li>
       </ol>
-      <p>MQTT doesn't tell the app whether Postgres stored a batch. If Postgres is down, the flow shows the error in Node-RED's debug panel and that batch isn't stored. Export the missing days again from the app to fill the gap.</p>
+      <p>While Node-RED is offline, your broker holds batches for it and delivers them when it reconnects. MQTT doesn't tell the app whether Postgres stored a batch, though: if Postgres is down, the flow shows the error in Node-RED's debug panel and that batch isn't stored. Export the missing days again from the app to fill the gap.</p>
+      <p>Use one iPhone per database. Daily totals from two iPhones overwrite each other, and the debug panel warns when that happens.</p>
       <p>Each daily total is in <code>ohe_aggregates</code>, cut at local midnight. For example, steps per day in Grafana:</p>
 <pre><code>SELECT bucket_start AS time, value AS steps
 FROM ohe_aggregates
