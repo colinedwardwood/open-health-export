@@ -40,10 +40,14 @@ public enum LegacyHAESweep {
         let root = open(directory.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard root >= 0 else { throw POSIXError(errnoCode()) }
         defer { close(root) }
+        // An error partway through reading the folder can skip entries; count it as a
+        // failure so the sweep throws and the caller retries instead of caching success.
+        let readErrors = ReadErrors()
         guard let entries = FileManager.default.enumerator(
             at: directory,
             includingPropertiesForKeys: [],
-            options: [.skipsSubdirectoryDescendants, .skipsPackageDescendants]
+            options: [.skipsSubdirectoryDescendants, .skipsPackageDescendants],
+            errorHandler: { _, _ in readErrors.count += 1; return true }
         ) else {
             throw CocoaError(.fileReadUnknown)
         }
@@ -56,6 +60,7 @@ public enum LegacyHAESweep {
             case .failed: failed += 1
             }
         }
+        failed += readErrors.count
         if failed > 0 { throw Incomplete(removed: removed, failed: failed) }
         return removed
     }
@@ -75,6 +80,10 @@ public enum LegacyHAESweep {
     }
 
     private enum Outcome { case removed, notOurs, failed }
+
+    /// The enumerator calls its error handler synchronously, on this thread, while
+    /// `run` iterates; nothing else holds this box.
+    private final class ReadErrors { var count = 0 }
 
     /// Missing, a link, or not a directory: not the app's. Anything else: a failure.
     private static func classify(_ code: Int32) -> Outcome {

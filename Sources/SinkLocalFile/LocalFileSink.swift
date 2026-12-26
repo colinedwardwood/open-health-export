@@ -54,6 +54,10 @@ public struct LocalFileSink: DestinationSink, Sendable {
     /// #303: settled batches are never sent again, so the per-send cleanup above never
     /// reaches their HAE files. Sweep each folder once per launch, on its first
     /// send. A failed sweep is retried on the next send.
+    ///
+    /// Trade-off: an old HAE file that appears after a successful sweep (a provider
+    /// downloading it late, or the folder replaced at the same path) waits for the next
+    /// launch's sweep. Re-sweeping on every send would read the whole folder each time.
     private static func removeLegacyHAESidecarsOnce(in directory: URL) {
         let key = directory.standardizedFileURL.path
         guard sweptFolders.withLock({ $0.insert(key).inserted }) else { return }
