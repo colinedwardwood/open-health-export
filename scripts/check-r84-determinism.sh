@@ -71,7 +71,8 @@ ohe_workflow_is_fork_safe() {
   grep -F 'ubuntu-24.04' "$workflow" >/dev/null
   grep -F 'ubuntu-24.04-arm' "$workflow" >/dev/null
   grep -F 'xcode-27' "$workflow" >/dev/null
-  grep -F 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683' "$workflow" >/dev/null
+  # Pinned to a full commit SHA; Dependabot moves the pin, so don't name one here.
+  grep -E 'actions/checkout@[0-9a-f]{40}( |$)' "$workflow" >/dev/null
   grep -F './.github/actions/setup-swift' "$workflow" >/dev/null
 }
 
