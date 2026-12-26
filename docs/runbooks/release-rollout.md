@@ -96,8 +96,8 @@ ship a fix if, against the previous release:
 - Background terminations (Organizer, or MetricKit's `cumulativeMemoryResourceLimitExitCount`
   and `cumulativeSuspendedWithLockedFileExitCount`) are twice as many per day.
 
-**Cadence:** for the first 7 days, check every day for the stop signals, and tally the
-weekly ones on days 3 and 7. Write one line per check in the release issue's "First week" box:
+**Cadence:** for the first 7 days, check every criterion every day (the weekly count is a
+rolling 7 days). Write one line per check in the release issue's "First week" box:
 the date, the counts (zeros too), the crash-free and background-termination figures (recorded
 for 1.0 too, though they only become criteria from 1.0.1), and the date the Organizer figures cover (they lag a day or two). Decide within 24
 hours of a criterion being met: act, or write why it was a false alarm.
@@ -112,7 +112,8 @@ asking for routine releases makes the next one harder to justify.
    App Store Connect takes no new build for a version that has already shipped. Create that
    version in App Store Connect, then build the fix from a new commit on `main` (see "Archive
    and upload"). The cooling-off may shrink to the time it takes to re-read the diff.
-2. Submit it for review, choosing manual release again.
+2. Submit it for review, choosing manual release again. When Apple approves it, press Release
+   that day: an approved fix does nothing until you do.
 3. Ask at <https://developer.apple.com/contact/app-store/?topic=expedite>: what breaks for users,
    which versions, and what the build changes, in a few lines, with no Health values.
 4. Write the request date and Apple's reply in the release issue. If Apple refuses, the fix

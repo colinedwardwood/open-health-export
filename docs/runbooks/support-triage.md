@@ -10,8 +10,8 @@ requests: see "Purchases" below.
 ## Routine
 
 - On working days: GitHub issues, support email, TestFlight feedback, App Store Connect
-  resolution centre. In a release's first week the daily check in `release-rollout.md` covers
-  this. The support page is
+  resolution centre. In a release's first week, check these and App Store reviews every day
+  (`release-rollout.md`). The support page is
   <https://keepmymetrics.com/support/>; its email address is filled in when the site is
   deployed (`SUPPORT_EMAIL`), not stored here.
 - Weekly: read App Store reviews; reply to 1-2 star reviews that report a defect, once, with

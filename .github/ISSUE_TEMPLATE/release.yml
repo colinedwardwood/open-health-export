@@ -86,4 +86,4 @@ body:
     id: first-week
     attributes:
       label: First week
-      description: Leave empty when you open the issue; fill it in from release day. One line per check from docs/runbooks/release-rollout.md (date, counts including zeros, the date Organizer covers, any decision). Also the cooling-off times and any expedited-review request. No Health values or user details.
+      description: Empty until release day. Then one line per daily check, from docs/runbooks/release-rollout.md. No Health values or user details.
