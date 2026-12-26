@@ -139,7 +139,11 @@ class ReleaseTests(unittest.TestCase):
     def test_an_update_needs_its_baseline_but_the_first_release_does_not(self):
         policy = {
             "requiredIssueSections": ["App version"],
-            "updateBaseline": {"firstRelease": "v1.0.0", "section": "Baseline (updates only)"},
+            "updateBaseline": {
+                "firstRelease": "v1.0.0",
+                "section": "Baseline (updates only)",
+                "terms": ["crash-free", "background terminations"],
+            },
         }
         def body(version, baseline):
             # The template's checkboxes come before its Baseline and First week boxes.
@@ -150,7 +154,12 @@ class ReleaseTests(unittest.TestCase):
             release.check_issue(body("v1.0.1", "_No response_"), policy, None),
             ["an update needs its baseline: Baseline (updates only)"],
         )
-        self.assertEqual(release.check_issue(body("v1.0.1", "crash-free 99.8 %"), policy, None), [])
+        self.assertEqual(
+            release.check_issue(body("v1.0.1", "crash-free 99.8 %"), policy, None),
+            ["Baseline (updates only) lacks: background terminations"],
+        )
+        whole = "Crash-free 99.8 %, background terminations 3 a day"
+        self.assertEqual(release.check_issue(body("v1.0.1", whole), policy, None), [])
 
     def test_repository_paths_are_accepted_as_evidence(self):
         policy = {

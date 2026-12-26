@@ -6,8 +6,9 @@ incident, then the matching branch.
 ## First hour (every incident)
 
 1. Start the log (UTC). Do not copy Health values or secrets into it.
-2. Stop the damage (remove from sale stops new installs; pausing a phased release only holds
-   back automatic updates): apply the criteria and levers in
+2. Stop the damage (remove from sale stops new purchases, though earlier downloaders can still
+   reinstall from their purchase history; pausing a phased release only holds back automatic
+   updates): apply the criteria and levers in
    [`release-rollout.md`](release-rollout.md#release-and-the-first-week). Don't publish other builds until you understand the cause.
 3. Classify (below) and write one line: what is known, what is not.
 4. Decide what to tell users and where (see "Telling users"). If unsure, say less, truthfully.
@@ -21,7 +22,7 @@ Reproduce from the Organizer crash or a shared `.ips`
 them that local queue and history go with the app (`docs/03-implementation/uninstall-and-data-removal.md`).
 
 ### Silent data loss, or wrong or duplicated data
-Highest priority: this is the correctness product. Stop new installs on the first credible
+Highest priority: this is the correctness product. Remove from sale on the first credible
 report (step 2). Identify the affected versions, data types and destinations. Say plainly what was and
 was not sent and how to re-export. Do not minimise.
 

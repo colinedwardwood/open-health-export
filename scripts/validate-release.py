@@ -64,6 +64,10 @@ def check_issue(body: str, policy: dict, tag: str | None) -> list[str]:
         value = sections.get(baseline["section"], "")
         if not value or value.lower() in {"_no response_", "n/a", "none"}:
             problems.append(f"an update needs its baseline: {baseline['section']}")
+        else:
+            for term in baseline.get("terms", []):
+                if term.casefold() not in value.casefold():
+                    problems.append(f"{baseline['section']} lacks: {term}")
     if tag:
         version = sections.get("App version", "").strip()
         if version != tag:
