@@ -27,7 +27,8 @@
 ## Archive and upload
 
 Only the `AppStore` configuration ships: it compiles the paywall (`OHE_STORE_BUILD`) and
-sets `MARKETING_VERSION` (`configs.AppStore` in `project.yml`, 1.0.0 today). Debug, Release and from-source builds stay unlocked.
+sets `MARKETING_VERSION` (`settings.configs.AppStore` in `project.yml`, 1.0.0 today). Debug,
+Release and from-source builds stay unlocked.
 
 1. On the release machine, from a clean clone of `main` with the pinned Xcode
    (`.xcode-version`, version and build) selected:
@@ -99,8 +100,8 @@ ship a fix if, against the previous release:
 **Cadence:** for the first 7 days, check every criterion every day (the weekly count is a
 rolling 7 days). Write one line per check in the release issue's "First week" box:
 the date, the counts (zeros too), the crash-free and background-termination figures (recorded
-for 1.0 too, though they only become criteria from 1.0.1), and the date the Organizer figures cover (they lag a day or two). Decide within 24
-hours of a criterion being met: act, or write why it was a false alarm.
+for 1.0 too, though they only become criteria from 1.0.1), and the date the Organizer
+figures cover (they lag a day or two). Decide within 24 hours of a criterion being met: act, or write why it was a false alarm.
 The day-7 line is the baseline for the next release.
 
 ### Expedited review
@@ -108,13 +109,15 @@ The day-7 line is the baseline for the next release.
 For a fix to a criterion above, never a feature. Apple decides each request and can refuse;
 asking for routine releases makes the next one harder to justify.
 
-1. Raise `MARKETING_VERSION` under `configs.AppStore` in `project.yml` (1.0.0 to 1.0.1):
+1. Raise `settings.configs.AppStore.MARKETING_VERSION` in `project.yml` (1.0.0 to 1.0.1):
    App Store Connect takes no new build for a version that has already shipped. Create that
    version in App Store Connect, then build the fix from a new commit on `main` (see "Archive
    and upload"). The cooling-off may shrink to the time it takes to re-read the diff.
-2. Submit it for review, choosing manual release again and with phased release off: a fix
-   goes to every user at once. If a phased release did start, choose "Release to All Users". When Apple approves it, press Release
-   that day: an approved fix does nothing until you do.
+2. Submit it for review, choosing manual release again and with phased release off, so the
+   fix goes to every user at once. Leave the affected version's phased release paused. When
+   Apple approves the fix, press Release that day: an approved fix does nothing until you do.
+   If the fix itself ends up in a phased release, choose "Release to All Users" on the fix
+   only.
 3. Ask at <https://developer.apple.com/contact/app-store/?topic=expedite>: what breaks for users,
    which versions, and what the build changes, in a few lines, with no Health values.
 4. Write the request date and Apple's reply in the release issue. If Apple refuses, the fix
