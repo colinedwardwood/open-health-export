@@ -53,4 +53,20 @@ public enum OnboardingPlan {
         let today = calendar.startOfDay(for: now)
         return calendar.date(byAdding: .day, value: -7, to: today) ?? today
     }
+
+    /// 1900-01-01T00:00:00Z: the start "Send all earlier history" grants (#300). A
+    /// backfill reads from each type's earliest sample, so an earlier start costs nothing.
+    public static let allHistoryScopeStart = Date(timeIntervalSince1970: -2_208_988_800)
+
+    /// `current` reaching back to `allHistoryScopeStart`, with the same types and end.
+    /// Backfill never reads before a destination's start, so the first export's seven-day
+    /// grant has to widen before "Send all earlier history" can send anything older.
+    public static func allHistoryScope(widening current: DestinationExportScope) throws -> DestinationExportScope {
+        try DestinationExportScope(
+            destinationID: current.destinationID,
+            metrics: current.metrics,
+            startInclusive: min(current.startInclusive ?? allHistoryScopeStart, allHistoryScopeStart),
+            endExclusive: current.endExclusive
+        )
+    }
 }
