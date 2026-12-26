@@ -145,10 +145,9 @@ import Watchdog
     #expect(notifier.contains("options: [.alert, .sound, .badge, .provisional]"))
     #expect(notifier.components(separatedBy: "options: [.alert, .sound, .badge]\n").count == 2)
     #expect(notifier.contains("func requestAlerts()"))
-    // The overdue alert is scheduled ahead of time, so it asks for quiet delivery too
-    // rather than waiting for a failure notice to have asked first.
     let overdue = try #require(notifier.range(of: "func rescheduleExportOverdue("))
-    #expect(notifier[overdue.upperBound...].contains("Self.quietAuthorization(center)"))
+    let overdueBody = notifier[overdue.upperBound...].prefix(1_500)
+    #expect(overdueBody.contains("Self.quietAuthorization(center)"))
     #expect(!notifier.contains("settings.authorizationStatus == .authorized"))
 
     let lifecycle = try String(

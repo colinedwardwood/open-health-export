@@ -89,12 +89,15 @@ final class LocalUserNotifier: UserNotifier, Sendable {
         return .posted
     }
 
-    /// UX-35: quiet (provisional) delivery until the person asks for alerts. It shows no
-    /// prompt. Asking for full alerts here, mid-run, would put Apple's prompt over whatever
-    /// they are doing, and a refusal would take provisional delivery away too. The full
-    /// request is `requestAlerts()`, offered on the error a failure opens.
+    /// UX-35: asks only for quiet (provisional) delivery, which shows no prompt; full alerts
+    /// come from `requestAlerts()`, on a failure the person is looking at.
     private static func quietAuthorization(_ center: UNUserNotificationCenter) async throws -> Bool {
-        try await center.requestAuthorization(options: [.alert, .sound, .badge, .provisional])
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: return true
+        case .notDetermined:
+            return try await center.requestAuthorization(options: [.alert, .sound, .badge, .provisional])
+        default: return false
+        }
     }
 
     func rescheduleExportOverdue(
@@ -114,8 +117,7 @@ final class LocalUserNotifier: UserNotifier, Sendable {
         else {
             return .notRequired
         }
-        // A fresh install has asked for nothing yet. Without this the overdue alert, the
-        // one notice scheduled ahead of time, would never be set until something failed.
+        // Scheduled ahead of time, so on a fresh install this may be the first ask.
         guard try await Self.quietAuthorization(center) else { return .skippedAuthorizationDenied }
         let copy = NoticeCopy.render(
             UserNotice(
