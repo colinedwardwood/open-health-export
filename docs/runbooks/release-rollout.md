@@ -111,8 +111,10 @@ asking for routine releases makes the next one harder to justify.
 
 1. Raise `settings.configs.AppStore.MARKETING_VERSION` in `project.yml` (1.0.0 to 1.0.1):
    App Store Connect takes no new build for a version that has already shipped. Create that
-   version in App Store Connect, then build the fix from a new commit on `main` (see "Archive
-   and upload"). The cooling-off may shrink to the time it takes to re-read the diff.
+   version in App Store Connect. Open a new release issue for that version and work through
+   "Before the tag" (the affected version's issue stays as its record), then build the fix from
+   a new commit on `main` (see "Archive and upload"). The cooling-off may shrink to the time it
+   takes to re-read the diff.
 2. Submit it for review, choosing manual release again and with phased release off, so the
    fix goes to every user at once. Leave the affected version's phased release paused. When
    Apple approves the fix, press Release that day: an approved fix does nothing until you do.
