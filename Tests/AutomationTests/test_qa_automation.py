@@ -136,6 +136,22 @@ class ReleaseTests(unittest.TestCase):
             ["QA evidence evidence is not linked: soak"],
         )
 
+    def test_an_update_needs_its_baseline_but_the_first_release_does_not(self):
+        policy = {
+            "requiredIssueSections": ["App version"],
+            "updateBaseline": {"firstRelease": "v1.0.0", "section": "Baseline (updates only)"},
+        }
+        def body(version, baseline):
+            # The template's checkboxes come before its Baseline and First week boxes.
+            return (f"### App version\n\n{version}\n\n### Gates\n\n- [x] Gate\n\n"
+                    f"### Baseline (updates only)\n\n{baseline}\n")
+        self.assertEqual(release.check_issue(body("v1.0.0", "_No response_"), policy, None), [])
+        self.assertEqual(
+            release.check_issue(body("v1.0.1", "_No response_"), policy, None),
+            ["an update needs its baseline: Baseline (updates only)"],
+        )
+        self.assertEqual(release.check_issue(body("v1.0.1", "crash-free 99.8 %"), policy, None), [])
+
     def test_repository_paths_are_accepted_as_evidence(self):
         policy = {
             "requiredIssueSections": ["QA evidence"],

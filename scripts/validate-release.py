@@ -59,6 +59,11 @@ def check_issue(body: str, policy: dict, tag: str | None) -> list[str]:
     checked = re.findall(r"^- \[[xX]\] ", body, re.MULTILINE)
     if not checked:
         problems.append("release issue contains no completed checklist gates")
+    baseline = policy.get("updateBaseline")
+    if baseline and sections.get("App version", "").strip() != baseline["firstRelease"]:
+        value = sections.get(baseline["section"], "")
+        if not value or value.lower() in {"_no response_", "n/a", "none"}:
+            problems.append(f"an update needs its baseline: {baseline['section']}")
     if tag:
         version = sections.get("App version", "").strip()
         if version != tag:

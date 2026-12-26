@@ -5,6 +5,10 @@
     "seeking-maintainers",
     "archived"
   ],
+  "updateBaseline": {
+    "firstRelease": "v1.0.0",
+    "section": "Baseline (updates only)"
+  },
   "requiredIssueSections": [
     "App version",
     "Wire specification version",
