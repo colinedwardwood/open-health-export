@@ -29,6 +29,9 @@ final class AppModel {
     /// #62/#63: what stops or delays background exports, read once per refresh.
     private var baseNotices: [StatusNotice] = []
     @ObservationIgnored private var holdsTask: Task<Void, Never>?
+    /// #254: selected types Health shares only recent history for, read with status.
+    private var limitedHistory: [MetricID: String] = [:]
+    @ObservationIgnored private var limitedHistoryTask: Task<Void, Never>?
     /// #45: first run, shown over the app until the disclosure is acknowledged; a
     /// "Finish setup" row resumes it later.
     var onboarding: Onboarding?
@@ -65,7 +68,9 @@ final class AppModel {
     /// Rows for what stops or delays exports. Held types come first: nothing exports
     /// for them until the person decides.
     var statusNotices: [StatusNotice] {
-        StatusNotices.anchorHoldNotices(holds) + baseNotices
+        StatusNotices.anchorHoldNotices(holds)
+            + [StatusNotices.limitedHistoryNotice(limitedHistory)].compactMap { $0 }
+            + baseNotices
     }
 
     /// No destination can receive an export yet.
@@ -245,6 +250,18 @@ final class AppModel {
         statusGeneration += 1
         baseNotices = AppStatus.statusNotices()
         reloadHolds()
+        // Onboarding, a scope change or a return from the Health app can each change
+        // the grant. The check is one read-only HealthKit query.
+        reloadLimitedHistory()
+    }
+
+    private func reloadLimitedHistory() {
+        limitedHistoryTask?.cancel()
+        limitedHistoryTask = Task {
+            let loaded = await services.health.limitedHistoryDays()
+            guard !Task.isCancelled, loaded != limitedHistory else { return }
+            limitedHistory = loaded
+        }
     }
 
     /// Re-reads the held types, replacing any read still in flight.
