@@ -6,21 +6,21 @@ incident, then the matching branch.
 ## First hour (every incident)
 
 1. Start the log (UTC). Do not copy Health values or secrets into it.
-2. Stop the damage: if a release is rolling out, pause the phased release; do not publish
-   further builds until you understand the cause.
+2. Stop the damage: apply the criteria in [`release-rollout.md`](release-rollout.md#release-and-the-first-week)
+   (remove from sale, or ship a fix). Don't publish other builds until you understand the cause.
 3. Classify (below) and write one line: what is known, what is not.
 4. Decide what to tell users and where (see "Telling users"). If unsure, say less, truthfully.
 
 ## Branches
 
 ### Crash loop or launch crash
-Pause the phased release. Reproduce from the Organizer crash or a shared `.ips`
+Remove from sale if it is a launch crash (`release-rollout.md`). Reproduce from the Organizer crash or a shared `.ips`
 (`docs/support/sharing-crash-logs.md`). Ship a fix; list the affected versions in
 `docs/support/known-issues.md`. Users can delete and reinstall only if the fix needs it: warn
 them that local queue and history go with the app (`docs/03-implementation/uninstall-and-data-removal.md`).
 
 ### Silent data loss, or wrong or duplicated data
-Highest priority: this is the correctness product. Pause the phased release on the first credible
+Highest priority: this is the correctness product. Remove from sale on the first credible
 report. Identify the affected versions, data types and destinations. Say plainly what was and
 was not sent and how to re-export. Do not minimise.
 
@@ -45,7 +45,7 @@ Reproduce on the new beta/release. Publish the symptom and workaround
 (manual Export now) in `docs/support/known-issues.md` the same day. Ship a fix if one exists.
 
 ### User data went to a place the user did not choose
-Treat as a possible breach of health data. Stop the cause first (pause, fix). Then assess
+Treat as a possible breach of health data. Stop the cause first (remove from sale, fix). Then assess
 notification duties: US FTC Health Breach Notification Rule and any state law, and GDPR if any
 EU users exist (no EU storefronts at launch per `docs/03-implementation/launch-status.md`).
 TODO-owner: have counsel confirm whether the app falls under the Rule and the notification
@@ -61,8 +61,8 @@ designated CSIRT, to be supplied by counsel. Do not file or claim a role without
 
 ## Telling users
 
-Channels for 1.0: a fixed build submitted with an expedited App Review request
-(<https://developer.apple.com/contact/app-store/?topic=expedite>); App Store release notes; GitHub
+Channels for 1.0: a fixed build with an expedited review
+([`release-rollout.md`](release-rollout.md#expedited-review)); App Store release notes; GitHub
 security advisories and releases; a notice at the top of `README.md`. The 1.0 app has no in-app
 feed: it returns in 1.0.1 (#67), and until then nothing reaches users who don't update. TODO-owner:
 status page or social channel, if any. Message content: affected versions, what to do, what

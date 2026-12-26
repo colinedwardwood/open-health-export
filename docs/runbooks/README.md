@@ -7,7 +7,7 @@ with something a solo owner can truthfully do, and say so where they do.
 
 | Runbook | Use when |
 |---|---|
-| [`release-rollout.md`](release-rollout.md) | Cutting a release, watching the phased rollout, deciding to halt |
+| [`release-rollout.md`](release-rollout.md) | Cutting a release, the first week after it, removing from sale, an expedited fix |
 | [`incident.md`](incident.md) | Crash loop, data loss, wrong data, vulnerability, key or domain loss, iOS regression, data sent to the wrong place |
 | [`advisory-publish.md`](advisory-publish.md) | Publishing or rotating the signed in-app advisory feed (once it is hosted) |
 | [`support-triage.md`](support-triage.md) | Handling a support email, issue or App Store review |
@@ -32,6 +32,7 @@ User-facing companions: [`../support/known-issues.md`](../support/known-issues.m
 - Do not claim a step was done unless the log says so. An unticked box is honest; a
   falsely ticked one is not.
 - Roll forward only. There is no remote configuration and no way to change an installed app
-  (`CONTINUITY.md`). The tools are: pause the phased release, ship a fixed build, tell users.
+  (`CONTINUITY.md`). The tools are: remove from sale (new installs only), ship a fixed build with an
+  expedited review, tell users. Phased release exists from 1.0.1 (D-34).
 - Each runbook is rehearsed once as a tabletop before 1.0 ships. Record the result in
   `qa/tabletops/<runbook>.md` (date, what was unclear, what changed). TODO-owner: not yet done.

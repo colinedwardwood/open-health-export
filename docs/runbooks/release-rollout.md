@@ -49,36 +49,70 @@ sets `MARKETING_VERSION` 1.0.0. Debug, Release and from-source builds stay unloc
    provisioning profiles named `<bundle id> AppStore` for the app and the widget. Signing is
    manual because automatic signing needs a registered device for its development profile.
 
-## Phased rollout
+## Release and the first week
 
-Turn on phased release for automatic updates in App Store Connect. TODO-owner: confirm the
-setting is available and chosen for the 1.0 submission.
+A first version has no phased release (D-34), and an update only gets one if you turn it on
+when you submit it. For 1.0 the controls are:
 
-The numbers below are pre-committed. Do not adjust them after the rollout starts. Record the
-baseline (previous release) beside each one in the release issue before release day. For 1.0
-there is no previous release: use the absolute floors and TODO-owner: record the first-week
-baseline for 1.0.1.
+- **Manual release.** Choose "Manually release this version" when you submit. Approval does not
+  make the app live; pressing Release does. Press it only after the cooling-off.
+- **A quiet first week.** No launch posts, press or community announcements until the day-7
+  check below has passed (the #107 launch plan starts in week 2). Fewer people install while you are
+  still finding the first problems.
+- **Remove from sale.** In App Store Connect, Pricing and Availability. It stops new
+  downloads only: installed copies keep working and nothing is removed from devices.
+- **A fixed build with an expedited review.** See "Expedited review" below.
 
-**Halt the phased release (pause in App Store Connect) if any of these is true:**
+The numbers below are counts, because at 1.0 volume Organizer percentages mean nothing (one
+crash among 40 sessions is 97.5 % crash-free). They are fixed in advance: don't change them
+after release day. Count from App Store Connect (Xcode Organizer crashes, TestFlight feedback),
+the support mailbox, GitHub issues and App Store reviews.
 
-- Crash-free sessions in Xcode Organizer is below 99.5 %, or 0.5 percentage points worse than
-  the previous release.
-- The same launch-crash signature appears from two or more devices.
-- Background terminations (Organizer, or MetricKit counters
-  `cumulativeMemoryResourceLimitExitCount`, `cumulativeSuspendedWithLockedFileExitCount`) are
-  twice the previous release's.
+**Remove from sale and ship a fix if any of these is true:**
+
 - Any credible report of data loss, duplicated or wrong exported data, or data sent to a
   destination the user did not choose. One report is enough. Credible means a reproduction, a
   ledger or History screenshot, or a receiver-side record.
+- A launch crash: the app crashes before its first screen, on two or more devices, or once on
+  a device you can reproduce it on.
 
-**Cadence:** look daily for the first 7 days (Organizer figures lag; note the data date).
-Decide within 24 hours of a criterion being met. The decision is: halt, then either ship a fix
-(roll forward) or record in the release issue why the signal was a false alarm.
+**Ship a fix (stay on sale) if any of these is true:**
 
-**Halting never means reverting.** Apple does not return users to an older build. After a halt:
-ship a fixed build, update `docs/support/known-issues.md`, and follow `incident.md`.
+- The same crash signature from two or more devices, outside launch.
+- Three or more reports of the same failure from different people in one week (support email,
+  issues, reviews and TestFlight feedback together), such as exports that never run in the
+  background.
+- An iOS update breaks HealthKit access or background delivery (`incident.md`).
 
-## After the rollout
+**Cadence:** check every day for the first 7 days, then on working days. Write the counts in
+the release issue each day, with the date the Organizer figures cover (they lag a day or
+two). Decide within 24 hours of a criterion being met: act, or record in the release issue why
+the signal was a false alarm.
+
+**Halting never means reverting.** Apple does not return users to an older build. Ship a fixed
+build, update `docs/support/known-issues.md`, and follow `incident.md`. Put the app back on sale
+when the fix is live.
+
+For 1.0.1 onwards, turn on phased release for automatic updates when you submit, and add
+"pause the phased release" as the first step of each criterion above. Record 1.0's first-week
+counts in the release issue as the baseline for 1.0.1.
+
+### Expedited review
+
+Use it for a fix to a criterion above, never for a feature. Apple decides each request and
+can refuse; asking for routine releases makes the next one harder to justify.
+
+1. Build the fix from a new commit on `main` with a new build number (see "Archive and
+   upload"). The cooling-off may shrink to the time it takes to re-read the diff; record both
+   times.
+2. Submit the version for review, choosing manual release again.
+3. Ask at <https://developer.apple.com/contact/app-store/?topic=expedite>. Say what breaks for
+   users, which versions, and what the build changes, in a few lines, with no Health values.
+4. Write the request date and Apple's reply in the release issue. If Apple refuses, the fix
+   waits for normal review: keep the app off sale meanwhile if a "remove from sale" criterion
+   was met.
+
+## After the first week
 
 - Day 7 and day 30: write a short note in the release issue (counts only, no user data). See
   `docs/03-implementation/launch-metrics.md`.
