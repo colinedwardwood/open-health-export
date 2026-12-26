@@ -75,6 +75,8 @@ TAMPERED = FIRST.replace('"value":700', '"value":9', 1)
 TRUNCATED = FIRST[:FIRST.rindex('{"batchId"')]
 # Cut short in the middle of the footer line.
 CUT_MID_LINE = FIRST[:-20]
+# A damaged line that is JSON but not a record.
+NOT_AN_OBJECT = FIRST.replace("\n", "\nnull\n", 1)
 # The app knew it truncated the batch.
 INCOMPLETE = FIRST.replace('"complete":true', '"complete":false')
 # receiver-sequence.ndjson holds bare records; FIXTURE_FRAMED wraps them in one batch.
@@ -106,13 +108,14 @@ class NotebookTests(unittest.TestCase):
             (folder / "019f-6.ndjson").write_text(TRUNCATED, encoding="utf-8")
             (folder / "019f-7.ndjson").write_text(INCOMPLETE, encoding="utf-8")
             (folder / "019f-8.ndjson").write_text(CUT_MID_LINE, encoding="utf-8")
+            (folder / "019f-9.ndjson").write_text(NOT_AN_OBJECT, encoding="utf-8")
             (folder / "019f-1.encodings").mkdir()
             scope = run_core(folder)
         self.assertEqual({u: r["value"] for u, r in scope["samples"].items()}, {B: 700})
         self.assertEqual(scope["deleted"], {A})
         (total,) = scope["totals"].values()
         self.assertEqual((total["value"], total["emitSeq"]), (700, 3))
-        self.assertEqual(scope["skipped"], ["019f-5.ndjson", "019f-6.ndjson", "019f-7.ndjson", "019f-8.ndjson"])
+        self.assertEqual(scope["skipped"], ["019f-5.ndjson", "019f-6.ndjson", "019f-7.ndjson", "019f-8.ndjson", "019f-9.ndjson"])
 
     def test_core_cell_matches_the_receiver_conformance_fixture(self):
         expected = json.loads((FIXTURES / "receiver-expected-state.json").read_text())
@@ -159,12 +162,13 @@ class NodeRedFlowTests(unittest.TestCase):
         self.assertEqual([r["kind"] for r in result["records"]], ["tombstone", "aggregate"])
 
     def test_function_skips_a_batch_that_is_not_whole(self):
-        tampered, truncated, cut, incomplete, unframed, empty = self.run_function(
-            TAMPERED, TRUNCATED, CUT_MID_LINE, INCOMPLETE, FIXTURE_BARE, "")
+        tampered, truncated, cut, not_object, incomplete, unframed, empty = self.run_function(
+            TAMPERED, TRUNCATED, CUT_MID_LINE, NOT_AN_OBJECT, INCOMPLETE, FIXTURE_BARE, "")
         self.assertIn("contentDigest", tampered["warning"])
         self.assertIn("no footer", truncated["warning"])
         self.assertIn("incomplete", incomplete["warning"])
         self.assertIn("not JSON", cut["warning"])
+        self.assertIn("not a JSON object", not_object["warning"])
         self.assertIn("outside a batch", unframed["warning"])
         self.assertIn("no batch", empty["warning"])
 
