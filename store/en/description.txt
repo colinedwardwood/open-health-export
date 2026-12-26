@@ -20,4 +20,4 @@ Try it free: Export now works with every destination and every data type. A one-
 
 This is not a medical device. It does not diagnose or treat anything.
 
-KeepMyMetrics is source-available: every version is public under the Functional Source License.
+KeepMyMetrics is source-available: the source for every version is public, and current versions are under the Functional Source License.
