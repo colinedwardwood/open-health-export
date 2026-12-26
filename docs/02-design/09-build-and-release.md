@@ -624,14 +624,14 @@ evidence.
   elapsed time recorded.
 
 **F. Submission**
-- Build uploaded; phased release **on**; medical-device declaration confirmed present for EEA,
+- Build uploaded; phased release **on** (from 1.0.1: a first version has none, D-34); medical-device declaration confirmed present for EEA,
   UK and US with a screenshot (R-109); DSA trader status confirmed present and correct (R-111);
   release notes denylist-clean (R-113); demo mode timed walkthrough under 10 minutes (R-114).
 
 **G. Post-release**
 - Rollback decision owner **named before the rollout starts**, with pre-committed criteria.
 - 72-hour observation window on crash, hang and MetricKit background-exit counters before
-  advancing the phased release.
+  advancing the phased release. For 1.0, the first-week checks in `docs/runbooks/release-rollout.md`.
 - TestFlight external build refreshed if it is within 30 days of its 90-day expiry.
 - `RELEASE-HISTORY.md` updated with the releasing maintainer (R-105a/b evidence).
 
@@ -678,7 +678,9 @@ The OSS-specific problems, and the answers:
 **Phased release** distributes over seven days at 1, 2, 5, 10, 20, 50 and 100 percent to users
 with automatic updates on; users who update manually get the new version immediately regardless
 of the phase. It can be paused for up to 30 cumulative days with no limit on the number of
-pauses, and can be pushed to 100% manually at any point [2, secondary]. Enable it always.
+pauses, and can be pushed to 100% manually at any point [2, secondary]. Enable it for every update. A
+first version can't have one (D-34): for 1.0, step 1 below is unavailable and remove from sale
+(step 3) is the way to stop new installs, as `docs/runbooks/release-rollout.md` sets out.
 
 **Apple's position, in Apple's words: "it's not possible to revert to a previous version on the
 App Store. You must create and submit a new version."** [1] So the rollback design is a

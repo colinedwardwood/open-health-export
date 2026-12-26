@@ -82,3 +82,8 @@ body:
           required: true
         - label: Roll-forward instructions and the last-good tag are recorded.
           required: true
+  - type: textarea
+    id: first-week
+    attributes:
+      label: First week
+      description: One line per check from docs/runbooks/release-rollout.md (date, counts including zeros, the date Organizer covers, any decision). Also the cooling-off times and any expedited-review request. No Health values or user details.

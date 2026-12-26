@@ -32,7 +32,6 @@ User-facing companions: [`../support/known-issues.md`](../support/known-issues.m
 - Do not claim a step was done unless the log says so. An unticked box is honest; a
   falsely ticked one is not.
 - Roll forward only. There is no remote configuration and no way to change an installed app
-  (`CONTINUITY.md`). The tools are: remove from sale (new installs only), ship a fixed build with an
-  expedited review, tell users. Phased release exists from 1.0.1 (D-34).
+  (`CONTINUITY.md`). The levers are in [`release-rollout.md`](release-rollout.md#release-and-the-first-week).
 - Each runbook is rehearsed once as a tabletop before 1.0 ships. Record the result in
   `qa/tabletops/<runbook>.md` (date, what was unclear, what changed). TODO-owner: not yet done.
