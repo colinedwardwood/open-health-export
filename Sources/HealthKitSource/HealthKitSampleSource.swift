@@ -738,29 +738,56 @@ public enum HealthKitAuthorization {
     }
 
     public static func readTypes(for metrics: [MetricID]) -> Set<HKObjectType> {
-        var types = Set(metrics.compactMap(objectType(for:)))
+        Set(probeTypes(for: metrics).values)
+    }
+
+    /// Every type an export of `metrics` reads, keyed by the metric its records carry:
+    /// each metric's own type, plus the blood-pressure correlation, whose pairing
+    /// records are exported as `blood_pressure` when systolic or diastolic is selected.
+    static func probeTypes(for metrics: [MetricID]) -> [MetricID: HKObjectType] {
+        var types = Dictionary(
+            metrics.compactMap { metric in objectType(for: metric).map { (metric, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
         if metrics.contains(where: CorrelationConversion.isBloodPressureComponent),
            let pairing = HKCorrelationType.correlationType(forIdentifier: .bloodPressure)
         {
-            types.insert(pairing)
+            types[CorrelationConversion.bloodPressureMetric] = pairing
         }
         return types
     }
 
-    /// UX-05: limited history is the only positively detectable HealthKit read
-    /// restriction. This SDK does not yet declare `earliestAuthorizedSampleDate(for:)`,
-    /// so the probe returns no dates and the classifier uses sample counts until
-    /// the selector ships.
+    /// UX-05, #254: limited history is the only positively detectable HealthKit read
+    /// restriction. On iOS 27 the person can share only the past 30 days;
+    /// `earliestAuthorizedSampleDate(for:)` names, per type, the first day the app may
+    /// read. Types with full history are left out, and before iOS 27 nothing is limited.
+    /// The SDK header (HKHealthStore.h) says a type is returned "only when the caller has
+    /// been granted limited read access to that type", so a date here is the person's
+    /// choice, which they can change in Health, not a gap in the data.
     public static func earliestAuthorizedDays(
         for metrics: [MetricID],
         store: HKHealthStore = HKHealthStore(),
         context: TemporalContext = .utc
     ) async throws -> [MetricID: String] {
         guard HealthKitAvailability.isAvailable() else { return [:] }
-        // Documented HealthKit API: earliestAuthorizedSampleDate(for:). This
-        // SDK does not declare it yet; mapped types stay ready for the call.
-        _ = (store, context, metrics.compactMap(objectType(for:)))
-        return [:]
+        guard #available(iOS 27.0, macOS 27.0, *) else { return [:] }
+        // Probe every type the export reads. A limit on the blood-pressure pairing is
+        // reported as its own `blood_pressure` entry: the systolic and diastolic
+        // readings themselves still export in full, only older pairings don't.
+        let types = probeTypes(for: metrics)
+        guard !types.isEmpty else { return [:] }
+        let earliest = try await store.earliestAuthorizedSampleDate(for: Set(types.values))
+        return limitedDays(types: types, earliest: earliest, context: context)
+    }
+
+    /// Which selected types Health limits, and from which day in `context`'s zone.
+    /// Types Health leaves out of `earliest` have full history.
+    static func limitedDays(
+        types: [MetricID: HKObjectType],
+        earliest: [HKObjectType: Date],
+        context: TemporalContext
+    ) -> [MetricID: String] {
+        types.compactMapValues { type in earliest[type].map(context.day(of:)) }
     }
 
     public static func requestReadAccess(

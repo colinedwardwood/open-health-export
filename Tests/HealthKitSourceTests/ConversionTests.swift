@@ -243,6 +243,46 @@ import WireFormat
     #expect(CharacteristicConversion.activityMoveModeName(.appleMoveTime) == "appleMoveTime")
 }
 
+/// #254: Health returns a date only for the types it limits; each maps back to its
+/// metric as the first readable day in the person's zone, and the rest are left out.
+@Test func limitedHistoryDatesMapBackToTheirTypesAsLocalDays() throws {
+    let heart = try #require(HealthKitAuthorization.objectType(for: MetricCatalog.heartRate.id))
+    let steps = try #require(HealthKitAuthorization.objectType(for: MetricID(rawValue: "stepCount")))
+    // 2026-11-21T03:00Z is still 20 November in Los Angeles.
+    let earliest = try #require(UTCTimestamp.parse("2026-11-21T03:00:00Z"))
+    let losAngeles = try #require(TemporalContext(recordedZone: "America/Los_Angeles"))
+    let days = HealthKitAuthorization.limitedDays(
+        types: [MetricCatalog.heartRate.id: heart, MetricID(rawValue: "stepCount"): steps],
+        earliest: [heart: earliest],
+        context: losAngeles
+    )
+    #expect(days == [MetricCatalog.heartRate.id: "2026-11-20"])
+    #expect(HealthKitAuthorization.limitedDays(
+        types: [MetricCatalog.heartRate.id: heart], earliest: [heart: earliest], context: .utc
+    ) == [MetricCatalog.heartRate.id: "2026-11-21"])
+}
+
+/// #254, Codex rounds 4-5: the probe covers the blood-pressure pairing the export
+/// reads. A limit on the pairing alone is its own `blood_pressure` entry, since the
+/// systolic and diastolic readings still export in full.
+@Test func limitedHistoryReportsTheBloodPressurePairingOnItsOwn() throws {
+    let systolic = MetricCatalog.bloodPressureSystolic.id
+    let diastolic = MetricCatalog.bloodPressureDiastolic.id
+    let pairingMetric = MetricID(rawValue: "blood_pressure")
+    let pairing = try #require(HKCorrelationType.correlationType(forIdentifier: .bloodPressure))
+    let systolicType = try #require(HealthKitAuthorization.objectType(for: systolic))
+    let types = HealthKitAuthorization.probeTypes(for: [systolic, diastolic])
+    #expect(types[pairingMetric] == pairing)
+    #expect(types[systolic] == systolicType)
+    #expect(HealthKitAuthorization.readTypes(for: [systolic]).contains(pairing))
+    #expect(HealthKitAuthorization.probeTypes(for: [MetricCatalog.heartRate.id])[pairingMetric] == nil)
+
+    let early = try #require(UTCTimestamp.parse("2026-11-20T12:00:00Z"))
+    #expect(HealthKitAuthorization.limitedDays(
+        types: types, earliest: [pairing: early], context: .utc
+    ) == [pairingMetric: "2026-11-20"])
+}
+
 @Test func coverageWindowProbeNamesTheDocumentedLimitedHistoryAPI() async throws {
     let source = try String(
         contentsOf: URL(fileURLWithPath: #filePath)
@@ -254,9 +294,11 @@ import WireFormat
     )
     #expect(source.contains("earliestAuthorizedSampleDate(for:)"))
     #expect(HealthKitAuthorization.objectType(for: MetricCatalog.heartRate.id) == HKQuantityType(.heartRate))
-    let days = try await HealthKitAuthorization.earliestAuthorizedDays(
+    // The package test host has no HealthKit entitlement, so on an iOS 27 simulator
+    // Health refuses the probe; the app reads it with `try?`, so that is "no limit" too.
+    let days = (try? await HealthKitAuthorization.earliestAuthorizedDays(
         for: [MetricCatalog.heartRate.id]
-    )
+    )) ?? [:]
     #expect(days.isEmpty)
 }
 

@@ -7006,6 +7006,78 @@
           }
         }
       }
+    },
+    "%@ from %@": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ from %@"
+          }
+        }
+      }
+    },
+    "%@; %@": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@; %@"
+          }
+        }
+      }
+    },
+    "%lld types": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "1 type"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld types"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Apple Health lets %@ read only recent history: %@. Nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then %@.": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Health lets %@ read only recent history: %@. Nothing earlier is exported. To share all of it, open the Health app, tap your profile, then Apps, then %@."
+          }
+        }
+      }
+    },
+    "Health shares only recent history": {
+      "comment": "Sources copy (LocalizedCopy)",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Health shares only recent history"
+          }
+        }
+      }
     }
   }
 }

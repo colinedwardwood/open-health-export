@@ -116,6 +116,17 @@ enum UITestFixtures {
         ProcessInfo.processInfo.environment["OHE_UNLOCK_STATE"].flatMap(UnlockState.init(rawValue:))
     }
 
+    /// `OHE_SEED_LIMITED_HISTORY=heartRate=2026-11-21,stepCount=2026-11-21` stands in for
+    /// iOS 27's 30-day Health grant (#254), which a simulator can't be made to report.
+    nonisolated static var limitedHistoryDays: [MetricID: String]? {
+        guard let raw = ProcessInfo.processInfo.environment["OHE_SEED_LIMITED_HISTORY"] else { return nil }
+        let pairs = raw.split(separator: ",").compactMap { pair -> (MetricID, String)? in
+            let parts = pair.split(separator: "=", maxSplits: 1).map(String.init)
+            return parts.count == 2 ? (MetricID(rawValue: parts[0]), parts[1]) : nil
+        }
+        return Dictionary(pairs, uniquingKeysWith: { first, _ in first })
+    }
+
     /// `OHE_OPEN_URL` is delivered through the same router a tapped notification uses.
     @MainActor
     static func applyOpenURL(to model: AppModel) {
