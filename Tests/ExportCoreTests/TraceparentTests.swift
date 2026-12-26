@@ -170,7 +170,7 @@ import WireFormat
     )
     #expect(receipt.traceparentAutoDisabled)
     let journal = try store.transaction.loadJournal()
-    #expect(journal.contains { $0.outcomeKind == "traceparent_auto_disabled" })
+    #expect(journal.contains { $0.outcomeKind == RunEvent.traceparentAutoDisabledOutcomeKind })
 }
 
 private func writeTraceparentPayload() throws -> (URL, BatchID) {

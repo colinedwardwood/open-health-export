@@ -72,28 +72,44 @@ public enum NativeSidecars {
     /// the page in memory. Re-reading the file per encoding costs IO the OS caches;
     /// holding a 10k-record page as records, CSV rows and a `CanonicalJSON` tree at the
     /// same time cost roughly 50 MiB of R-74's 100 MiB ceiling.
+    /// Thrown by `write(fromNDJSONAt:beside:)`. The CSV is written first, so a later
+    /// copy can fail with the CSV already in place; `csvWritten` says which (#302).
+    public struct WriteFailure: Error {
+        public var csvWritten: Bool
+        public var underlying: any Error
+    }
+
     public static func write(fromNDJSONAt url: URL, beside ndjsonURL: URL) throws {
-        let scan = try scan(at: url)
         let encodings = ndjsonURL.deletingPathExtension().appendingPathExtension("encodings")
-        try FileManager.default.createDirectory(at: encodings, withIntermediateDirectories: true)
-        try NativeCSV.writeQuantityFiles(
-            scan: scan,
-            readingSamplesFrom: url,
-            into: encodings
-        )
-        if scan.haeEligible, let metric = scan.metric {
-            try HAEWire.write(
+        let scan: Scan
+        do {
+            scan = try Self.scan(at: url)
+            try FileManager.default.createDirectory(at: encodings, withIntermediateDirectories: true)
+            try NativeCSV.writeQuantityFiles(
+                scan: scan,
                 readingSamplesFrom: url,
-                metric: metric,
-                to: encodings.appendingPathComponent("batch.hae.json"),
-                acknowledgingLoss: HAELossAccepted()
+                into: encodings
             )
+        } catch {
+            throw WriteFailure(csvWritten: false, underlying: error)
         }
-        try NativeJSON.writeDocuments(
-            fromNDJSONAt: url,
-            canonical: encodings.appendingPathComponent("batch.json"),
-            pretty: encodings.appendingPathComponent("batch.pretty.json")
-        )
+        do {
+            if scan.haeEligible, let metric = scan.metric {
+                try HAEWire.write(
+                    readingSamplesFrom: url,
+                    metric: metric,
+                    to: encodings.appendingPathComponent("batch.hae.json"),
+                    acknowledgingLoss: HAELossAccepted()
+                )
+            }
+            try NativeJSON.writeDocuments(
+                fromNDJSONAt: url,
+                canonical: encodings.appendingPathComponent("batch.json"),
+                pretty: encodings.appendingPathComponent("batch.pretty.json")
+            )
+        } catch {
+            throw WriteFailure(csvWritten: true, underlying: error)
+        }
     }
 
     /// Batch framing plus the counts and window the sidecars need, and not one sample.
