@@ -140,7 +140,10 @@ class ReleaseTests(unittest.TestCase):
         crash, terminations = "Baseline crash-free", "Baseline terminations"
         policy = {
             "requiredIssueSections": ["App version"],
-            "updateBaseline": {"firstRelease": "v1.0.0", "sections": [crash, terminations]},
+            "updateBaseline": {
+                "firstRelease": "v1.0.0",
+                "sections": {crash: "percentage", terminations: "daily count"},
+            },
         }
         def body(version, crash_value, terminations_value):
             # The template's checkboxes come before its Baseline and First week boxes.
@@ -150,11 +153,20 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(release.check_issue(body("v1.0.0", empty, empty), policy, None), [])
         self.assertEqual(
             release.check_issue(body("v1.0.1", empty, empty), policy, None),
-            [f"an update needs a figure in: {crash}", f"an update needs a figure in: {terminations}"],
+            [f"an update needs a percentage in: {crash}",
+             f"an update needs a daily count in: {terminations}"],
         )
         self.assertEqual(
-            release.check_issue(body("v1.0.1", "99.8 %", "TBD"), policy, None),
-            [f"an update needs a figure in: {terminations}"],
+            release.check_issue(body("v1.0.1", "99.8 %", "TBD after 7 days"), policy, None),
+            [f"an update needs a daily count in: {terminations}"],
+        )
+        self.assertEqual(
+            release.check_issue(body("v1.0.1", "see v1.0.0", "3/day"), policy, None),
+            [f"an update needs a percentage in: {crash}"],
+        )
+        self.assertEqual(
+            release.check_issue(body("v1.0.1", "120 %", "3"), policy, None),
+            [f"an update needs a percentage in: {crash}"],
         )
         self.assertEqual(release.check_issue(body("v1.0.1", "99.8 %", "3"), policy, None), [])
 

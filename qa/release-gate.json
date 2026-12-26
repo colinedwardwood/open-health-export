@@ -7,10 +7,10 @@
   ],
   "updateBaseline": {
     "firstRelease": "v1.0.0",
-    "sections": [
-      "Baseline crash-free sessions (updates only)",
-      "Baseline background terminations per day (updates only)"
-    ]
+    "sections": {
+      "Baseline crash-free sessions (updates only)": "percentage",
+      "Baseline background terminations per day (updates only)": "daily count"
+    }
   },
   "requiredIssueSections": [
     "App version",
