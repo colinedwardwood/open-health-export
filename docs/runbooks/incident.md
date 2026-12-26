@@ -6,7 +6,8 @@ incident, then the matching branch.
 ## First hour (every incident)
 
 1. Start the log (UTC). Do not copy Health values or secrets into it.
-2. Stop the damage: apply the criteria and levers in
+2. Stop the damage (remove from sale stops new installs; pausing a phased release only holds
+   back automatic updates): apply the criteria and levers in
    [`release-rollout.md`](release-rollout.md#release-and-the-first-week). Don't publish other builds until you understand the cause.
 3. Classify (below) and write one line: what is known, what is not.
 4. Decide what to tell users and where (see "Telling users"). If unsure, say less, truthfully.

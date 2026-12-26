@@ -3,7 +3,7 @@
 ## Before the tag
 
 1. Open the release issue (`.github/ISSUE_TEMPLATE/release.yml`) and fill every section with
-   linked evidence. Leave a gate unticked if you cannot truthfully tick it.
+   linked evidence, except "First week", which stays empty until release day. Leave a gate unticked if you cannot truthfully tick it.
 2. Fold the changelog (below).
 3. Confirm `README.md` maintenance status and the supported-OS matrix are current
    (`scripts/validate-release.py` checks them).
@@ -51,11 +51,12 @@ sets `MARKETING_VERSION` 1.0.0. Debug, Release and from-source builds stay unloc
 
 ## Release and the first week
 
-**Levers.** Apple never returns users to an older build, so every lever stops new installs or
+**Levers.** Apple never returns users to an older build, so every lever holds the version back or
 moves users forward ([design background](../02-design/09-build-and-release.md#staged-rollout-and-rollback-when-you-cannot-roll-back)):
 
-- **Pause the phased release**, if this version has one. A first version can't (D-34), so 1.0
-  has no phased release; from 1.0.1, turn it on for automatic updates when you submit.
+- **Pause the phased release**, if this version has one. It only holds back automatic updates:
+  new downloads and manual updates still get the version. A first version can't have one
+  (D-34); from 1.0.1, turn it on for automatic updates when you submit.
 - **Remove from sale** (App Store Connect, Pricing and Availability). Stops new downloads only:
   installed copies keep working. Put the app back on sale when the fix is live.
 - **Ship a fix** with an expedited review (below). There is no other way to change what an
@@ -70,8 +71,8 @@ sessions is 97.5 % crash-free). A *report* is anything from any channel: Organiz
 TestFlight feedback, the support mailbox, GitHub issues or App Store reviews. Fixed in advance:
 don't change them after release day.
 
-Stop new installs (pause the phased release, or remove from sale if there is none) and ship a
-fix if either is true:
+Remove from sale (and pause the phased release, if there is one) and ship a fix if either is
+true:
 
 - Any credible report of data loss, duplicated or wrong exported data, or data sent to a
   destination the user did not choose. One is enough. Credible means a reproduction, a ledger
@@ -86,10 +87,18 @@ Ship a fix, without stopping new installs, if any of these is true:
   that never run in the background.
 - An iOS update breaks HealthKit access or background delivery (`incident.md`).
 
+From 1.0.1, when the previous release's figures are recorded, also pause the phased release and
+ship a fix if, against the previous release:
+
+- Crash-free sessions in Organizer are 0.5 percentage points worse.
+- Background terminations (Organizer, or MetricKit's `cumulativeMemoryResourceLimitExitCount`
+  and `cumulativeSuspendedWithLockedFileExitCount`) are twice as many per day.
+
 **Cadence:** for the first 7 days, check every day for the two stop signals, and tally the
 weekly ones on days 3 and 7. Write one line per check in the release issue's "First week" box:
-the date, the counts (zeros too), and the date the Organizer figures cover (they lag a day or
-two). Decide within 24 hours of a criterion being met: act, or write why it was a false alarm.
+the date, the counts (zeros too), from 1.0.1 the crash-free and background-termination
+figures, and the date the Organizer figures cover (they lag a day or two). Decide within 24
+hours of a criterion being met: act, or write why it was a false alarm.
 The day-7 line is the baseline for the next release.
 
 ### Expedited review
