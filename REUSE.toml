@@ -39,12 +39,3 @@ path = ["receiver/**", "Tools/receiver/**"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Colin Edward Wood and contributors"
 SPDX-License-Identifier = "Apache-2.0"
-
-# The integration recipes are meant to be copied into people's own setups, so they
-# take the reference receiver's licence (ADR-0005) rather than the FSL. The recipes
-# page itself carries its own FSL header.
-[[annotations]]
-path = ["landing/recipes/*.json", "landing/recipes/*.ipynb"]
-precedence = "aggregate"
-SPDX-FileCopyrightText = "2026 Colin Edward Wood and contributors"
-SPDX-License-Identifier = "Apache-2.0"
