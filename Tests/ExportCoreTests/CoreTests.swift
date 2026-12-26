@@ -1582,6 +1582,8 @@ func diagnosticBundleDoesNotDependOnTheDegradedSubsystem(
     #expect(heart["state_topic"] as? String == "ohe/6b1c2d3e/v1/state/heart_rate/mean/P1D")
     #expect(heart["name"] as? String == "Heart rate (daily mean)")
     #expect(heart["object_id"] == nil)
+    #expect(steps["default_entity_id"] as? String == "sensor.ohe_step_count_daily_sum")
+    #expect(heart["default_entity_id"] as? String == "sensor.ohe_heart_rate_daily_mean")
     let (otherDevice, otherCmps) = try components("Something Else")
     #expect(otherDevice["identifiers"] as? [String] == device["identifiers"] as? [String])
     #expect(Set(otherCmps.keys) == Set(cmps.keys))
@@ -1589,6 +1591,7 @@ func diagnosticBundleDoesNotDependOnTheDegradedSubsystem(
         let other = try #require(otherCmps[key] as? [String: Any])
         let this = try #require(value as? [String: Any])
         #expect(other["unique_id"] as? String == this["unique_id"] as? String)
+        #expect(other["default_entity_id"] as? String == this["default_entity_id"] as? String)
     }
 }
 

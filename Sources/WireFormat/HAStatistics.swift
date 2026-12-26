@@ -94,19 +94,16 @@ public enum HAStatisticsContract {
         return attributes
     }
 
-    /// One case per catalogue metric, matching MQTT discovery unique_id / statistic / granularity.
+    /// One case per catalogue metric, with the entity id MQTT discovery asks for.
     public static func cases(
-        exporterID: String = "device-1234",
         declarations: [MetricDeclaration] = MetricCatalog.all
     ) -> [HAStatisticsCase] {
-        let short = String(exporterID.replacingOccurrences(of: "-", with: "").prefix(8))
-        return declarations.map { declaration in
+        declarations.map { declaration in
             let statistic = declaration.dailyStatistic.rawValue
             let granularity = MetricDeclaration.dailyGranularity
             return HAStatisticsCase(
                 wireID: declaration.wireId,
-                entityID: "sensor.ohe_\(short)_\(declaration.wireId)_\(statistic)_\(granularity)"
-                    .lowercased(),
+                entityID: HADiscovery.defaultEntityId(declaration),
                 statistic: statistic,
                 granularity: granularity,
                 unit: declaration.haUnit,

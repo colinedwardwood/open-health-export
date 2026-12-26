@@ -99,6 +99,12 @@ public enum HADiscovery {
         return status && payload == statusPayload()
     }
 
+    /// `sensor.ohe_<wireId>_daily_<statistic>`, such as `sensor.ohe_step_count_daily_sum`.
+    /// A second iPhone on the same Home Assistant gets Home Assistant's `_2` suffix.
+    public static func defaultEntityId(_ declaration: MetricDeclaration) -> String {
+        "sensor.ohe_\(declaration.wireId)_daily_\(declaration.dailyStatistic.rawValue)"
+    }
+
     private static func component(
         declaration: MetricDeclaration,
         exporterId: String,
@@ -117,6 +123,8 @@ public enum HADiscovery {
             "p": .string("sensor"),
             "name": .string(declaration.homeAssistantName),
             "unique_id": .string("ohe_\(shortId)_\(declaration.wireId)_\(statistic)_\(granularity)"),
+            // Home Assistant 2025.10+; see the wire-format spec's `default_entity_id` row.
+            "default_entity_id": .string(defaultEntityId(declaration)),
             "state_topic": .string(stateTopic),
             "value_template": .string("{{ value_json.value }}"),
             "availability_topic": .string(try statusTopic(exporterId: exporterId)),

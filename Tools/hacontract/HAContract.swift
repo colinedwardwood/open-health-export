@@ -33,7 +33,7 @@ struct HAContract {
         let client = try HAClient(base: raw)
         try await client.waitUntilReady()
         let token = try await client.ensureToken()
-        let cases = HAStatisticsContract.cases(exporterID: "device-1234")
+        let cases = HAStatisticsContract.cases()
         let firstValues: [String: Double] = Dictionary(
             uniqueKeysWithValues: cases.map { item in
                 (item.entityID, item.statistic == "sum" ? 10.0 : 70.0)
