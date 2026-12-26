@@ -27,7 +27,8 @@ was not sent and how to re-export. Do not minimise.
 
 ### Vulnerability
 Handle per `SECURITY.md` and `CYBERSECURITY.md`: private advisory, fix, coordinated disclosure,
-then publish. If exploited or likely to be exploited, tell users the same day through the
+then publish. If exploited or likely to be exploited, remove from sale first
+(`release-rollout.md`) and tell users the same day through the
 channels in "Telling users". Cooling-off applies to the fix release but may be shortened to the
 shortest time that still lets you re-read the diff.
 

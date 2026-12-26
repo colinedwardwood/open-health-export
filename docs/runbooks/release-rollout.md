@@ -27,7 +27,7 @@
 ## Archive and upload
 
 Only the `AppStore` configuration ships: it compiles the paywall (`OHE_STORE_BUILD`) and
-sets `MARKETING_VERSION` 1.0.0. Debug, Release and from-source builds stay unlocked.
+sets `MARKETING_VERSION` (`configs.AppStore` in `project.yml`, 1.0.0 today). Debug, Release and from-source builds stay unlocked.
 
 1. On the release machine, from a clean clone of `main` with the pinned Xcode
    (`.xcode-version`, version and build) selected:
@@ -40,7 +40,7 @@ sets `MARKETING_VERSION` 1.0.0. Debug, Release and from-source builds stay unloc
    number is the commit count (`scripts/version-settings.sh`), so each archive needs a new
    commit on `main`.
 3. Before uploading it runs `scripts/check-appstore-build.sh` on the exported IPA: store
-   condition on app and widget, version 1.0.0, matching build and a clean commit stamp,
+   condition on app and widget, matching version and build and a clean commit stamp,
    StoreKit linked, Apple Distribution signature, HealthKit with background delivery and the
    App Group. A failure stops the upload. Paste its last line into the release issue.
 4. Machine setup it needs (not in the repo): an App Store Connect API key in
@@ -71,14 +71,16 @@ sessions is 97.5 % crash-free). A *report* is anything from any channel: Organiz
 TestFlight feedback, the support mailbox, GitHub issues or App Store reviews. Fixed in advance:
 don't change them after release day.
 
-Remove from sale (and pause the phased release, if there is one) and ship a fix if either is
-true:
+Remove from sale (and pause the phased release, if there is one) and ship a fix if any of these
+is true:
 
 - Any credible report of data loss, duplicated or wrong exported data, or data sent to a
   destination the user did not choose. One is enough. Credible means a reproduction, a ledger
   or History screenshot, or a receiver-side record.
 - A launch crash: the app crashes before its first screen on two or more devices, or once on a
   device you can reproduce it on.
+- A vulnerability that is exploited or likely to be (`CYBERSECURITY.md`: contain first). Any
+  other vulnerability follows `incident.md` without stopping installs.
 
 Ship a fix, without stopping new installs, if any of these is true:
 
@@ -94,10 +96,10 @@ ship a fix if, against the previous release:
 - Background terminations (Organizer, or MetricKit's `cumulativeMemoryResourceLimitExitCount`
   and `cumulativeSuspendedWithLockedFileExitCount`) are twice as many per day.
 
-**Cadence:** for the first 7 days, check every day for the two stop signals, and tally the
+**Cadence:** for the first 7 days, check every day for the stop signals, and tally the
 weekly ones on days 3 and 7. Write one line per check in the release issue's "First week" box:
-the date, the counts (zeros too), from 1.0.1 the crash-free and background-termination
-figures, and the date the Organizer figures cover (they lag a day or two). Decide within 24
+the date, the counts (zeros too), the crash-free and background-termination figures (recorded
+for 1.0 too, though they only become criteria from 1.0.1), and the date the Organizer figures cover (they lag a day or two). Decide within 24
 hours of a criterion being met: act, or write why it was a false alarm.
 The day-7 line is the baseline for the next release.
 
@@ -106,8 +108,10 @@ The day-7 line is the baseline for the next release.
 For a fix to a criterion above, never a feature. Apple decides each request and can refuse;
 asking for routine releases makes the next one harder to justify.
 
-1. Build the fix from a new commit on `main` (see "Archive and upload"). The cooling-off may
-   shrink to the time it takes to re-read the diff.
+1. Raise `MARKETING_VERSION` under `configs.AppStore` in `project.yml` (1.0.0 to 1.0.1):
+   App Store Connect takes no new build for a version that has already shipped. Create that
+   version in App Store Connect, then build the fix from a new commit on `main` (see "Archive
+   and upload"). The cooling-off may shrink to the time it takes to re-read the diff.
 2. Submit it for review, choosing manual release again.
 3. Ask at <https://developer.apple.com/contact/app-store/?topic=expedite>: what breaks for users,
    which versions, and what the build changes, in a few lines, with no Health values.
