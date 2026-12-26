@@ -43,7 +43,7 @@ SPDX-License-Identifier: FSL-1.1-ALv2
         <li>In the app, set up the MQTT destination and export once, so Home Assistant creates the sensors.</li>
         <li>Download <a href="/recipes/home-assistant-dashboard.yaml" download>home-assistant-dashboard.yaml</a>.</li>
         <li>In Home Assistant, open Settings, then Dashboards, and add a new dashboard from scratch. Open it, choose the pencil, then the menu, then <strong>Raw configuration editor</strong>, and paste the file.</li>
-        <li>If a second iPhone exports to the same Home Assistant, its sensors end in <code>_2</code>. Add those to the file if you want them on the dashboard.</li>
+        <li>The dashboard assumes one iPhone sends to your Home Assistant. With two, Home Assistant adds <code>_2</code> to whichever copy of each sensor it creates second, so check the device page before you edit the file.</li>
       </ol>
       <p>The graphs use Home Assistant's own history, so they start on the day the sensors appear. Earlier days aren't added to them. Sleep has no Home Assistant sensor yet. To chart sleep, use one of the other two recipes.</p>
       <p><a href="https://apps.apple.com/app/id{{APP_ID}}?ct=recipe-ha">Get KeepMyMetrics on the App Store</a></p>
@@ -51,12 +51,12 @@ SPDX-License-Identifier: FSL-1.1-ALv2
 
     <section aria-labelledby="node-red">
       <h2 id="node-red">MQTT into Postgres with Node-RED</h2>
-      <p>For the <strong>MQTT</strong> destination. <a href="https://nodered.org/">Node-RED</a> is a free tool for connecting services: you wire boxes together in a browser instead of writing a program. This flow listens on your MQTT broker and stores every record in Postgres, where Grafana and other tools can read it. It handles repeats and deletions for you:</p>
+      <p>For the <strong>MQTT</strong> destination. <a href="https://nodered.org/">Node-RED</a> is a free tool for connecting services: you wire boxes together in a browser instead of writing a program. This flow listens on your MQTT broker and stores your readings, daily totals and deletions in Postgres, where Grafana and other tools can read it. Characteristics such as date of birth aren't stored. It handles repeats and deletions for you:</p>
       <ul>
         <li>A record sent twice is stored once.</li>
         <li>A revised daily total replaces the older one. An older revision that arrives late doesn't overwrite a newer one.</li>
         <li>A deleted reading is removed and stays deleted.</li>
-        <li>A batch that was changed or cut short on the way is skipped.</li>
+        <li>A batch that was changed, cut short or marked incomplete is skipped, and Node-RED's debug panel says why.</li>
       </ul>
       <p>Tested with Node-RED 5.0, Postgres 17 and Mosquitto 2.</p>
       <ol>
@@ -79,7 +79,7 @@ ORDER BY 1</code></pre>
 
     <section aria-labelledby="pandas">
       <h2 id="pandas">pandas notebook</h2>
-      <p>For the <strong>Files</strong> destination. The notebook reads every export in a folder and applies repeats and deletions in the same way as the Node-RED flow. It skips any file that was changed or cut short, then plots daily steps and heart rate variability.</p>
+      <p>For the <strong>Files</strong> destination. The notebook reads every export in a folder and applies repeats and deletions in the same way as the Node-RED flow. It skips any file that was changed, cut short or marked incomplete, then plots daily steps and heart rate variability.</p>
       <ol>
         <li>Copy the export folder from the Files app to your computer, for example with AirDrop.</li>
         <li>Download <a href="/recipes/pandas-notebook.ipynb" download>pandas-notebook.ipynb</a> and open it in Jupyter or VS Code. You need Python 3.9 or later, <code>pandas</code> and <code>matplotlib</code>.</li>

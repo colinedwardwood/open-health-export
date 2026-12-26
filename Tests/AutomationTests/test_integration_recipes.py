@@ -71,6 +71,16 @@ SECOND = batch(2, [steps(A, 2, 500), daily_steps(1200, 2)])
 THIRD = batch(3, [tombstone(A, 3), daily_steps(700, 3), {"kind": "future.record", "v": 1}])
 # One changed value after the footer digest was computed.
 TAMPERED = FIRST.replace('"value":700', '"value":9', 1)
+# Cut short after a whole record, before the footer.
+TRUNCATED = FIRST[:FIRST.rindex('{"batchId"')]
+# The app knew it truncated the batch.
+INCOMPLETE = FIRST.replace('"complete":true', '"complete":false')
+
+
+def framed_fixture():
+    """receiver-sequence.ndjson holds bare records; wrap them in one batch."""
+    text = (FIXTURES / "receiver-sequence.ndjson").read_text(encoding="utf-8")
+    return text, batch(9, [json.loads(l) for l in text.splitlines() if l])
 
 
 def notebook_core():
@@ -94,18 +104,21 @@ class NotebookTests(unittest.TestCase):
                 (folder / (name + ".ndjson")).write_text(text, encoding="utf-8")
             (folder / "DEMO-019f-4.ndjson").write_text(batch(4, [steps("dddddddd-dddd-4ddd-8ddd-dddddddddddd", 4, 1)]))
             (folder / "019f-5.ndjson").write_text(TAMPERED, encoding="utf-8")
+            (folder / "019f-6.ndjson").write_text(TRUNCATED, encoding="utf-8")
+            (folder / "019f-7.ndjson").write_text(INCOMPLETE, encoding="utf-8")
+            (folder / "019f-8.ndjson").write_text(FIRST[:-20], encoding="utf-8")
             (folder / "019f-1.encodings").mkdir()
             scope = run_core(folder)
         self.assertEqual({u: r["value"] for u, r in scope["samples"].items()}, {B: 700})
         self.assertEqual(scope["deleted"], {A})
         (total,) = scope["totals"].values()
         self.assertEqual((total["value"], total["emitSeq"]), (700, 3))
-        self.assertEqual(scope["skipped"], ["019f-5.ndjson"])
+        self.assertEqual(scope["skipped"], ["019f-5.ndjson", "019f-6.ndjson", "019f-7.ndjson", "019f-8.ndjson"])
 
     def test_core_cell_matches_the_receiver_conformance_fixture(self):
         expected = json.loads((FIXTURES / "receiver-expected-state.json").read_text())
         with tempfile.TemporaryDirectory() as tmp:
-            shutil.copy(FIXTURES / "receiver-sequence.ndjson", Path(tmp) / "sequence.ndjson")
+            (Path(tmp) / "sequence.ndjson").write_text(framed_fixture()[1], encoding="utf-8")
             scope = run_core(tmp)
         quantities = {u: r["value"] for u, r in scope["samples"].items() if r["kind"] == "sample.quantity"}
         self.assertEqual(quantities, expected["quantities"])
@@ -145,15 +158,19 @@ class NodeRedFlowTests(unittest.TestCase):
         (result,) = self.run_function(THIRD)
         self.assertEqual([r["kind"] for r in result["records"]], ["tombstone", "aggregate"])
 
-    def test_function_skips_a_tampered_batch(self):
-        (result,) = self.run_function(TAMPERED)
-        self.assertIn("contentDigest doesn't match", result["warning"])
+    def test_function_skips_a_batch_that_is_not_whole(self):
+        tampered, truncated, incomplete, unframed = self.run_function(
+            TAMPERED, TRUNCATED, INCOMPLETE, framed_fixture()[0])
+        self.assertIn("contentDigest", tampered["warning"])
+        self.assertIn("no footer", truncated["warning"])
+        self.assertIn("incomplete", incomplete["warning"])
+        self.assertIn("outside a batch", unframed["warning"])
 
     def test_function_passes_the_conformance_fixture_records_through(self):
         # Unknown kinds (future.record) are dropped; every record with an identity is kept.
-        sequence = (FIXTURES / "receiver-sequence.ndjson").read_text(encoding="utf-8")
-        (result,) = self.run_function(sequence)
-        expected = [json.loads(l) for l in sequence.splitlines() if '"uuid"' in l]
+        bare, framed = framed_fixture()
+        (result,) = self.run_function(framed)
+        expected = [json.loads(l) for l in bare.splitlines() if '"uuid"' in l]
         self.assertEqual(result["records"], expected)
 
     def test_sql_survives_the_postgres_nodes_mustache_rendering(self):

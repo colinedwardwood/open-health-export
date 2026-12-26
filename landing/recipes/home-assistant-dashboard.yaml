@@ -6,7 +6,8 @@
 # 1. Set up the app's MQTT destination with Home Assistant discovery and export once,
 #    so the sensors exist. Needs Home Assistant 2025.10 or later, which gives the
 #    sensors the fixed entity ids used below.
-# 2. If a second iPhone exports to the same Home Assistant, its sensors end in _2.
+# 2. This assumes one iPhone sends to Home Assistant. With two, Home Assistant adds
+#    _2 to whichever copy of each sensor it creates second; check the device page.
 # 3. Settings > Dashboards > Add dashboard > New dashboard from scratch. Open it,
 #    choose the pencil, then the three-dot menu > Raw configuration editor, and paste
 #    this file over the contents.
