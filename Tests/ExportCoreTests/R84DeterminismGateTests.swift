@@ -70,7 +70,8 @@ private enum R84DeterminismFixture {
     #expect(workflow.contains("ubuntu-24.04"))
     #expect(workflow.contains("ubuntu-24.04-arm"))
     #expect(workflow.contains("xcode-27"))
-    #expect(workflow.contains("actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683"))
+    // Pinned to a full commit SHA; Dependabot moves the pin, so the test doesn't name one.
+    #expect(workflow.range(of: #"actions/checkout@[0-9a-f]{40}( |$)"#, options: .regularExpression) != nil)
     #expect(workflow.contains("./.github/actions/setup-swift"))
     #expect(workflow.contains("contents: read"))
     #expect(!workflow.contains("macos-13"))
