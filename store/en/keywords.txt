@@ -1,1 +1,1 @@
-mosquitto,webhook,json,csv,hrv,backup,sync,sleep,heart rate,steps,automation,self-hosted,server
+mosquitto,mqtt,https,webhook,json,csv,hrv,backup,sync,sleep,heart rate,steps,automation,self-hosted

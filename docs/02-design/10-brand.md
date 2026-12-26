@@ -12,7 +12,7 @@ Where this guide and the code disagree, the code is being fixed; tell us. The fi
 |---|---|---|
 | Product and App Store name | **KeepMyMetrics** (one word, capital K, M, M) | `Brand.xcconfig` `PRODUCT_NAME`, `STORE_NAME`; `store/en/name.txt` |
 | Home-screen label and in-app name | **Keep Metrics** (12 characters, so it never truncates) | `Brand.xcconfig` `DISPLAY_NAME` |
-| App Store subtitle | **Health export to MQTT & HTTPS** (launch committee 2026-12-21, #91: "vitals" read as medical; was "Your vitals, on your server") | `store/en/subtitle.txt` |
+| App Store subtitle | **Your vitals, on your server** (confirmed 2026-10-03) | `store/en/subtitle.txt` |
 | Bundle identifier root | `com.cewdesign.exporter` (never shown to people) | `Brand.xcconfig` |
 
 Rules:

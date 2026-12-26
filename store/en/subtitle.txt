@@ -1,1 +1,1 @@
-Health export to MQTT & HTTPS
+Your vitals, on your server
