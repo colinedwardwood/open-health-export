@@ -81,7 +81,7 @@ final class OnboardingModel {
         ) {
             step = next
         } else {
-            finish()
+            finish(nil)
         }
     }
 
