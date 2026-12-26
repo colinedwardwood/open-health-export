@@ -83,6 +83,11 @@ body:
         - label: Roll-forward instructions and the last-good tag are recorded.
           required: true
   - type: textarea
+    id: baseline
+    attributes:
+      label: Baseline (updates only)
+      description: The current version's crash-free and background-termination figures for its latest 7 days. Required for an update; leave empty for 1.0.
+  - type: textarea
     id: first-week
     attributes:
       label: First week

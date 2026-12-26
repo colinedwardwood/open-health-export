@@ -3,7 +3,8 @@
 ## Before the tag
 
 1. Open the release issue (`.github/ISSUE_TEMPLATE/release.yml`) and fill every section with
-   linked evidence, except "First week", which stays empty until release day. Leave a gate unticked if you cannot truthfully tick it.
+   linked evidence, except "First week", which stays empty until release day. For an update,
+   fill "Baseline" (see "Criteria"). Leave a gate unticked if you cannot truthfully tick it.
 2. Fold the changelog (below).
 3. Confirm `README.md` maintenance status and the supported-OS matrix are current
    (`scripts/validate-release.py` checks them).
@@ -61,6 +62,8 @@ moves users forward ([design background](../02-design/09-build-and-release.md#st
   expedited fix (below).
 - **Remove from sale** (App Store Connect, Pricing and Availability). Stops new downloads only:
   installed copies keep working. Put the app back on sale when the fix is live.
+  Also expire the affected build in TestFlight (which disables its public link), or testers
+  can still install it.
 - **Ship a fix** with an expedited review (below). There is no other way to change what an
   installed app does.
 
@@ -93,7 +96,7 @@ true:
 - An iOS update breaks HealthKit access or background delivery. If no app-side fix exists,
   publish the workaround in `docs/support/known-issues.md` instead (`incident.md`).
 
-From 1.0.1, when the previous release's figures are recorded, also pause the phased release and
+From 1.0.1, also pause the phased release and
 ship a fix if, against the previous release:
 
 - Crash-free sessions in Organizer are 0.5 percentage points worse.
@@ -104,9 +107,11 @@ ship a fix if, against the previous release:
 rolling 7 days). Write one line per check in the release issue's "First week" box:
 the date, the counts (zeros too), the crash-free and background-termination figures (recorded
 for 1.0 too, though they only become criteria from 1.0.1), and the date the Organizer
-figures cover (they lag a day or two). Decide within 24 hours of a criterion being met: act, or write why it was a false alarm.
-Before each later release, write the current version's figures for its latest 7 days in the
-new release issue: that is the baseline its checks compare against.
+figures cover (they lag a day or two). Decide within 24 hours of a criterion being met: act,
+or write why it was a false alarm.
+Before each later release, write the current version's crash-free and background-termination
+figures for its latest 7 days in the new release issue's "Baseline" box: the checks above
+compare against them. Without a baseline, don't release the update.
 
 ### Expedited review
 
@@ -120,7 +125,8 @@ asking for routine releases makes the next one harder to justify.
    a new commit on `main` (see "Archive and upload"). The cooling-off may shrink to the time it
    takes to re-read the diff.
 2. Submit it for review, choosing manual release again and with phased release off, so the
-   fix goes to every user at once. Leave the affected version's phased release paused. When
+   fix is available to every user at once. Installed copies stay on the affected version until
+   people update, so keep the known-issues entry and notices up. Leave the affected version's phased release paused. When
    Apple approves the fix, press Release that day: an approved fix does nothing until you do.
    If the fix itself ends up in a phased release, choose "Release to All Users" on the fix
    only.
