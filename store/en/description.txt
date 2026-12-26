@@ -1,6 +1,6 @@
 Send your Apple Health data automatically to places you own, and know when something didn't arrive.
 
-It never calls a failure a success: a run that delivered nothing is never shown as done. Status says in plain words which destination is behind and what to do about it. History keeps 90 days of runs: what was sent, where, and how long it took.
+It never calls a failure a success: a run that delivered nothing is never shown as done. Status says in plain words which destination is behind and what to do about it. History keeps your last 1,000 runs or 90 days, whichever comes first: what was sent, where, and how long it took.
 
 It tells you when exports go quiet. If automatic exports stop running, you get an Export overdue alert, so a silent gap doesn't turn into a missing month.
 
