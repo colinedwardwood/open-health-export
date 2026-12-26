@@ -322,13 +322,14 @@ final class ExporterUITests: XCTestCase {
         let sendHistory = app.buttons["onboarding-send-earlier-history"]
         XCTAssertTrue(sendHistory.exists, visibleIdentifiers().joined(separator: ","))
         sendHistory.tap()
-        // One tap: Earlier history is open with Everything available chosen, and the
-        // send has started (or, on a quick run, already finished).
+        // One tap: Earlier history is open with Everything available and Every sample
+        // chosen, and the send has started (or, on a quick run, already finished).
         XCTAssertTrue(
             app.buttons["backfill-range-all"].waitForExistence(timeout: uiWait),
             visibleIdentifiers().joined(separator: ",")
         )
         XCTAssertTrue(app.buttons["backfill-range-all"].isSelected)
+        XCTAssertTrue(app.buttons["backfill-mode-raw"].isSelected)
         let started = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier IN %@", ["backfill-progress", "backfill-result", "backfill-error", "backfill-cancel"])
         ).firstMatch

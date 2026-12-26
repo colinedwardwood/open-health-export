@@ -13,7 +13,9 @@ struct BackfillScreen: View {
     @State private var range: BackfillRange
     @State private var model = BackfillModel()
     /// The range to start sending on first appear (#300), cleared once started so a
-    /// later appear, after a stop or an error, doesn't send again on its own.
+    /// later appear, after a stop or an error, doesn't send again on its own. It sends
+    /// every sample: daily summaries would leave out the samples themselves and any
+    /// type without a daily total, such as sleep and workouts.
     @State private var pendingStart: BackfillRange?
 
     init(startingWith range: BackfillRange? = nil) {
@@ -69,6 +71,7 @@ struct BackfillScreen: View {
         .task {
             guard let pendingStart else { return }
             self.pendingStart = nil
+            modeRaw = BackfillMode.raw.rawValue
             send(pendingStart)
         }
     }
