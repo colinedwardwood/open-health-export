@@ -687,7 +687,7 @@ App Store. You must create and submit a new version."** [1] So the rollback desi
 containment design, in four escalating steps, each with a named precondition:
 
 1. **Pause the phased release.** The only fast lever. It stops expansion; it does not retract the
-   build from users who already have it. First action whenever a halt threshold is crossed.
+   build from users who already have it, and new downloads still get it.
 2. **Roll forward.** Rebuild the last-good tag with an incremented version *and* build number,
    and request expedited review. **Precondition: the last-good tag must still build today.**
    This is the strongest business justification for R-108's toolchain and dependency pinning —
@@ -695,9 +695,14 @@ containment design, in four escalating steps, each with a named precondition:
    last-good tag's `BUILDINFO` at every release so this is mechanical rather than archaeological.
 3. **Remove from sale.** Stops new downloads. Does not remove the app from devices, and it
    delists us — losing the R-107 credibility signal and the HACS and Grafana acquisition
-   channels. Reserve for a defect that destroys user data or leaks it.
+   channels. The only way to stop new downloads, so it is the first action for the stop
+   criteria in the runbook.
 4. **Advisory.** R-38's signed advisory feed is fetched on user-visible foreground launch. It can
    carry a "this version has a known correctness defect; here is what to do" notice.
+
+`docs/runbooks/release-rollout.md` turns these into pre-committed criteria and is what to
+follow. It removes from sale for data loss or misdirected data, a launch crash, or an exploited
+vulnerability, and ships a fix without stopping installs for the lesser criteria.
 
 The asymmetry in step 4 must be stated plainly in `CONTINUITY.md` and in the incident runbook:
 

@@ -112,7 +112,8 @@ asking for routine releases makes the next one harder to justify.
    App Store Connect takes no new build for a version that has already shipped. Create that
    version in App Store Connect, then build the fix from a new commit on `main` (see "Archive
    and upload"). The cooling-off may shrink to the time it takes to re-read the diff.
-2. Submit it for review, choosing manual release again. When Apple approves it, press Release
+2. Submit it for review, choosing manual release again and with phased release off: a fix
+   goes to every user at once. If a phased release did start, choose "Release to All Users". When Apple approves it, press Release
    that day: an approved fix does nothing until you do.
 3. Ask at <https://developer.apple.com/contact/app-store/?topic=expedite>: what breaks for users,
    which versions, and what the build changes, in a few lines, with no Health values.
@@ -121,6 +122,7 @@ asking for routine releases makes the next one harder to justify.
 
 ## After the first week
 
-- Day 30: add a short note to the release issue (counts only, no user data). See
+- Day 7 and day 30: write the launch note `docs/03-implementation/launch-metrics.md` asks for
+  in the release issue (counts only, no user data). See
   `docs/03-implementation/launch-metrics.md`.
 - Add anything users must know to `docs/support/known-issues.md`.
