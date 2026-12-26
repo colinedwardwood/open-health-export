@@ -61,18 +61,10 @@ def check_issue(body: str, policy: dict, tag: str | None) -> list[str]:
         problems.append("release issue contains no completed checklist gates")
     baseline = policy.get("updateBaseline")
     if baseline and sections.get("App version", "").strip() != baseline["firstRelease"]:
-        value = sections.get(baseline["section"], "")
-        if not value or value.lower() in {"_no response_", "n/a", "none"}:
-            problems.append(f"an update needs its baseline: {baseline['section']}")
-        else:
-            # Hyphens and spaces count alike, so "background-termination" matches too.
-            flat = value.casefold().replace("-", " ")
-            for term in baseline.get("terms", []):
-                # A figure soon after the term, before the next comma, semicolon or line,
-                # so one metric's number can't stand in for another's.
-                pattern = re.escape(term.casefold().replace("-", " ")) + r"[^\d\n,;]{0,30}\d"
-                if not re.search(pattern, flat):
-                    problems.append(f"{baseline['section']} lacks a figure for: {term}")
+        # One box per metric, so one number can't stand in for both.
+        for heading in baseline["sections"]:
+            if not re.search(r"\d", sections.get(heading, "")):
+                problems.append(f"an update needs a figure in: {heading}")
     if tag:
         version = sections.get("App version", "").strip()
         if version != tag:

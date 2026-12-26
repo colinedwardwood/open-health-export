@@ -82,11 +82,18 @@ body:
           required: true
         - label: Roll-forward instructions and the last-good tag are recorded.
           required: true
-  - type: textarea
-    id: baseline
+  - type: input
+    id: baseline-crash-free
     attributes:
-      label: Baseline (updates only)
-      description: The current version's crash-free and background-termination figures for its latest 7 days. Required for an update; leave empty for 1.0.
+      label: Baseline crash-free sessions (updates only)
+      description: The current version's crash-free sessions over its latest 7 days, from Organizer. Required for an update; leave empty for 1.0.
+      placeholder: 99.8 %
+  - type: input
+    id: baseline-background-terminations
+    attributes:
+      label: Baseline background terminations per day (updates only)
+      description: The current version's background terminations per day over its latest 7 days. Required for an update; leave empty for 1.0.
+      placeholder: "3"
   - type: textarea
     id: first-week
     attributes:

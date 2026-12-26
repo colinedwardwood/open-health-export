@@ -137,40 +137,26 @@ class ReleaseTests(unittest.TestCase):
         )
 
     def test_an_update_needs_its_baseline_but_the_first_release_does_not(self):
+        crash, terminations = "Baseline crash-free", "Baseline terminations"
         policy = {
             "requiredIssueSections": ["App version"],
-            "updateBaseline": {
-                "firstRelease": "v1.0.0",
-                "section": "Baseline (updates only)",
-                "terms": ["crash-free", "background termination"],
-            },
+            "updateBaseline": {"firstRelease": "v1.0.0", "sections": [crash, terminations]},
         }
-        def body(version, baseline):
+        def body(version, crash_value, terminations_value):
             # The template's checkboxes come before its Baseline and First week boxes.
             return (f"### App version\n\n{version}\n\n### Gates\n\n- [x] Gate\n\n"
-                    f"### Baseline (updates only)\n\n{baseline}\n")
-        self.assertEqual(release.check_issue(body("v1.0.0", "_No response_"), policy, None), [])
+                    f"### {crash}\n\n{crash_value}\n\n### {terminations}\n\n{terminations_value}\n")
+        empty = "_No response_"
+        self.assertEqual(release.check_issue(body("v1.0.0", empty, empty), policy, None), [])
         self.assertEqual(
-            release.check_issue(body("v1.0.1", "_No response_"), policy, None),
-            ["an update needs its baseline: Baseline (updates only)"],
+            release.check_issue(body("v1.0.1", empty, empty), policy, None),
+            [f"an update needs a figure in: {crash}", f"an update needs a figure in: {terminations}"],
         )
         self.assertEqual(
-            release.check_issue(body("v1.0.1", "crash-free 99.8 %"), policy, None),
-            ["Baseline (updates only) lacks a figure for: background termination"],
+            release.check_issue(body("v1.0.1", "99.8 %", "TBD"), policy, None),
+            [f"an update needs a figure in: {terminations}"],
         )
-        self.assertEqual(
-            release.check_issue(body("v1.0.1", "crash-free 99.8 %, background terminations TBD"), policy, None),
-            ["Baseline (updates only) lacks a figure for: background termination"],
-        )
-        whole = "Crash-free 99.8 %, background terminations 3 a day"
-        self.assertEqual(release.check_issue(body("v1.0.1", whole), policy, None), [])
-        hyphenated = "crash-free 99.8 %; background-termination figures 3/day"
-        self.assertEqual(release.check_issue(body("v1.0.1", hyphenated), policy, None), [])
-        borrowed = "crash-free, background terminations 3 a day"
-        self.assertEqual(
-            release.check_issue(body("v1.0.1", borrowed), policy, None),
-            ["Baseline (updates only) lacks a figure for: crash-free"],
-        )
+        self.assertEqual(release.check_issue(body("v1.0.1", "99.8 %", "3"), policy, None), [])
 
     def test_repository_paths_are_accepted_as_evidence(self):
         policy = {

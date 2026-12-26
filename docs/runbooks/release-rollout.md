@@ -4,7 +4,7 @@
 
 1. Open the release issue (`.github/ISSUE_TEMPLATE/release.yml`) and fill every section with
    linked evidence, except "First week", which stays empty until release day. For an update,
-   fill "Baseline" (see "Criteria"). Leave a gate unticked if you cannot truthfully tick it.
+   fill the two "Baseline" boxes (see "Criteria"). Leave a gate unticked if you cannot truthfully tick it.
 2. Fold the changelog (below).
 3. Confirm `README.md` maintenance status and the supported-OS matrix are current
    (`scripts/validate-release.py` checks them).
@@ -111,7 +111,7 @@ for 1.0 too, though they only become criteria from 1.0.1), and the date the Orga
 figures cover (they lag a day or two). Decide within 24 hours of a criterion being met: act,
 or write why it was a false alarm.
 Before each later release, write the current version's crash-free and background-termination
-figures for its latest 7 days in the new release issue's "Baseline" box: the checks above
+figures for its latest 7 days in the new release issue's two "Baseline" boxes: the checks above
 compare against them. Without a baseline, don't release the update.
 
 ### Expedited review
