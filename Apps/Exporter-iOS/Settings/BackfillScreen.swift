@@ -10,8 +10,16 @@ import SwiftUI
 struct BackfillScreen: View {
     @Environment(AppModel.self) private var appModel
     @AppStorage(SettingKey.backfillMode.rawValue) private var modeRaw = BackfillMode.aggregateOnly.rawValue
-    @State private var range: BackfillRange = .days30
+    @State private var range: BackfillRange
     @State private var model = BackfillModel()
+    /// The range to start sending on first appear (#300), cleared once started so a
+    /// later appear, after a stop or an error, doesn't send again on its own.
+    @State private var pendingStart: BackfillRange?
+
+    init(startingWith range: BackfillRange? = nil) {
+        _range = State(initialValue: range ?? .days30)
+        _pendingStart = State(initialValue: range)
+    }
 
     private var mode: BackfillMode { BackfillMode(rawValue: modeRaw) ?? .aggregateOnly }
 
@@ -58,6 +66,11 @@ struct BackfillScreen: View {
         .navigationTitle("Earlier history")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .task {
+            guard let pendingStart else { return }
+            self.pendingStart = nil
+            send(pendingStart)
+        }
     }
 
     @ViewBuilder
@@ -99,7 +112,7 @@ struct BackfillScreen: View {
             .accessibilityIdentifier("backfill-cancel")
         } else {
             Button {
-                model.start(range: range, mode: mode) { appModel.refreshStatus() }
+                send(range)
             } label: {
                 Text("Send history").frame(maxWidth: .infinity)
             }
@@ -107,6 +120,10 @@ struct BackfillScreen: View {
             .controlSize(.large)
             .accessibilityIdentifier("backfill-start")
         }
+    }
+
+    private func send(_ range: BackfillRange) {
+        model.start(range: range, mode: mode) { appModel.refreshStatus() }
     }
 
     private static func title(_ range: BackfillRange) -> LocalizedStringKey {

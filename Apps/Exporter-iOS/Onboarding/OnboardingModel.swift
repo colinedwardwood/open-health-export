@@ -43,13 +43,13 @@ final class OnboardingModel {
 
     @ObservationIgnored private let services: AppEnvironment
     @ObservationIgnored private let defaults: UserDefaults
-    @ObservationIgnored private let finish: () -> Void
+    @ObservationIgnored private let finish: (_ next: NavigationTarget?) -> Void
 
     init(
         resuming: Bool,
         services: AppEnvironment = .live,
         defaults: UserDefaults = .standard,
-        finish: @escaping () -> Void
+        finish: @escaping (_ next: NavigationTarget?) -> Void
     ) {
         self.resuming = resuming
         self.services = services
@@ -218,7 +218,9 @@ final class OnboardingModel {
         }
     }
 
-    func done() {
-        finish()
+    /// `next`: where to go once setup closes. The first export sends seven days, so its
+    /// "Send all earlier history" opens Earlier history already sending the rest (#300).
+    func done(then next: NavigationTarget? = nil) {
+        finish(next)
     }
 }
