@@ -439,7 +439,11 @@ private struct FirstExportStep: View {
             }
         } actions: {
             if model.exportSummary != nil {
-                PrimaryButton(title: "Done", identifier: "onboarding-done") { model.done() }
+                // Disabled while "Send all earlier history" saves, so setup can't close
+                // under it and then open Earlier history afterwards.
+                PrimaryButton(title: "Done", identifier: "onboarding-done", disabled: model.isWorking) {
+                    model.done()
+                }
                 if model.firstExportSentData {
                     Button("Send all earlier history") {
                         Task { await model.sendAllEarlierHistory() }
@@ -449,6 +453,7 @@ private struct FirstExportStep: View {
                     // #298: offered once, here, after it has worked. Done stays first.
                     if !store.state.isUnlocked {
                         UnlockBuyButton(store: store, prominent: false, identifier: "onboarding-unlock")
+                            .disabled(model.isWorking)
                     }
                 }
             } else if model.nothingCameBack {
