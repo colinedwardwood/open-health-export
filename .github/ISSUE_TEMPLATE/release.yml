@@ -82,11 +82,21 @@ body:
           required: true
         - label: Roll-forward instructions and the last-good tag are recorded.
           required: true
-  - type: input
+  - type: dropdown
     id: expedited-fix
     attributes:
       label: Expedited fix (the criterion it answers)
-      description: Only for a fix released under docs/runbooks/release-rollout.md "Expedited review". Filling it waives the baseline boxes below.
+      description: Choose a criterion only for a fix under docs/runbooks/release-rollout.md "Expedited review". That waives the baseline boxes below.
+      options:
+        - Not an expedited fix
+        - "Expedited: data loss, wrong data or data sent to the wrong place"
+        - "Expedited: launch crash"
+        - "Expedited: exploited vulnerability"
+        - "Expedited: repeated crash or failure"
+        - "Expedited: iOS update broke HealthKit"
+      default: 0
+    validations:
+      required: true
   - type: input
     id: baseline-crash-free
     attributes:

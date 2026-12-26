@@ -122,8 +122,8 @@ asking for routine releases makes the next one harder to justify.
 1. Raise `settings.configs.AppStore.MARKETING_VERSION` in `project.yml` (1.0.0 to 1.0.1):
    App Store Connect takes no new build for a version that has already shipped. Create that
    version in App Store Connect. Open a new release issue for that version and work through
-   "Before the tag" (the affected version's issue stays as its record). Name the criterion in
-   its "Expedited fix" box; that waives the baseline, which a fix days after a release can't
+   "Before the tag" (the affected version's issue stays as its record). Choose the criterion in
+   its "Expedited fix" list; that waives the baseline, which a fix days after a release can't
    have yet, then build the fix from
    a new commit on `main` (see "Archive and upload"). The cooling-off may shrink to the time it
    takes to re-read the diff.
