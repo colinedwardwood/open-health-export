@@ -624,7 +624,8 @@ evidence.
   elapsed time recorded.
 
 **F. Submission**
-- Build uploaded; phased release **on** (from 1.0.1: a first version has none, D-34); medical-device declaration confirmed present for EEA,
+- Build uploaded; phased release **on** (from 1.0.1: a first version has none, D-34; off for an
+  expedited fix); medical-device declaration confirmed present for EEA,
   UK and US with a screenshot (R-109); DSA trader status confirmed present and correct (R-111);
   release notes denylist-clean (R-113); demo mode timed walkthrough under 10 minutes (R-114).
 

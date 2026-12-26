@@ -89,7 +89,8 @@ true:
 - The same crash signature from two or more devices, outside launch.
 - Three or more reports of the same failure from different people in one week, such as exports
   that never run in the background.
-- An iOS update breaks HealthKit access or background delivery (`incident.md`).
+- An iOS update breaks HealthKit access or background delivery. If no app-side fix exists,
+  publish the workaround in `docs/support/known-issues.md` instead (`incident.md`).
 
 From 1.0.1, when the previous release's figures are recorded, also pause the phased release and
 ship a fix if, against the previous release:
