@@ -105,7 +105,8 @@ rolling 7 days). Write one line per check in the release issue's "First week" bo
 the date, the counts (zeros too), the crash-free and background-termination figures (recorded
 for 1.0 too, though they only become criteria from 1.0.1), and the date the Organizer
 figures cover (they lag a day or two). Decide within 24 hours of a criterion being met: act, or write why it was a false alarm.
-The day-7 line is the baseline for the next release.
+Before each later release, write the current version's figures for its latest 7 days in the
+new release issue: that is the baseline its checks compare against.
 
 ### Expedited review
 
