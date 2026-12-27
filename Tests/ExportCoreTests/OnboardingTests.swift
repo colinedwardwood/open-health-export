@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: FSL-1.1-ALv2
 
 import AppServices
+import CoreDomain
+import CoreTemporal
 import Foundation
 import MetricCatalog
 import Testing
@@ -65,4 +67,36 @@ import Testing
     #expect(MetricCatalog.mindfulSession.hasDailyTotal)
     #expect(!MetricCatalog.sleepAnalysis.hasDailyTotal)
     #expect(!MetricCatalog.workout.hasDailyTotal)
+}
+
+/// #300: "Send all earlier history" widens the first export's seven-day grant to
+/// everything, keeps its types and end, and so owes the folder a backfill from that start.
+@Test func sendingAllEarlierHistoryWidensTheSevenDayGrant() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+    let now = Date(timeIntervalSince1970: 1_790_000_000)
+    let types: Set<MetricID> = [MetricCatalog.stepCount.id, MetricCatalog.heartRate.id]
+    let first = try DestinationExportScope(
+        destinationID: "local-file",
+        metrics: types,
+        startInclusive: OnboardingPlan.defaultScopeStart(now: now, calendar: calendar)
+    )
+    let all = try OnboardingPlan.allHistoryScope(widening: first)
+    #expect(all.destinationID == "local-file")
+    #expect(all.metrics == types)
+    #expect(all.startInclusive == OnboardingPlan.allHistoryScopeStart)
+    #expect(all.endExclusive == nil)
+    #expect(OnboardingPlan.allHistoryScopeStart == ISO8601DateFormatter().date(from: "1900-01-01T00:00:00Z"))
+
+    let owed = try #require(ScopeWidening.between(old: first, new: all))
+    #expect(Set(owed.metrics) == types)
+    #expect(owed.since == OnboardingPlan.allHistoryScopeStart)
+
+    // A grant already reaching further back is never narrowed.
+    let older = try DestinationExportScope(
+        destinationID: "local-file",
+        metrics: types,
+        startInclusive: Date(timeIntervalSince1970: -3_000_000_000)
+    )
+    #expect(try OnboardingPlan.allHistoryScope(widening: older).startInclusive == older.startInclusive)
 }

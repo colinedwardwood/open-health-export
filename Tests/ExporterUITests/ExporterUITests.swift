@@ -308,32 +308,60 @@ final class ExporterUITests: XCTestCase {
     /// beneath Done, with Done still first; an unlocked build offers nothing.
     func testTheFirstExportOffersTheUnlockOnlyWhenLocked() {
         for (state, offered) in [("locked", true), ("unlocked", false)] {
-            app.terminate()
-            app.launchEnvironment = [
-                "OHE_RESET_SEEDED_SURFACES": "1",
-                "OHE_RESET_FIRST_RUN": "1",
-                "OHE_SEED_LOCAL_EXPORT_FOLDER": "1",
-                "OHE_UI_SYNTHETIC_SAMPLES": "1",
-                "OHE_UNLOCK_STATE": state,
-            ]
-            app.launchArguments = ["-ohe.appPrivacyGateEnabled", "false"]
-            launchApp()
-            for id in [
-                "onboarding-start", "onboarding-types-continue", "onboarding-choose-files",
-                "disclosure-continue", "health-priming-continue",
-            ] {
-                let button = app.buttons[id]
-                XCTAssertTrue(button.waitForExistence(timeout: uiWait), "\(state): \(id) missing: \(visibleIdentifiers().joined(separator: ","))")
-                button.tap()
-            }
-            allowHealthSheetIfShown()
-            XCTAssertTrue(
-                app.staticTexts["onboarding-export-summary"].waitForExistence(timeout: 90),
-                "\(state): \(visibleIdentifiers().joined(separator: ","))"
-            )
+            walkOnboardingToAFirstExportWithData(unlockState: state)
             XCTAssertTrue(app.buttons["onboarding-done"].exists, state)
             XCTAssertEqual(app.buttons["onboarding-unlock"].exists, offered, state)
         }
+    }
+
+    /// #300: after a first export that sent data, Done offers all the earlier history
+    /// in one tap, which finishes setup and opens Earlier history already sending.
+    func testTheFirstExportOffersAllEarlierHistoryInOneTap() {
+        walkOnboardingToAFirstExportWithData(unlockState: "unlocked")
+        XCTAssertTrue(app.buttons["onboarding-done"].exists)
+        let sendHistory = app.buttons["onboarding-send-earlier-history"]
+        XCTAssertTrue(sendHistory.exists, visibleIdentifiers().joined(separator: ","))
+        sendHistory.tap()
+        // One tap: Earlier history is open with Everything available and Every sample
+        // chosen, and the send has started (or, on a quick run, already finished).
+        XCTAssertTrue(
+            app.buttons["backfill-range-all"].waitForExistence(timeout: uiWait),
+            visibleIdentifiers().joined(separator: ",")
+        )
+        XCTAssertTrue(app.buttons["backfill-range-all"].isSelected)
+        XCTAssertTrue(app.buttons["backfill-mode-raw"].isSelected)
+        let started = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier IN %@", ["backfill-progress", "backfill-result", "backfill-error", "backfill-cancel"])
+        ).firstMatch
+        XCTAssertTrue(started.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
+    }
+
+    /// From a fresh install through setup to the first export's summary, with synthetic
+    /// Health samples so the export sends data.
+    private func walkOnboardingToAFirstExportWithData(unlockState: String) {
+        app.terminate()
+        app.launchEnvironment = [
+            "OHE_RESET_SEEDED_SURFACES": "1",
+            "OHE_RESET_FIRST_RUN": "1",
+            "OHE_SEED_LOCAL_EXPORT_FOLDER": "1",
+            "OHE_UI_SYNTHETIC_SAMPLES": "1",
+            "OHE_UNLOCK_STATE": unlockState,
+        ]
+        app.launchArguments = ["-ohe.appPrivacyGateEnabled", "false"]
+        launchApp()
+        for id in [
+            "onboarding-start", "onboarding-types-continue", "onboarding-choose-files",
+            "disclosure-continue", "health-priming-continue",
+        ] {
+            let button = app.buttons[id]
+            XCTAssertTrue(button.waitForExistence(timeout: uiWait), "\(unlockState): \(id) missing: \(visibleIdentifiers().joined(separator: ","))")
+            button.tap()
+        }
+        allowHealthSheetIfShown()
+        XCTAssertTrue(
+            app.staticTexts["onboarding-export-summary"].waitForExistence(timeout: 90),
+            "\(unlockState): \(visibleIdentifiers().joined(separator: ","))"
+        )
     }
 
     /// #68: without the unlock, Status says exports run on Export now and Settings

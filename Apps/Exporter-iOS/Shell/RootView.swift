@@ -46,8 +46,8 @@ struct RootView: View {
             }
         }
         .fullScreenCover(item: $model.onboarding) { onboarding in
-            OnboardingFlow(resuming: onboarding.resuming) {
-                model.finishOnboarding()
+            OnboardingFlow(resuming: onboarding.resuming) { next in
+                model.finishOnboarding(then: next)
             }
         }
         .task { await model.start() }
@@ -86,8 +86,8 @@ private struct RouteScreen: View {
             DestinationErrorScreen(destinationID: id, archetype: archetype)
         case .settings:
             SettingsScreen()
-        case .backfill:
-            BackfillScreen()
+        case let .backfill(range):
+            BackfillScreen(startingWith: range)
         }
     }
 }
