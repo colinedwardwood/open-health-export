@@ -1,0 +1,6 @@
+The App Store listing now leads with what the app does that others don't: it
+never calls a failed export a success, it shows when automatic exports go
+quiet, and it sends late Apple Watch and sleep data again. The keyword field no
+longer uses trademarks or repeats the name and subtitle, and the
+source-availability line moves to the end of the description as licence
+information.

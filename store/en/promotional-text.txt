@@ -1,1 +1,1 @@
-Your Health data, delivered to Home Assistant, MQTT, your own server or Files. No account. This is not a medical device. It does not diagnose or treat anything.
+Never calls a failed export a success, flags it when exports go quiet, and re-sends late data. This is not a medical device. It does not diagnose or treat anything.

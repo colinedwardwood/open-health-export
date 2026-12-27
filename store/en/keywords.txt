@@ -1,1 +1,1 @@
-home assistant,mqtt,mosquitto,export,health data,json,backup,sync,self-hosted,webhook,watch,steps
+health,export,mqtt,https,webhook,json,csv,hrv,backup,sync,sleep,heart rate,steps,self-hosted
