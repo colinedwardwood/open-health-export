@@ -38,6 +38,9 @@ asset. Do not add tracking to the app, landing page or links beyond Apple's camp
 | Reddit (self-hosted communities) | `reddit-selfhosted` |
 | Mastodon | `mastodon` |
 | Blog | `blog` |
+| Recipes page: Home Assistant dashboard | `recipe-ha` |
+| Recipes page: Node-RED flow | `recipe-node-red` |
+| Recipes page: pandas notebook | `recipe-pandas` |
 | GitHub README / landing page | TODO-owner: choose a value if used |
 
 ## Review rhythm

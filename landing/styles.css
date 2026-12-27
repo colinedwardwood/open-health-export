@@ -286,3 +286,10 @@ details p {
   white-space: nowrap;
   width: 1px;
 }
+
+pre {
+  background: var(--surface);
+  border-radius: 0.5rem;
+  overflow-x: auto;
+  padding: 0.75rem 1rem;
+}

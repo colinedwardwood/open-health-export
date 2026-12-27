@@ -1,0 +1,74 @@
+# SPDX-FileCopyrightText: 2026 Colin Edward Wood and contributors
+# SPDX-License-Identifier: FSL-1.1-ALv2
+#
+# KeepMyMetrics: Home Assistant dashboard for the MQTT destination.
+#
+# 1. Set up the app's MQTT destination with Home Assistant discovery and export once,
+#    so the sensors exist. Needs Home Assistant 2025.10 or later, which gives the
+#    sensors the fixed entity ids used below.
+# 2. This assumes one iPhone sends to Home Assistant. With two, Home Assistant adds
+#    _2 to whichever copy of each sensor it creates second; check the device page.
+# 3. Settings > Dashboards > Add dashboard > New dashboard from scratch. Open it,
+#    choose the pencil, then the three-dot menu > Raw configuration editor, and paste
+#    this file over the contents.
+#
+# The graphs use Home Assistant's own statistics, so they start on the day the
+# sensors were created. Earlier days the app backfills aren't added to them.
+# The two heart graphs show Home Assistant's own daily average of each sensor. The
+# app sends a running mean for today with every export, so a day's point averages
+# those running values over the hours they were shown and can differ a little from
+# the app's final daily mean. The Today card shows the latest value the app sent.
+# Sleep has no Home Assistant sensor in 1.0.
+title: Health
+views:
+  - title: Health
+    path: health
+    icon: mdi:heart-pulse
+    cards:
+      - type: entities
+        title: Today
+        entities:
+          - entity: sensor.ohe_step_count_daily_sum
+            name: Steps
+          - entity: sensor.ohe_active_energy_daily_sum
+            name: Active energy
+          - entity: sensor.ohe_resting_heart_rate_daily_mean
+            name: Resting heart rate
+          - entity: sensor.ohe_heart_rate_variability_sdnn_daily_mean
+            name: Heart rate variability
+      - type: statistics-graph
+        title: Steps per day
+        entities:
+          - sensor.ohe_step_count_daily_sum
+        stat_types:
+          - change
+        period: day
+        days_to_show: 30
+        chart_type: bar
+      - type: statistics-graph
+        title: Active energy per day
+        entities:
+          - sensor.ohe_active_energy_daily_sum
+        stat_types:
+          - change
+        period: day
+        days_to_show: 30
+        chart_type: bar
+      - type: statistics-graph
+        title: Resting heart rate (Home Assistant's daily average)
+        entities:
+          - sensor.ohe_resting_heart_rate_daily_mean
+        stat_types:
+          - mean
+        period: day
+        days_to_show: 30
+        chart_type: line
+      - type: statistics-graph
+        title: Heart rate variability (Home Assistant's daily average)
+        entities:
+          - sensor.ohe_heart_rate_variability_sdnn_daily_mean
+        stat_types:
+          - mean
+        period: day
+        days_to_show: 30
+        chart_type: line
