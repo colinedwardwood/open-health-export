@@ -5,6 +5,22 @@
     "seeking-maintainers",
     "archived"
   ],
+  "updateBaseline": {
+    "firstRelease": "v1.0.0",
+    "expeditedSection": "Expedited fix (the criterion it answers)",
+    "expeditedChoices": [
+      "Expedited: data loss, wrong data or data sent to the wrong place",
+      "Expedited: launch crash",
+      "Expedited: vulnerability exploited or likely to be",
+      "Expedited: repeated crash or failure",
+      "Expedited: iOS update broke HealthKit",
+      "Expedited: crash-free or background terminations worse than the previous release"
+    ],
+    "sections": {
+      "Baseline crash-free sessions (updates only)": "percentage",
+      "Baseline background terminations per day (updates only)": "daily count"
+    }
+  },
   "requiredIssueSections": [
     "App version",
     "Wire specification version",

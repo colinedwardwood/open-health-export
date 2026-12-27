@@ -82,3 +82,36 @@ body:
           required: true
         - label: Roll-forward instructions and the last-good tag are recorded.
           required: true
+  - type: dropdown
+    id: expedited-fix
+    attributes:
+      label: Expedited fix (the criterion it answers)
+      description: Choose a criterion only for a fix under docs/runbooks/release-rollout.md "Expedited review". That waives the baseline boxes below.
+      options:
+        - Not an expedited fix
+        - "Expedited: data loss, wrong data or data sent to the wrong place"
+        - "Expedited: launch crash"
+        - "Expedited: vulnerability exploited or likely to be"
+        - "Expedited: repeated crash or failure"
+        - "Expedited: iOS update broke HealthKit"
+        - "Expedited: crash-free or background terminations worse than the previous release"
+      default: 0
+    validations:
+      required: true
+  - type: input
+    id: baseline-crash-free
+    attributes:
+      label: Baseline crash-free sessions (updates only)
+      description: The current version's crash-free sessions over its latest 7 days, from Organizer. Required for an update; leave empty for 1.0.
+      placeholder: 99.8 %
+  - type: input
+    id: baseline-background-terminations
+    attributes:
+      label: Baseline background terminations per day (updates only)
+      description: The current version's background terminations per day over its latest 7 days. Required for an update; leave empty for 1.0.
+      placeholder: "3"
+  - type: textarea
+    id: first-week
+    attributes:
+      label: First week
+      description: Empty until release day. Then one line per daily check, from docs/runbooks/release-rollout.md. No Health values or user details.

@@ -136,6 +136,60 @@ class ReleaseTests(unittest.TestCase):
             ["QA evidence evidence is not linked: soak"],
         )
 
+    def test_an_update_needs_its_baseline_but_the_first_release_does_not(self):
+        crash, terminations = "Baseline crash-free", "Baseline terminations"
+        policy = {
+            "requiredIssueSections": ["App version"],
+            "updateBaseline": {
+                "firstRelease": "v1.0.0",
+                "expeditedSection": "Expedited fix",
+                "expeditedChoices": ["Expedited: launch crash"],
+                "sections": {crash: "percentage", terminations: "daily count"},
+            },
+        }
+        def body(version, crash_value, terminations_value):
+            # The template's checkboxes come before its Baseline and First week boxes.
+            return (f"### App version\n\n{version}\n\n### Gates\n\n- [x] Gate\n\n"
+                    f"### {crash}\n\n{crash_value}\n\n### {terminations}\n\n{terminations_value}\n")
+        empty = "_No response_"
+        self.assertEqual(release.check_issue(body("v1.0.0", empty, empty), policy, None), [])
+        self.assertEqual(
+            release.check_issue(body("v1.0.1", empty, empty), policy, None),
+            [f"an update needs a percentage in: {crash}",
+             f"an update needs a daily count in: {terminations}"],
+        )
+        self.assertEqual(
+            release.check_issue(body("v1.0.1", "99.8 %", "TBD after 7 days"), policy, None),
+            [f"an update needs a daily count in: {terminations}"],
+        )
+        self.assertEqual(
+            release.check_issue(body("v1.0.1", "see v1.0.0", "3/day"), policy, None),
+            [f"an update needs a percentage in: {crash}"],
+        )
+        self.assertEqual(
+            release.check_issue(body("v1.0.1", "120 %", "3"), policy, None),
+            [f"an update needs a percentage in: {crash}"],
+        )
+        self.assertEqual(release.check_issue(body("v1.0.1", "99.8 %", "3"), policy, None), [])
+        def expedited(choice):
+            return body("v1.0.1", empty, empty) + f"\n### Expedited fix\n\n{choice}\n"
+        self.assertEqual(release.check_issue(expedited("Expedited: launch crash"), policy, None), [])
+        self.assertEqual(
+            len(release.check_issue(expedited("Not an expedited fix"), policy, None)), 2)
+        self.assertEqual(len(release.check_issue(expedited("No"), policy, None)), 2)
+        self.assertEqual(len(release.check_issue(expedited("Expedited: anything"), policy, None)), 2)
+
+    def test_the_release_template_offers_exactly_the_policys_expedited_choices(self):
+        # Read without PyYAML, which the Linux runner doesn't install.
+        root = Path(__file__).resolve().parents[2]
+        policy = json.loads((root / "qa/release-gate.json").read_text())["updateBaseline"]
+        template = (root / ".github/ISSUE_TEMPLATE/release.yml").read_text()
+        field = template[template.index("id: expedited-fix"):]
+        field = field[:field.index("default:")]
+        self.assertIn(f"label: {policy['expeditedSection']}", field)
+        options = re.findall(r'^        - "(Expedited: [^"]+)"$', field, re.MULTILINE)
+        self.assertEqual(options, policy["expeditedChoices"])
+
     def test_repository_paths_are_accepted_as_evidence(self):
         policy = {
             "requiredIssueSections": ["QA evidence"],

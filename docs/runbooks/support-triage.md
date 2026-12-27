@@ -9,9 +9,11 @@ requests: see "Purchases" below.
 
 ## Routine
 
-- Daily when a rollout is live, otherwise on working days: GitHub issues, support email,
-  App Store Connect resolution centre. TODO-owner: the support email address and web page are
-  not recorded in this repository.
+- On working days: GitHub issues, support email, TestFlight feedback, App Store Connect
+  resolution centre. In a release's first week, check these and App Store reviews every day
+  (`release-rollout.md`). The support page is
+  <https://keepmymetrics.com/support/>; its email address is filled in when the site is
+  deployed (`SUPPORT_EMAIL`), not stored here.
 - Weekly: read App Store reviews; reply to 1-2 star reviews that report a defect, once, with
   how to reach support. Do not argue.
 - Monthly: add a counts-only row to `qa/support-log.md`. No names, emails or Health values.

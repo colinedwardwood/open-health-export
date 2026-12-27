@@ -652,7 +652,7 @@ earlier row is marked superseded.
 | D-31 | Trademark | Knockout search before screenshots and press (by 2027-02-01). Filing doesn't gate launch. |
 | D-32 | Price and pitch | US$14.99 one-time with Family Sharing, no launch discount. Pitch: never reports success when nothing arrived; overdue alarm; late data re-sent. |
 | D-33 | Free tier | Backfill counts as a manual export, so it's free. Reflected in the #104 unlock-rate target. |
-| D-34 | Rollout | No phased release exists for a first version. 1.0 controls: internal then external TestFlight, Manual release, quiet week 1, Remove from sale (stops new installs only). |
+| D-34 | Rollout | No phased release exists for a first version. 1.0 controls: internal then external TestFlight, Manual release, quiet week 1, Remove from sale (stops new purchases; earlier downloaders can still reinstall). |
 | D-35 | Soak | Runs on the internal TestFlight AppStore build. Any change to shipped-binary behaviour restarts it. Copy/asset-only changes get a 72-hour mini-soak plus the UI suite. Checked by `scripts/soak-diff.sh`, which #210 adds before the soak starts. |
 | D-36 | #60 Time Sensitive notices | Deferred to 1.1. Unacknowledged trust events show as a Status row. Entitlement, copy and tests stay consistent with that. |
 | D-37 | Removing network destinations | 1.0.1. Delete everything covers credential removal in 1.0. |

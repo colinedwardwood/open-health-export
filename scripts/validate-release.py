@@ -59,11 +59,31 @@ def check_issue(body: str, policy: dict, tag: str | None) -> list[str]:
     checked = re.findall(r"^- \[[xX]\] ", body, re.MULTILINE)
     if not checked:
         problems.append("release issue contains no completed checklist gates")
+    baseline = policy.get("updateBaseline")
+    expedited = sections.get(baseline["expeditedSection"], "") if baseline else ""
+    # Only one of the template's expedited choices waives the baseline, never free text.
+    is_expedited = bool(baseline) and expedited.strip() in baseline.get("expeditedChoices", [])
+    if (baseline and not is_expedited
+            and sections.get("App version", "").strip() != baseline["firstRelease"]):
+        # One box per metric, each holding just its figure.
+        for heading, kind in baseline["sections"].items():
+            if baseline_figure(sections.get(heading, ""), kind) is None:
+                problems.append(f"an update needs a {kind} in: {heading}")
     if tag:
         version = sections.get("App version", "").strip()
         if version != tag:
             problems.append(f"release tag {tag!r} does not match issue app version {version!r}")
     return problems
+
+
+def baseline_figure(value: str, kind: str) -> float | None:
+    """A percentage from 0 to 100 ("99.8 %"), or a count of zero or more per day ("3/day")."""
+    unit = r"\s*%?" if kind == "percentage" else r"(?:\s*(?:/\s*day|a day|per day))?"
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)" + unit, value.strip(), re.IGNORECASE)
+    if not match:
+        return None
+    figure = float(match.group(1))
+    return figure if kind != "percentage" or figure <= 100 else None
 
 
 def evidence_reference(line: str) -> bool:
