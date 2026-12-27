@@ -145,6 +145,10 @@ import Watchdog
     #expect(notifier.contains("options: [.alert, .sound, .badge, .provisional]"))
     #expect(notifier.components(separatedBy: "options: [.alert, .sound, .badge]\n").count == 2)
     #expect(notifier.contains("func requestAlerts()"))
+    let overdue = try #require(notifier.range(of: "func rescheduleExportOverdue("))
+    let overdueBody = notifier[overdue.upperBound...].prefix(1_500)
+    #expect(overdueBody.contains("Self.quietAuthorization(center)"))
+    #expect(!notifier.contains("settings.authorizationStatus == .authorized"))
 
     let lifecycle = try String(
         contentsOf: root.appendingPathComponent(

@@ -65,14 +65,7 @@ final class LocalUserNotifier: UserNotifier, Sendable {
         #endif
         let copy = NoticeCopy.render(notice)
         let center = UNUserNotificationCenter.current()
-        // UX-35: quiet (provisional) delivery until the person asks for alerts. Asking
-        // here, mid-run, would put Apple's prompt over whatever they are doing, and a
-        // refusal would take provisional delivery away too. The full request is
-        // `requestAlerts()`, offered on the error a failure opens.
-        let granted = try await center.requestAuthorization(
-            options: [.alert, .sound, .badge, .provisional]
-        )
-        guard granted else { return .skippedAuthorizationDenied }
+        guard try await Self.quietAuthorization(center) else { return .skippedAuthorizationDenied }
         guard await NotificationCooldowns.shared.claim(
             notice,
             nowEpoch: Date().timeIntervalSince1970
@@ -96,6 +89,17 @@ final class LocalUserNotifier: UserNotifier, Sendable {
         return .posted
     }
 
+    /// UX-35: asks only for quiet (provisional) delivery, which shows no prompt; full alerts
+    /// come from `requestAlerts()`, on a failure the person is looking at.
+    private static func quietAuthorization(_ center: UNUserNotificationCenter) async throws -> Bool {
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: return true
+        case .notDetermined:
+            return try await center.requestAuthorization(options: [.alert, .sound, .badge, .provisional])
+        default: return false
+        }
+    }
+
     func rescheduleExportOverdue(
         snapshot: DestinationStatusSnapshot,
         now: Date = Date()
@@ -113,13 +117,8 @@ final class LocalUserNotifier: UserNotifier, Sendable {
         else {
             return .notRequired
         }
-        let settings = await center.notificationSettings()
-        guard settings.authorizationStatus == .authorized
-                || settings.authorizationStatus == .provisional
-                || settings.authorizationStatus == .ephemeral
-        else {
-            return .skippedAuthorizationDenied
-        }
+        // Scheduled ahead of time, so on a fresh install this may be the first ask.
+        guard try await Self.quietAuthorization(center) else { return .skippedAuthorizationDenied }
         let copy = NoticeCopy.render(
             UserNotice(
                 kind: .exportOverdue,
