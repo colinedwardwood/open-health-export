@@ -45,9 +45,11 @@ private func uncancellableWait(seconds: Double) -> Task<Void, Never> {
     let fired = try #require(cancelledAt.value, "the deadline never cancelled the work")
     while controlFiredAt.value == nil { try await Task.sleep(for: .milliseconds(10)) }
     let late = try #require(controlFiredAt.value) - start
-    // The contract: the deadline fires on time, as on time as any timer this runner
-    // gets, not when the work ends.
-    #expect(fired - start < late + .seconds(2), "the deadline fired \(fired - start) in; a plain timer took \(late)")
+    // The contract: the deadline fires on its own timer, not when the work ends 300 s in.
+    // The cancel handler can run seconds after that timer on a loaded runner even when
+    // the control is on time (3.1 s against 0.1 s, #330), so the slack is wide, and
+    // still far short of the work's end.
+    #expect(fired - start < late + .seconds(30), "the deadline fired \(fired - start) in; a plain timer took \(late)")
     // Getting the waiting task scheduled again is up to the pool as well (one loaded
     // runner took 6.8 s with its timers on time).
     #expect(returned < late + .seconds(15), "the wait returned \(returned) in; a plain timer took \(late)")
