@@ -104,6 +104,7 @@ class NotebookTests(unittest.TestCase):
             for name, text in (("019f-1", FIRST), ("019f-2", THIRD), ("019f-3", SECOND)):
                 (folder / (name + ".ndjson")).write_text(text, encoding="utf-8")
             (folder / "DEMO-019f-4.ndjson").write_text(batch(4, [steps("dddddddd-dddd-4ddd-8ddd-dddddddddddd", 4, 1)]))
+            (folder / "ohe-canary.ndjson").write_text("ohe destination test\n")
             (folder / "019f-5.ndjson").write_text(TAMPERED, encoding="utf-8")
             (folder / "019f-6.ndjson").write_text(TRUNCATED, encoding="utf-8")
             (folder / "019f-7.ndjson").write_text(INCOMPLETE, encoding="utf-8")
