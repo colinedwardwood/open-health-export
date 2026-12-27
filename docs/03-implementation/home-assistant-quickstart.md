@@ -61,6 +61,12 @@ itself, under one device named after the app.
     the rest are the day's mean, such as **Heart rate (daily mean)**;
   - `ohe/<exporterId>/v1/status`, retained: `online`;
   - `ohe/<exporterId>/v1/state/<type>/<sum|mean>/P1D`, not retained: today's value.
+- Each sensor has a fixed entity id, `sensor.ohe_<type>_daily_<sum|mean>`, such as
+  `sensor.ohe_step_count_daily_sum`, on Home Assistant 2025.10 or later. Older releases
+  name it after the device and sensor instead. The fixed ids assume one iPhone per
+  Home Assistant. With a second iPhone, Home Assistant adds `_2` to whichever copy of
+  each sensor it creates second, so `_2` can belong to a different iPhone for each
+  type. Check the device page before building a dashboard on those ids.
 - State is never retained, so after a Home Assistant restart the sensors read
   `unknown` until the next export. An export of older days only (a backfill)
   sends no state, so it never replaces today's value.

@@ -1147,7 +1147,7 @@ and they group under a single device. One `components` entry per enabled
       "p": "sensor",
       "name": "Steps today",
       "unique_id": "ohe_6b1c2d3e_step_count_sum_P1D",
-      "object_id": "ohe_steps_today",
+      "default_entity_id": "sensor.ohe_step_count_daily_sum",
       "state_topic": "ohe/6b1c2d3e/v1/state/step_count/sum/P1D",
       "value_template": "{{ value_json.value }}",
       "json_attributes_topic": "ohe/6b1c2d3e/v1/state/step_count/sum/P1D",
@@ -1161,6 +1161,7 @@ and they group under a single device. One `components` entry per enabled
       "p": "sensor",
       "name": "Heart rate (daily mean)",
       "unique_id": "ohe_6b1c2d3e_heart_rate_mean_P1D",
+      "default_entity_id": "sensor.ohe_heart_rate_daily_mean",
       "state_topic": "ohe/6b1c2d3e/v1/state/heart_rate/mean/P1D",
       "value_template": "{{ value_json.value }}",
       "unit_of_measurement": "bpm",
@@ -1181,6 +1182,7 @@ Generation rules, all mechanical from the catalogue:
 | Discovery field | Source |
 |---|---|
 | `unique_id` | `ohe_<exporterId8>_<metricId>_<statistic>_<granularity>` — stable forever, so entity identity survives reinstall |
+| `default_entity_id` | `sensor.ohe_<metricId>_daily_<statistic>`, fixed so a published dashboard can name it. Applied by Home Assistant 2025.10+ when it first creates the entity (it replaced the removed `object_id`); older releases drop the key and derive the id from the device and sensor names. Not namespaced by exporter, so it assumes one exporter per Home Assistant |
 | `unit_of_measurement` | Catalogue `haUnit`. Omitted entirely when `null` (BMI) |
 | `device_class` | Catalogue `haDeviceClass`. **Omitted when `null`** — never guessed |
 | `state_class` | Catalogue `haStateClass`. Omitted only where the catalogue says none (enum, timestamp, passthrough) |
