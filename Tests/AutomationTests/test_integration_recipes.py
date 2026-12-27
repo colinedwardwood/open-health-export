@@ -77,6 +77,12 @@ TRUNCATED = FIRST[:FIRST.rindex('{"batchId"')]
 CUT_MID_LINE = FIRST[:-20]
 # A damaged line that is JSON but not a record.
 NOT_AN_OBJECT = FIRST.replace("\n", "\nnull\n", 1)
+# An envelope that doesn't agree with itself: the footer names another batch, or
+# the header counts a record the body doesn't have.
+_HEAD, _ID, _FOOT = FIRST.rpartition('"batchId":"019f0000-0000-7000-8000-000000000001"')
+WRONG_BATCH_ID = _HEAD + '"batchId":"019f0000-0000-7000-8000-000000000099"' + _FOOT
+WRONG_COUNT = FIRST.replace('"recordCount":3', '"recordCount":4', 1)
+assert WRONG_COUNT != FIRST and WRONG_BATCH_ID != FIRST
 # The app knew it truncated the batch.
 INCOMPLETE = FIRST.replace('"complete":true', '"complete":false')
 # receiver-sequence.ndjson holds bare records; FIXTURE_FRAMED wraps them in one batch.
@@ -110,13 +116,16 @@ class NotebookTests(unittest.TestCase):
             (folder / "019f-7.ndjson").write_text(INCOMPLETE, encoding="utf-8")
             (folder / "019f-8.ndjson").write_text(CUT_MID_LINE, encoding="utf-8")
             (folder / "019f-9.ndjson").write_text(NOT_AN_OBJECT, encoding="utf-8")
+            (folder / "019f-a.ndjson").write_text(WRONG_BATCH_ID, encoding="utf-8")
+            (folder / "019f-b.ndjson").write_text(WRONG_COUNT, encoding="utf-8")
             (folder / "019f-1.encodings").mkdir()
             scope = run_core(folder)
         self.assertEqual({u: r["value"] for u, r in scope["samples"].items()}, {B: 700})
         self.assertEqual(scope["deleted"], {A})
         (total,) = scope["totals"].values()
         self.assertEqual((total["value"], total["emitSeq"]), (700, 3))
-        self.assertEqual(scope["skipped"], ["019f-5.ndjson", "019f-6.ndjson", "019f-7.ndjson", "019f-8.ndjson", "019f-9.ndjson"])
+        self.assertEqual(scope["skipped"], ["019f-5.ndjson", "019f-6.ndjson", "019f-7.ndjson", "019f-8.ndjson", "019f-9.ndjson",
+                                             "019f-a.ndjson", "019f-b.ndjson"])
 
     def test_core_cell_matches_the_receiver_conformance_fixture(self):
         expected = json.loads((FIXTURES / "receiver-expected-state.json").read_text())
@@ -163,8 +172,8 @@ class NodeRedFlowTests(unittest.TestCase):
         self.assertEqual([r["kind"] for r in result["records"]], ["tombstone", "aggregate"])
 
     def test_function_skips_a_batch_that_is_not_whole(self):
-        tampered, truncated, cut, not_object, incomplete, unframed, empty = self.run_function(
-            TAMPERED, TRUNCATED, CUT_MID_LINE, NOT_AN_OBJECT, INCOMPLETE, FIXTURE_BARE, "")
+        tampered, truncated, cut, not_object, incomplete, unframed, empty, wrong_id, wrong_count = self.run_function(
+            TAMPERED, TRUNCATED, CUT_MID_LINE, NOT_AN_OBJECT, INCOMPLETE, FIXTURE_BARE, "", WRONG_BATCH_ID, WRONG_COUNT)
         self.assertIn("contentDigest", tampered["warning"])
         self.assertIn("no footer", truncated["warning"])
         self.assertIn("incomplete", incomplete["warning"])
@@ -172,6 +181,8 @@ class NodeRedFlowTests(unittest.TestCase):
         self.assertIn("not a JSON object", not_object["warning"])
         self.assertIn("outside a batch", unframed["warning"])
         self.assertIn("no batch", empty["warning"])
+        self.assertIn("batchId doesn't match", wrong_id["warning"])
+        self.assertIn("recordCount", wrong_count["warning"])
 
     def test_function_passes_the_exporter_and_refuses_a_mixed_message(self):
         other = SECOND.replace(EXPORTER, "00000000-0000-4000-8000-0000000000e2", 1)

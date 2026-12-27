@@ -14,6 +14,10 @@
 #
 # The graphs use Home Assistant's own statistics, so they start on the day the
 # sensors were created. Earlier days the app backfills aren't added to them.
+# The two heart graphs show Home Assistant's own daily average of each sensor. The
+# app sends a running mean for today with every export, so a day's point averages
+# those running values over the hours they were shown and can differ a little from
+# the app's final daily mean. The Today card shows the latest value the app sent.
 # Sleep has no Home Assistant sensor in 1.0.
 title: Health
 views:
@@ -51,7 +55,7 @@ views:
         days_to_show: 30
         chart_type: bar
       - type: statistics-graph
-        title: Resting heart rate
+        title: Resting heart rate (Home Assistant's daily average)
         entities:
           - sensor.ohe_resting_heart_rate_daily_mean
         stat_types:
@@ -60,7 +64,7 @@ views:
         days_to_show: 30
         chart_type: line
       - type: statistics-graph
-        title: Heart rate variability
+        title: Heart rate variability (Home Assistant's daily average)
         entities:
           - sensor.ohe_heart_rate_variability_sdnn_daily_mean
         stat_types:
