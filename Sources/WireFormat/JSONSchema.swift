@@ -287,6 +287,22 @@ public enum WireJSONSchema {
 
     private static func withoutAdditions(frozen: [String: Any], current: [String: Any]) -> [String: Any] {
         var node = current
+        // Loosened bounds, a dropped pattern or reopened properties validate a superset (A6).
+        for key in ["minimum", "exclusiveMinimum", "minLength", "minItems"] {
+            if let before = numeric(frozen[key]), numeric(current[key]).map({ $0 <= before }) ?? true {
+                node[key] = frozen[key]
+            }
+        }
+        for key in ["maximum", "exclusiveMaximum", "maxLength", "maxItems"] {
+            if let before = numeric(frozen[key]), numeric(current[key]).map({ $0 >= before }) ?? true {
+                node[key] = frozen[key]
+            }
+        }
+        if frozen["pattern"] != nil, current["pattern"] == nil { node["pattern"] = frozen["pattern"] }
+        if frozen["additionalProperties"] as? Bool == false,
+           current["additionalProperties"] == nil || current["additionalProperties"] as? Bool == true {
+            node["additionalProperties"] = frozen["additionalProperties"]
+        }
         // Deprecating a field is additive (A7): it still validates the same values.
         if frozen["deprecated"] == nil, current["deprecated"] as? Bool == true {
             node.removeValue(forKey: "deprecated")

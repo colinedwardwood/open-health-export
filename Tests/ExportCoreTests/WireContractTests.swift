@@ -703,6 +703,34 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
         == "A-class change without a MINOR specVersion bump")
     deprecated["x-ohe-specVersion"] = "1.1"
     #expect(WireJSONSchema.freezeGate(frozen: frozen, current: deprecated, markedFrozen: true) == nil)
+    // Loosening passes with a MINOR bump: reopen a closed record, lower a minimum.
+    func setting(_ schema: [String: Any], _ kind: String, _ edit: (inout [String: Any]) -> Void) throws -> [String: Any] {
+        var copy = try WireContractFixture.clone(schema)
+        var defs = try #require(copy["$defs"] as? [String: Any])
+        var def = try #require(defs[kind] as? [String: Any])
+        edit(&def)
+        defs[kind] = def
+        copy["$defs"] = defs
+        return copy
+    }
+    let strict = try setting(frozen, "quantity") { def in
+        def["additionalProperties"] = false
+        var properties = def["properties"] as? [String: Any] ?? [:]
+        var value = properties["value"] as? [String: Any] ?? [:]
+        value["minimum"] = 0
+        properties["value"] = value
+        def["properties"] = properties
+    }
+    var loose = try setting(strict, "quantity") { def in
+        def["additionalProperties"] = true
+        var properties = def["properties"] as? [String: Any] ?? [:]
+        var value = properties["value"] as? [String: Any] ?? [:]
+        value["minimum"] = -10
+        properties["value"] = value
+        def["properties"] = properties
+    }
+    loose["x-ohe-specVersion"] = "1.1"
+    #expect(WireJSONSchema.freezeGate(frozen: strict, current: loose, markedFrozen: true) == nil)
     #expect(WireJSONSchema.freezeDiff(frozen: frozen, current: frozen).isEmpty)
 }
 

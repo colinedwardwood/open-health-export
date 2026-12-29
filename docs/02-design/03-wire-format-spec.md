@@ -423,7 +423,7 @@ See §"Aggregation records and bucket key construction" for the full treatment.
 |---|---|---|---|
 | `bucketKey` | string | R | The rendered, opaque-to-the-receiver primary key. Composition is frozen; see below |
 | `metricId` | string | R | |
-| `hkIdentifier` | string | R | |
+| `hkIdentifier` | string | O | Not sent by 1.0 (the encoder and the frozen schema omit it); join on `metricId`. Optional, so a later MINOR may add it (A1) |
 | `statistic` | string | R | Closed enum: `sum` \| `mean` \| `min` \| `max` \| `count` \| `duration` \| `mostRecent` \| `weightedMean` |
 | `computation` | string | R | Closed enum: `healthKitStatisticsCollectionQuery` \| `healthKitStatisticsQuery` \| `localSampleFold`. **This is R-07's field.** It names the mechanism, not just the statistic |
 | `sourceScope` | string | R | Closed enum: `all` \| `preferred` \| `single`. `all` = HealthKit's multi-source de-duplicated result; `single` = one named source |
