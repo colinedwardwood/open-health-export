@@ -24,10 +24,16 @@ What each frame shows:
 4. The destination choices: Home Assistant, MQTT, your own HTTPS server, a Files folder.
 5. First run's welcome: no account, no cloud of ours.
 
+The script writes the plain screens, which can be uploaded as they are. The captions
+aren't in the images: App Store Connect has no caption field, so to use them, set
+each one over its frame in a design tool before upload (owner's step, not automated).
+
 Captions are 6 words or fewer. They name no price, competitor, other platform or Apple
 framework, and no frame shows an Activity-ring look-alike. Frames 2 to 4 show the app's
 own screens, which name Home Assistant as a destination, as the store description does;
-MKT-02 bars other platforms' names from metadata, so the owner confirms this at sign-off.
+MKT-02 bars other platforms' names from metadata, screenshots included, so these
+three frames can't ship until the owner either revises MKT-02 for naming a destination
+the app works with, or picks frames that don't show it.
 
 ## Capture
 
