@@ -30,10 +30,10 @@ each one over its frame in a design tool before upload (owner's step, not automa
 
 Captions are 6 words or fewer. They name no price, competitor, other platform or Apple
 framework, and no frame shows an Activity-ring look-alike. Frames 2 to 4 show the app's
-own screens, which name Home Assistant as a destination, as the store description does;
-MKT-02 bars other platforms' names from metadata, screenshots included, so these
-three frames can't ship until the owner either revises MKT-02 for naming a destination
-the app works with, or picks frames that don't show it.
+own screens, which name Home Assistant as a destination, as the store description does.
+MKT-02 (revised 2026-12-29) allows that: a description or screenshot may name a platform
+the app works with, factually and as a destination. The name, subtitle and keywords still
+may not.
 
 ## Capture
 
