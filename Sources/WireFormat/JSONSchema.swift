@@ -176,11 +176,16 @@ public enum WireJSONSchema {
         }
         // Anything that survived the residual check is additive, named by a rule or not
         // (a lowered minimum is normalised away without one), so any change needs the bump.
+        // A changed version must be a valid MINOR bump even when nothing else changed.
+        guard markedFrozen else { return nil }
+        let before = specVersion(of: frozen), after = specVersion(of: current)
         var unversioned = current
         unversioned["x-ohe-specVersion"] = frozen["x-ohe-specVersion"]
-        guard markedFrozen, canonical(unversioned) != canonical(frozen) else { return nil }
-        if !isMinorBump(from: specVersion(of: frozen), to: specVersion(of: current)) {
+        if canonical(unversioned) != canonical(frozen), !isMinorBump(from: before, to: after) {
             return "A-class change without a MINOR specVersion bump"
+        }
+        if after != before, !isMinorBump(from: before, to: after) {
+            return "specVersion \(after) is not a MINOR bump of \(before)"
         }
         return nil
     }
@@ -479,9 +484,14 @@ public enum WireJSONSchema {
 
     /// Same major, higher minor: `ohe.wire/1` moves 1.0 → 1.1, never to 2.x.
     private static func isMinorBump(from frozen: String, to current: String) -> Bool {
-        let before = frozen.split(separator: ".").compactMap { Int($0) }
-        let after = current.split(separator: ".").compactMap { Int($0) }
-        guard before.count >= 2, after.count >= 2 else { return false }
+        // Exactly MAJOR.MINOR, both plain non-negative integers.
+        func parts(_ version: String) -> [Int]? {
+            let fields = version.split(separator: ".", omittingEmptySubsequences: false)
+            guard fields.count == 2, fields.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) })
+            else { return nil }
+            return fields.compactMap { Int($0) }
+        }
+        guard let before = parts(frozen), let after = parts(current) else { return false }
         return after[0] == before[0] && after[1] > before[1]
     }
 

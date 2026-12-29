@@ -763,6 +763,15 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
     #expect(WireJSONSchema.freezeGate(frozen: frozen, current: twins, markedFrozen: true)?
         .contains("B13 schema changed outside the additive rules") == true)
     #expect(WireJSONSchema.freezeDiff(frozen: frozen, current: frozen).isEmpty)
+    // The version is checked on its own, and only exact MAJOR.MINOR strings count.
+    for (version, ok) in [("1.1", true), ("1.0", true), ("0.9", false), ("2.0", false), ("1.foo.1", false),
+                          ("1..1", false), ("1.1.9", false), ("1.", false), ("+1.1", false)] {
+        var bumped = try WireContractFixture.clone(frozen)
+        bumped["x-ohe-specVersion"] = version
+        #expect((WireJSONSchema.freezeGate(frozen: frozen, current: bumped, markedFrozen: true) == nil) == ok, "\(version)")
+    }
+    // Batch headers carry the schema's version.
+    #expect(WireEnvelope.wireSpecVersion == WireJSONSchema.specVersion(of: frozen))
     // The published bytes are frozen too: a reformat with no schema change fails.
     let bytes = try WireContractFixture.data("spec/v1.0.0/schema/ohe.wire.1.frozen.json")
     #expect(try WireJSONSchema.freezeGate(frozenData: bytes, currentData: bytes) == nil)
