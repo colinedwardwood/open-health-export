@@ -614,15 +614,15 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
     nestedDefs["header"] = nestedHeader
     nested["$defs"] = nestedDefs
     #expect(
-        WireJSONSchema.freezeGate(frozen: frozen, current: nested, markedFrozen: true)
-            == "B3 header.types.[] type changed"
+        WireJSONSchema.freezeGate(frozen: frozen, current: nested, markedFrozen: true)?
+            .contains("B3 header.types.[] type changed") == true
     )
     var dropped = try WireContractFixture.clone(frozen)
     let roots = try #require(dropped["oneOf"] as? [[String: Any]])
     dropped["oneOf"] = roots.filter { $0["$ref"] as? String != "#/$defs/canary" }
     #expect(
-        WireJSONSchema.freezeGate(frozen: frozen, current: dropped, markedFrozen: true)
-            == "B1 root no longer accepts #/$defs/canary"
+        WireJSONSchema.freezeGate(frozen: frozen, current: dropped, markedFrozen: true)?
+            .contains("B1 root no longer accepts #/$defs/canary") == true
     )
 
     var itemless = try WireContractFixture.clone(frozen)
@@ -637,8 +637,8 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
     itemlessDefs["correlation"] = correlation
     itemless["$defs"] = itemlessDefs
     #expect(
-        WireJSONSchema.freezeGate(frozen: frozen, current: itemless, markedFrozen: true)
-            == "B13 correlation.components items validation tightened"
+        WireJSONSchema.freezeGate(frozen: frozen, current: itemless, markedFrozen: true)?
+            .contains("B13 correlation.components items validation tightened") == true
     )
     func editing(_ kind: String, _ field: String, _ edit: (inout [String: Any]) -> Void) throws -> [String: Any] {
         var schema = try WireContractFixture.clone(frozen)
@@ -654,11 +654,11 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
         return schema
     }
     let shaped = try editing("footer", "counts") { $0["additionalProperties"] = false }
-    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: shaped, markedFrozen: true)
-        == "B13 footer.counts object validation tightened")
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: shaped, markedFrozen: true)?
+        .contains("B13 footer.counts object validation tightened") == true)
     let itemEnum = try editing("header", "types") { $0["items"] = ["type": "string", "enum": ["heart_rate"]] }
-    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: itemEnum, markedFrozen: true)
-        == "B13 header.types.[] gained an enum")
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: itemEnum, markedFrozen: true)?
+        .contains("B13 header.types.[] gained an enum") == true)
     let unitemed = try editing("header", "types") { $0.removeValue(forKey: "items") }
     #expect(WireJSONSchema.freezeGate(frozen: frozen, current: unitemed, markedFrozen: true)
         == "A-class change without a MINOR specVersion bump")
@@ -666,15 +666,30 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
     #expect(WireJSONSchema.freezeGate(frozen: frozen, current: emptyEnum, markedFrozen: true)?
         .contains("B13 header.exporterId gained an enum") == true)
     let falseItems = try editing("header", "types") { $0["items"] = false }
-    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: falseItems, markedFrozen: true)
-        == "B13 header.types items validation tightened")
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: falseItems, markedFrozen: true)?
+        .contains("B13 header.types items validation tightened") == true)
     let unknownKeyword = try editing("header", "types") { $0["uniqueItems"] = true }
-    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: unknownKeyword, markedFrozen: true)
-        == "B13 header.types uniqueItems changed")
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: unknownKeyword, markedFrozen: true)?
+        .contains("B13 header.types uniqueItems changed") == true)
     var inline = try WireContractFixture.clone(frozen)
     inline["oneOf"] = (try #require(inline["oneOf"] as? [Any])) + [["type": "object"]]
-    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: inline, markedFrozen: true)
-        == "A-class change without a MINOR specVersion bump")
+    // An inline alternative can overlap an existing one, which oneOf rejects, so it isn't additive.
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: inline, markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
+    var rootNot = try WireContractFixture.clone(frozen)
+    rootNot["not"] = [String: Any]()
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: rootNot, markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
+    let flipped = try editing("header", "mode") { $0["x-ohe-open"] = true }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: flipped, markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
+    var newKind = try WireContractFixture.clone(frozen)
+    var newKindDefs = try #require(newKind["$defs"] as? [String: Any])
+    newKindDefs["future"] = ["type": "object", "properties": ["kind": ["const": "future"]]]
+    newKind["$defs"] = newKindDefs
+    newKind["oneOf"] = (try #require(newKind["oneOf"] as? [Any])) + [["$ref": "#/$defs/future"]]
+    newKind["x-ohe-specVersion"] = "1.1"
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: newKind, markedFrozen: true) == nil)
     #expect(WireJSONSchema.freezeDiff(frozen: frozen, current: frozen).isEmpty)
 }
 

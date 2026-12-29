@@ -151,7 +151,13 @@ public enum WireJSONSchema {
         current: [String: Any],
         markedFrozen: Bool
     ) -> String? {
-        let changes = freezeDiff(frozen: frozen, current: current)
+        var changes = freezeDiff(frozen: frozen, current: current)
+        // The rules above name the changes; this decides. Undo every change the rules allow
+        // and what's left must be the frozen schema exactly, so anything they don't cover
+        // (a root keyword, an overlapping alternative, a flipped marker) fails.
+        if canonical(additiveResidual(frozen: frozen, current: current)) != canonical(frozen) {
+            changes.append(FreezeChange(classification: .breaking, code: "B13", detail: "schema changed outside the additive rules"))
+        }
         let breaking = changes.filter { $0.classification == .breaking }
         if !breaking.isEmpty {
             return breaking.map { "\($0.code) \($0.detail)" }.joined(separator: "\n")
@@ -238,6 +244,71 @@ public enum WireJSONSchema {
 
     /// Every root alternative is a bare `$ref`; anything else (an inline alternative, a
     /// constraint beside a ref) is kept whole, so it shows up as an added or removed entry.
+    /// `current` with every allowed additive change taken back out: new record kinds and
+    /// their bare root refs, new optional fields, new members of open enums, loosened
+    /// `required` and removed or widened `items`, and the specVersion bump.
+    static func additiveResidual(frozen: [String: Any], current: [String: Any]) -> [String: Any] {
+        var residual = current
+        residual["x-ohe-specVersion"] = frozen["x-ohe-specVersion"]
+        let frozenDefs = frozen["$defs"] as? [String: Any] ?? [:]
+        var defs = current["$defs"] as? [String: Any] ?? [:]
+        let addedRefs = Set(defs.keys.filter { frozenDefs[$0] == nil }.map { "#/$defs/\($0)" })
+        for name in defs.keys where frozenDefs[name] == nil { defs.removeValue(forKey: name) }
+        for (name, frozenDef) in frozenDefs {
+            if let frozenNode = frozenDef as? [String: Any], let node = defs[name] as? [String: Any] {
+                defs[name] = withoutAdditions(frozen: frozenNode, current: node)
+            }
+        }
+        if current["$defs"] != nil { residual["$defs"] = defs }
+        if let entries = current["oneOf"] as? [Any] {
+            residual["oneOf"] = entries.filter { entry in
+                guard let object = entry as? [String: Any], object.count == 1,
+                      let ref = object["$ref"] as? String else { return true }
+                return !addedRefs.contains(ref)
+            }
+        }
+        return residual
+    }
+
+    private static func withoutAdditions(frozen: [String: Any], current: [String: Any]) -> [String: Any] {
+        var node = current
+        let frozenRequired = frozen["required"] as? [String]
+        if let required = current["required"] as? [String], let frozenRequired,
+           Set(required).isSubset(of: frozenRequired) {
+            node["required"] = frozenRequired
+        } else if current["required"] == nil, frozenRequired != nil {
+            node["required"] = frozenRequired
+        }
+        if let frozenProps = frozen["properties"] as? [String: Any],
+           var props = current["properties"] as? [String: Any] {
+            let required = Set(current["required"] as? [String] ?? [])
+            for key in props.keys where frozenProps[key] == nil && !required.contains(key) {
+                props.removeValue(forKey: key)
+            }
+            for (key, frozenProp) in frozenProps {
+                if let frozenChild = frozenProp as? [String: Any], let child = props[key] as? [String: Any] {
+                    props[key] = withoutAdditions(frozen: frozenChild, current: child)
+                }
+            }
+            node["properties"] = props
+        }
+        if frozen["x-ohe-open"] as? Bool == true,
+           let frozenEnum = frozen["enum"] as? [Any], let values = current["enum"] as? [Any] {
+            let kept = Set(frozenEnum.map(canonical))
+            if kept.isSubset(of: values.map(canonical)) {
+                node["enum"] = values.filter { kept.contains(canonical($0)) }
+            }
+        }
+        if let frozenItems = frozen["items"] {
+            if current["items"] == nil || current["items"] as? Bool == true {
+                node["items"] = frozenItems
+            } else if let frozenChild = frozenItems as? [String: Any], let child = current["items"] as? [String: Any] {
+                node["items"] = withoutAdditions(frozen: frozenChild, current: child)
+            }
+        }
+        return node
+    }
+
     private static func rootRefs(_ schema: [String: Any]) -> Set<String> {
         let entries = schema["oneOf"] as? [Any] ?? []
         return Set(entries.map { entry in
