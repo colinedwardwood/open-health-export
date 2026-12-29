@@ -1,0 +1,2 @@
+ohe.wire/1 specification v1.0.0 frozen on 2026-12-28 (#305).
+B-class changes fail CI; A-class changes need a MINOR x-ohe-specVersion bump. See README.md "freeze".

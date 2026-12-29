@@ -23,8 +23,8 @@ NEVER run `scripts/mutation-check.py` locally: it rewrites source files.
 ## Rules that cause CI failures
 - Every commit needs DCO sign-off: `git commit -s`.
 - `spec/` is frozen-by-policy and CODEOWNER-protected. Never edit a released spec version in place: additive (A-class) changes need a
-  MINOR `x-ohe-specVersion` bump, breaking (B-class) changes fail CI (`spec/v1.0.0/README.md`). `spec/v1.0.0/FROZEN` is absent today,
-  so confirm any v1.0.0 edit with the owner and run `swift run policycheck`.
+  MINOR `x-ohe-specVersion` bump, breaking (B-class) changes fail CI (`spec/v1.0.0/README.md`). `spec/v1.0.0/FROZEN` exists (frozen
+  2026-12-28, #305), so policycheck gates v1.0.0 against `schema/ohe.wire.1.frozen.json`; confirm any edit with the owner and run it.
 - Security-sensitive paths need mandatory review. The authority is `CODEOWNERS` and `.github/workflows/security-sensitive-diff.yml`
   (path list + egress regex: URL/socket/Keychain/telemetry/NW*/SecItem...). Check both before touching networking, redaction, trust,
   entitlements, workflows or `Tools/policycheck`. Keep such edits minimal and call them out.
