@@ -13,7 +13,7 @@ data is used.
 |---|------|---------|---------|
 | 1 | `01-run-summary.png` | `testStoreScreenshot1RunSummary` | Never calls a failure a success |
 | 2 | `02-export-overdue.png` | `testStoreScreenshot2ExportOverdue` | Know when exports go quiet |
-| 3 | `03-home-assistant.png` | `testStoreScreenshot3HomeAssistantSensors` | Sensors appear in Home Assistant |
+| 3 | `03-home-assistant.png` | `testStoreScreenshot3HomeAssistantSensors` | Sensors that set themselves up |
 | 4 | `04-destinations.png` | `testStoreScreenshot4Destinations` | Your server, your broker, your folder |
 | 5 | `05-no-account.png` | `testStoreScreenshot5NoAccount` | No account. No analytics. |
 
@@ -24,8 +24,10 @@ What each frame shows:
 4. The destination choices: Home Assistant, MQTT, your own HTTPS server, a Files folder.
 5. First run's welcome: no account, no cloud of ours.
 
-Captions are 6 words or fewer. They name no price, competitor or Apple framework, and
-no frame shows an Activity-ring look-alike.
+Captions are 6 words or fewer. They name no price, competitor, other platform or Apple
+framework, and no frame shows an Activity-ring look-alike. Frames 2 to 4 show the app's
+own screens, which name Home Assistant as a destination, as the store description does;
+MKT-02 bars other platforms' names from metadata, so the owner confirms this at sign-off.
 
 ## Capture
 

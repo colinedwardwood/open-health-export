@@ -41,6 +41,8 @@ final class ExporterUITests: XCTestCase {
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         Self.skipNotifications(app)
+        // The App Store frames launch on their own, and only when capturing.
+        guard !name.contains("testStoreScreenshot") else { return }
         app.launch()
     }
 
@@ -1277,13 +1279,32 @@ final class ExporterUITests: XCTestCase {
             "OHE_SEED_LOCAL_EXPORT_FOLDER": "1",
             "OHE_UI_SYNTHETIC_SAMPLES": "1",
         ]) else { return }
-        // Saving the destination runs its first export, which sends the samples.
-        addFilesDestination()
+        // Saving the destination runs its first export, which sends the samples. History
+        // keeps earlier captures' runs, so match a delivered row stamped since this
+        // capture started, in the format the row uses.
+        let started = Date()
+        openTab("destinations")
+        app.buttons["destinations-add"].tap()
+        let files = app.buttons["add-files"]
+        XCTAssertTrue(files.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
+        files.tap()
+        app.buttons["files-choose-folder"].tap()
+        // Apple's Health sheet can come up well after the folder on a simulator whose
+        // Health is still starting, so keep answering it until Save is ready.
+        let save = app.buttons["files-save"]
+        for _ in 0 ..< 6 where !save.waitForEnabled(timeout: 10) { allowHealthSheetIfShown() }
+        save.tap()
+        XCTAssertTrue(app.buttons["destinations-row-local-file"].waitForExistence(timeout: uiWait))
         openTab("history")
         app.segmentedControls.buttons["All"].tap()
-        let delivered = app.buttons.matching(
-            NSPredicate(format: "identifier == 'history-row' AND label CONTAINS 'Delivered'")
-        ).firstMatch
+        let minutes = (0 ... 3).map {
+            NSPredicate(format: "label CONTAINS %@", started.addingTimeInterval(Double($0) * 60)
+                .formatted(date: .abbreviated, time: .shortened))
+        }
+        let delivered = app.buttons.matching(NSCompoundPredicate(andPredicateWithSubpredicates: [
+            NSPredicate(format: "identifier == 'history-row' AND label CONTAINS 'Delivered'"),
+            NSCompoundPredicate(orPredicateWithSubpredicates: minutes),
+        ])).firstMatch
         XCTAssertTrue(
             delivered.waitForExistence(timeout: 90),
             app.buttons.matching(identifier: "history-row").allElementsBoundByIndex.map(\.label).joined(separator: " | ")
