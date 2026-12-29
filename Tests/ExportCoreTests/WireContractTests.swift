@@ -690,6 +690,19 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
     newKind["oneOf"] = (try #require(newKind["oneOf"] as? [Any])) + [["$ref": "#/$defs/future"]]
     newKind["x-ohe-specVersion"] = "1.1"
     #expect(WireJSONSchema.freezeGate(frozen: frozen, current: newKind, markedFrozen: true) == nil)
+    var overlapping = try WireContractFixture.clone(frozen)
+    var overlappingDefs = try #require(overlapping["$defs"] as? [String: Any])
+    overlappingDefs["future"] = ["type": "object"]
+    overlapping["$defs"] = overlappingDefs
+    overlapping["oneOf"] = (try #require(overlapping["oneOf"] as? [Any])) + [["$ref": "#/$defs/future"]]
+    overlapping["x-ohe-specVersion"] = "1.1"
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: overlapping, markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
+    var deprecated = try editing("header", "mode") { $0["deprecated"] = true }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: deprecated, markedFrozen: true)
+        == "A-class change without a MINOR specVersion bump")
+    deprecated["x-ohe-specVersion"] = "1.1"
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: deprecated, markedFrozen: true) == nil)
     #expect(WireJSONSchema.freezeDiff(frozen: frozen, current: frozen).isEmpty)
 }
 

@@ -200,6 +200,9 @@ public enum WireJSONSchema {
                stringify(frozenConst) != stringify(currentSchema["const"] as Any) {
                 changes.append(FreezeChange(classification: .breaking, code: "B5", detail: "\(name).\(key) const changed"))
             }
+            if frozenSchema["deprecated"] == nil, currentSchema["deprecated"] as? Bool == true {
+                changes.append(FreezeChange(classification: .additive, code: "A7", detail: "\(name).\(key) deprecated"))
+            }
             if frozenSchema["const"] == nil, currentSchema["const"] != nil {
                 changes.append(FreezeChange(classification: .breaking, code: "B13", detail: "\(name).\(key) gained a const"))
             }
@@ -252,8 +255,15 @@ public enum WireJSONSchema {
         residual["x-ohe-specVersion"] = frozen["x-ohe-specVersion"]
         let frozenDefs = frozen["$defs"] as? [String: Any] ?? [:]
         var defs = current["$defs"] as? [String: Any] ?? [:]
-        let addedRefs = Set(defs.keys.filter { frozenDefs[$0] == nil }.map { "#/$defs/\($0)" })
-        for name in defs.keys where frozenDefs[name] == nil { defs.removeValue(forKey: name) }
+        // A new record kind is additive only if its `kind` const is one no existing kind
+        // uses. Otherwise records would match two oneOf alternatives, and oneOf rejects that.
+        let frozenKinds = Set(frozenDefs.values.compactMap(kindConst))
+        let additive = defs.filter { name, def in
+            guard frozenDefs[name] == nil, let kind = kindConst(def) else { return false }
+            return !frozenKinds.contains(kind)
+        }
+        let addedRefs = Set(additive.keys.map { "#/$defs/\($0)" })
+        for name in additive.keys { defs.removeValue(forKey: name) }
         for (name, frozenDef) in frozenDefs {
             if let frozenNode = frozenDef as? [String: Any], let node = defs[name] as? [String: Any] {
                 defs[name] = withoutAdditions(frozen: frozenNode, current: node)
@@ -270,8 +280,17 @@ public enum WireJSONSchema {
         return residual
     }
 
+    private static func kindConst(_ def: Any) -> String? {
+        ((def as? [String: Any])?["properties"] as? [String: Any])
+            .flatMap { $0["kind"] as? [String: Any] }?["const"] as? String
+    }
+
     private static func withoutAdditions(frozen: [String: Any], current: [String: Any]) -> [String: Any] {
         var node = current
+        // Deprecating a field is additive (A7): it still validates the same values.
+        if frozen["deprecated"] == nil, current["deprecated"] as? Bool == true {
+            node.removeValue(forKey: "deprecated")
+        }
         let frozenRequired = frozen["required"] as? [String]
         if let required = current["required"] as? [String], let frozenRequired,
            Set(required).isSubset(of: frozenRequired) {
@@ -324,6 +343,7 @@ public enum WireJSONSchema {
         "type", "properties", "required", "enum", "const", "items", "additionalProperties",
         "x-ohe-open", "minimum", "exclusiveMinimum", "minLength", "minItems", "maximum",
         "exclusiveMaximum", "maxLength", "maxItems", "pattern", "title", "description", "$comment",
+        "deprecated",
     ]
 
     /// Any other keyword that changes is treated as breaking: the gate fails closed on what
