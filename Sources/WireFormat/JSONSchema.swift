@@ -292,16 +292,15 @@ public enum WireJSONSchema {
     private static func withoutAdditions(frozen: [String: Any], current: [String: Any]) -> [String: Any] {
         var node = current
         // Loosened bounds, a dropped pattern or reopened properties validate a superset (A6).
-        for key in ["minimum", "exclusiveMinimum", "minLength", "minItems"] {
-            if let before = numeric(frozen[key]), numeric(current[key]).map({ $0 <= before }) ?? true {
+        // A bound that is present but not a number is left in place, so the residual differs and fails.
+        func restoreIfLoosened(_ key: String, _ looser: (Double, Double) -> Bool) {
+            guard let before = numeric(frozen[key]) else { return }
+            if current[key] == nil || numeric(current[key]).map({ looser($0, before) }) == true {
                 node[key] = frozen[key]
             }
         }
-        for key in ["maximum", "exclusiveMaximum", "maxLength", "maxItems"] {
-            if let before = numeric(frozen[key]), numeric(current[key]).map({ $0 >= before }) ?? true {
-                node[key] = frozen[key]
-            }
-        }
+        for key in ["minimum", "exclusiveMinimum", "minLength", "minItems"] { restoreIfLoosened(key, <=) }
+        for key in ["maximum", "exclusiveMaximum", "maxLength", "maxItems"] { restoreIfLoosened(key, >=) }
         if frozen["pattern"] != nil, current["pattern"] == nil { node["pattern"] = frozen["pattern"] }
         if frozen["additionalProperties"] as? Bool == false,
            current["additionalProperties"] == nil || current["additionalProperties"] as? Bool == true {

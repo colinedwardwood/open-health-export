@@ -737,6 +737,21 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
         == "A-class change without a MINOR specVersion bump")
     loose["x-ohe-specVersion"] = "1.1"
     #expect(WireJSONSchema.freezeGate(frozen: strict, current: loose, markedFrozen: true) == nil)
+    // A dropped bound is loosening; a bound that is no longer a number is not.
+    func bounding(_ minimum: Any?) throws -> [String: Any] {
+        var schema = try setting(strict, "quantity") { def in
+            var properties = def["properties"] as? [String: Any] ?? [:]
+            var value = properties["value"] as? [String: Any] ?? [:]
+            value["minimum"] = minimum
+            properties["value"] = value
+            def["properties"] = properties
+        }
+        schema["x-ohe-specVersion"] = "1.1"
+        return schema
+    }
+    #expect(WireJSONSchema.freezeGate(frozen: strict, current: try bounding(nil), markedFrozen: true) == nil)
+    #expect(WireJSONSchema.freezeGate(frozen: strict, current: try bounding("0"), markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
     var twins = try WireContractFixture.clone(frozen)
     var twinDefs = try #require(twins["$defs"] as? [String: Any])
     let twin: [String: Any] = ["type": "object", "properties": ["kind": ["const": "future"]]]
