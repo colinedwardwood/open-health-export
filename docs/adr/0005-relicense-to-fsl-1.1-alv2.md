@@ -39,5 +39,10 @@ canonical SPDX text, byte-identical; `REUSE.toml` and every SPDX header follow.
   inside an FSL work (`dependencies/policy.md`). Today the graph is sqlite3 and zlib only.
 - **R-110 still holds.** Nothing is gated on sponsorship; the only gate is the paid
   unlock for automatic exports (D-08b), and security updates reach everyone.
+- **Name and icon (#90, 2026-12-28).** FSL already withholds trademark rights, so
+  `TRADEMARKS.md` spells out what forks may do: they must rename and re-icon. The icon and
+  `Apps/Icon/` are all rights reserved (`LicenseRef-KeepMyMetrics-Artwork`), so they don't
+  convert to Apache-2.0. ADR-0001's open question, counsel's sign-off on an AGPL §7(e)
+  trademark term, is moot: the §7 permission and `COPYING` are gone.
 - **Dated design records** (stage-2 design docs, PRD contributions and reviews)
   describe the AGPL reasoning as it was. They are left as written; this ADR governs.

@@ -1,0 +1,9 @@
+KeepMyMetrics artwork
+
+Copyright (c) 2026 Colin Edward Wood. All rights reserved.
+
+This licence covers the KeepMyMetrics app icon and its source files. No right to copy, modify,
+distribute or display them is granted, except as needed to build and run an unmodified copy of
+KeepMyMetrics from this repository for your own use. They are not covered by the Functional
+Source License or by its Apache-2.0 future grant. See TRADEMARKS.md for use of the KeepMyMetrics
+name and icon.
