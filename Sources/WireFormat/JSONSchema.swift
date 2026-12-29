@@ -132,6 +132,16 @@ public enum WireJSONSchema {
         for name in currentDefs.keys where frozenDefs[name] == nil {
             changes.append(FreezeChange(classification: .additive, code: "A3", detail: "added record kind \(name)"))
         }
+        // The root oneOf is what a record is validated against; a kind can be dropped from it
+        // while its definition stays.
+        let frozenRoots = rootRefs(frozen)
+        let currentRoots = rootRefs(current)
+        for ref in frozenRoots.subtracting(currentRoots).sorted() {
+            changes.append(FreezeChange(classification: .breaking, code: "B1", detail: "root no longer accepts \(ref)"))
+        }
+        for ref in currentRoots.subtracting(frozenRoots).sorted() {
+            changes.append(FreezeChange(classification: .additive, code: "A3", detail: "root now accepts \(ref)"))
+        }
         return changes
     }
 
@@ -218,6 +228,11 @@ public enum WireJSONSchema {
         return changes
     }
 
+    private static func rootRefs(_ schema: [String: Any]) -> Set<String> {
+        let entries = schema["oneOf"] as? [[String: Any]] ?? []
+        return Set(entries.compactMap { $0["$ref"] as? String })
+    }
+
     /// Nested objects (`header.producer`) and array items are part of the contract too, so
     /// the same rules apply at every depth.
     private static func diffNested(
@@ -228,6 +243,9 @@ public enum WireJSONSchema {
         var changes: [FreezeChange] = []
         if frozen["properties"] != nil {
             changes.append(contentsOf: diffObject(name: name, frozen: frozen, current: current))
+        }
+        if frozen["items"] == nil, current["items"] != nil {
+            changes.append(FreezeChange(classification: .breaking, code: "B13", detail: "\(name) items validation tightened"))
         }
         if let frozenItems = frozen["items"] as? [String: Any] {
             guard let currentItems = current["items"] as? [String: Any] else {

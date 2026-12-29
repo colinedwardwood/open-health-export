@@ -617,6 +617,29 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
         WireJSONSchema.freezeGate(frozen: frozen, current: nested, markedFrozen: true)
             == "B3 header.types.[] type changed"
     )
+    var dropped = try WireContractFixture.clone(frozen)
+    let roots = try #require(dropped["oneOf"] as? [[String: Any]])
+    dropped["oneOf"] = roots.filter { $0["$ref"] as? String != "#/$defs/canary" }
+    #expect(
+        WireJSONSchema.freezeGate(frozen: frozen, current: dropped, markedFrozen: true)
+            == "B1 root no longer accepts #/$defs/canary"
+    )
+
+    var itemless = try WireContractFixture.clone(frozen)
+    var itemlessDefs = try #require(itemless["$defs"] as? [String: Any])
+    var correlation = try #require(itemlessDefs["correlation"] as? [String: Any])
+    var correlationProperties = try #require(correlation["properties"] as? [String: Any])
+    var components = try #require(correlationProperties["components"] as? [String: Any])
+    #expect(components["items"] == nil)
+    components["items"] = ["type": "string"]
+    correlationProperties["components"] = components
+    correlation["properties"] = correlationProperties
+    itemlessDefs["correlation"] = correlation
+    itemless["$defs"] = itemlessDefs
+    #expect(
+        WireJSONSchema.freezeGate(frozen: frozen, current: itemless, markedFrozen: true)
+            == "B13 correlation.components items validation tightened"
+    )
     #expect(WireJSONSchema.freezeDiff(frozen: frozen, current: frozen).isEmpty)
 }
 
