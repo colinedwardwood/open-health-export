@@ -193,8 +193,14 @@ public enum WireJSONSchema {
                stringify(frozenConst) != stringify(currentSchema["const"] as Any) {
                 changes.append(FreezeChange(classification: .breaking, code: "B5", detail: "\(name).\(key) const changed"))
             }
+            if frozenSchema["const"] == nil, currentSchema["const"] != nil {
+                changes.append(FreezeChange(classification: .breaking, code: "B13", detail: "\(name).\(key) gained a const"))
+            }
             let frozenEnum = Set(frozenSchema["enum"] as? [String] ?? [])
             let currentEnum = Set(currentSchema["enum"] as? [String] ?? [])
+            if frozenEnum.isEmpty, !currentEnum.isEmpty {
+                changes.append(FreezeChange(classification: .breaking, code: "B13", detail: "\(name).\(key) gained an enum"))
+            }
             if !frozenEnum.isEmpty {
                 if !frozenEnum.isSubset(of: currentEnum) {
                     changes.append(FreezeChange(classification: .breaking, code: "B7", detail: "\(name).\(key) lost enum member"))
@@ -243,13 +249,18 @@ public enum WireJSONSchema {
         var changes: [FreezeChange] = []
         if frozen["properties"] != nil {
             changes.append(contentsOf: diffObject(name: name, frozen: frozen, current: current))
+        } else if current["properties"] != nil || current["required"] != nil
+            || current["additionalProperties"] as? Bool == false
+        {
+            // A free-form object (`footer.counts`) gaining a shape rejects values it accepted.
+            changes.append(FreezeChange(classification: .breaking, code: "B13", detail: "\(name) object validation tightened"))
         }
         if frozen["items"] == nil, current["items"] != nil {
             changes.append(FreezeChange(classification: .breaking, code: "B13", detail: "\(name) items validation tightened"))
         }
         if let frozenItems = frozen["items"] as? [String: Any] {
             guard let currentItems = current["items"] as? [String: Any] else {
-                return changes + [FreezeChange(classification: .breaking, code: "B3", detail: "\(name) items changed")]
+                return changes + [FreezeChange(classification: .additive, code: "A6", detail: "\(name) items validation loosened")]
             }
             // An item schema is compared as a one-property object, so every per-field rule
             // (type, const, enum, tightening, nesting) applies to it unchanged.

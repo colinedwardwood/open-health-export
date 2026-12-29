@@ -640,6 +640,28 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
         WireJSONSchema.freezeGate(frozen: frozen, current: itemless, markedFrozen: true)
             == "B13 correlation.components items validation tightened"
     )
+    func editing(_ kind: String, _ field: String, _ edit: (inout [String: Any]) -> Void) throws -> [String: Any] {
+        var schema = try WireContractFixture.clone(frozen)
+        var defs = try #require(schema["$defs"] as? [String: Any])
+        var def = try #require(defs[kind] as? [String: Any])
+        var properties = try #require(def["properties"] as? [String: Any])
+        var property = try #require(properties[field] as? [String: Any])
+        edit(&property)
+        properties[field] = property
+        def["properties"] = properties
+        defs[kind] = def
+        schema["$defs"] = defs
+        return schema
+    }
+    let shaped = try editing("footer", "counts") { $0["additionalProperties"] = false }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: shaped, markedFrozen: true)
+        == "B13 footer.counts object validation tightened")
+    let itemEnum = try editing("header", "types") { $0["items"] = ["type": "string", "enum": ["heart_rate"]] }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: itemEnum, markedFrozen: true)
+        == "B13 header.types.[] gained an enum")
+    let unitemed = try editing("header", "types") { $0.removeValue(forKey: "items") }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: unitemed, markedFrozen: true)
+        == "A-class change without a MINOR specVersion bump")
     #expect(WireJSONSchema.freezeDiff(frozen: frozen, current: frozen).isEmpty)
 }
 
