@@ -21,6 +21,7 @@ relicense without anyone else's consent (GOVERNANCE.md).
 | Reference receiver (`receiver/`, `Tools/receiver/`) | **Apache-2.0**, so anyone can build tools that read KeepMyMetrics exports |
 | Wire spec and fixtures (`spec/`) | CC0-1.0 (unchanged) |
 | Documentation (`docs/`) | CC-BY-4.0 (unchanged) |
+| App icon and its source (`Apps/Icon/`), added by #90 | **All rights reserved** (`LicenseRef-KeepMyMetrics-Artwork`); no FSL, no Apache-2.0 conversion. The name and icon follow `TRADEMARKS.md` |
 
 The licensor is Colin Edward Wood. `LICENSE` and `LICENSES/FSL-1.1-ALv2.txt` hold the
 canonical SPDX text, byte-identical; `REUSE.toml` and every SPDX header follow.
