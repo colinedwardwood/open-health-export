@@ -58,6 +58,8 @@ public enum FrozenEncoder {
             seq: (object["seq"] as? NSNumber)?.intValue ?? 1,
             emittedAt: object["emittedAt"] as? String ?? "",
             observedAt: object["observedAt"] as? String ?? "",
+            // Golden fixtures are byte-exact at the version they were frozen at, not the current default.
+            specVersion: object["specVersion"] as? String ?? "1.0",
             completeThrough: object["completeThrough"] as? String,
             verifiedThrough: object["verifiedThrough"] as? String
         )

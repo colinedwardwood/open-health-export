@@ -434,7 +434,7 @@
         "hkIdentifier": { "type": "string", "x-ohe-open": true },
         "metricId": { "type": "string", "x-ohe-open": true },
         "observedAt": { "type": "string" },
-        "reason": { "type": "string", "enum": ["healthKitDeleted"], "x-ohe-open": false },
+        "reason": { "type": "string", "enum": ["healthKitDeleted", "reconciliationAbsent", "authorizationRevoked"], "x-ohe-open": false },
         "uuid": { "type": "string" },
         "v": { "type": "integer", "const": 1 },
         "demo": { "type": "boolean" }

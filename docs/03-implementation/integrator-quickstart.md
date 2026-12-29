@@ -44,7 +44,9 @@ Store `unit` with every value (C8) and `tzOffsetMinutes`/`tzSource` as sent (C9)
 
 ## Handling tombstones
 
-A tombstone means the sample was deleted in Health. Because batches can arrive out of order, the
+A tombstone means the sample was deleted in Health. Its `reason` is one of `healthKitDeleted`,
+`reconciliationAbsent` or `authorizationRevoked`. Treat all three the same way; 1.0 sends only the
+first. Because batches can arrive out of order, the
 sample's own record may arrive *after* its tombstone, so a receiver has to remember deletions:
 
 1. On a `tombstone`, add its `uuid` to a deleted set (a table with one column is enough) and delete or
