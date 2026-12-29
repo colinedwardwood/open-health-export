@@ -292,10 +292,12 @@ public enum WireJSONSchema {
         }
         if current["$defs"] != nil { residual["$defs"] = defs }
         if let entries = current["oneOf"] as? [Any] {
+            // Each new kind may add one root reference; a repeat stays in and fails.
+            var unclaimed = addedRefs
             residual["oneOf"] = entries.filter { entry in
                 guard let object = entry as? [String: Any], object.count == 1,
                       let ref = object["$ref"] as? String else { return true }
-                return !addedRefs.contains(ref)
+                return unclaimed.remove(ref) == nil
             }
         }
         return residual
@@ -469,6 +471,9 @@ public enum WireJSONSchema {
     }
 
     private static func numeric(_ value: Any?) -> Double? {
+        // JSON booleans bridge to NSNumber; a bound of `false` is not the number 0.
+        if let value, type(of: value) == Bool.self { return nil }
+        if let number = value as? NSNumber, String(cString: number.objCType) == "c" { return nil }
         if let value = value as? Double { return value }
         if let value = value as? Int { return Double(value) }
         if let value = value as? NSNumber { return value.doubleValue }
@@ -489,7 +494,8 @@ public enum WireJSONSchema {
             let fields = version.split(separator: ".", omittingEmptySubsequences: false)
             guard fields.count == 2, fields.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) })
             else { return nil }
-            return fields.compactMap { Int($0) }
+            let numbers = fields.compactMap { Int($0) }
+            return numbers.count == 2 ? numbers : nil
         }
         guard let before = parts(frozen), let after = parts(current) else { return false }
         return after[0] == before[0] && after[1] > before[1]

@@ -752,6 +752,9 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
     #expect(WireJSONSchema.freezeGate(frozen: strict, current: try bounding(nil), markedFrozen: true) == nil)
     #expect(WireJSONSchema.freezeGate(frozen: strict, current: try bounding("0"), markedFrozen: true)?
         .contains("B13 schema changed outside the additive rules") == true)
+    let boolBound = try WireJSONSchema.load(Data(#"{"minimum": false}"#.utf8))["minimum"]
+    #expect(WireJSONSchema.freezeGate(frozen: strict, current: try bounding(boolBound), markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
     var twins = try WireContractFixture.clone(frozen)
     var twinDefs = try #require(twins["$defs"] as? [String: Any])
     let twin: [String: Any] = ["type": "object", "properties": ["kind": ["const": "future"]]]
@@ -762,10 +765,22 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
     twins["x-ohe-specVersion"] = "1.1"
     #expect(WireJSONSchema.freezeGate(frozen: frozen, current: twins, markedFrozen: true)?
         .contains("B13 schema changed outside the additive rules") == true)
+    // A new kind referenced twice at the root matches both alternatives and fails.
+    var doubled = try WireContractFixture.clone(frozen)
+    var doubledDefs = try #require(doubled["$defs"] as? [String: Any])
+    doubledDefs["futureA"] = twin
+    doubled["$defs"] = doubledDefs
+    doubled["oneOf"] = (try #require(doubled["oneOf"] as? [Any])) + [["$ref": "#/$defs/futureA"], ["$ref": "#/$defs/futureA"]]
+    doubled["x-ohe-specVersion"] = "1.1"
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: doubled, markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
+    doubled["oneOf"] = (try #require(frozen["oneOf"] as? [Any])) + [["$ref": "#/$defs/futureA"]]
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: doubled, markedFrozen: true) == nil)
     #expect(WireJSONSchema.freezeDiff(frozen: frozen, current: frozen).isEmpty)
     // The version is checked on its own, and only exact MAJOR.MINOR strings count.
     for (version, ok) in [("1.1", true), ("1.0", true), ("0.9", false), ("2.0", false), ("1.foo.1", false),
-                          ("1..1", false), ("1.1.9", false), ("1.", false), ("+1.1", false)] {
+                          ("1..1", false), ("1.1.9", false), ("1.", false), ("+1.1", false),
+                          ("1.99999999999999999999", false)] {
         var bumped = try WireContractFixture.clone(frozen)
         bumped["x-ohe-specVersion"] = version
         #expect((WireJSONSchema.freezeGate(frozen: frozen, current: bumped, markedFrozen: true) == nil) == ok, "\(version)")
