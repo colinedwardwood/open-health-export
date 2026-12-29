@@ -729,8 +729,24 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
         properties["value"] = value
         def["properties"] = properties
     }
+    loose["x-ohe-specVersion"] = "1.0"
+    #expect(WireJSONSchema.freezeGate(frozen: strict, current: loose, markedFrozen: true)
+        == "A-class change without a MINOR specVersion bump")
+    loose["x-ohe-specVersion"] = "2.0"
+    #expect(WireJSONSchema.freezeGate(frozen: strict, current: loose, markedFrozen: true)
+        == "A-class change without a MINOR specVersion bump")
     loose["x-ohe-specVersion"] = "1.1"
     #expect(WireJSONSchema.freezeGate(frozen: strict, current: loose, markedFrozen: true) == nil)
+    var twins = try WireContractFixture.clone(frozen)
+    var twinDefs = try #require(twins["$defs"] as? [String: Any])
+    let twin: [String: Any] = ["type": "object", "properties": ["kind": ["const": "future"]]]
+    twinDefs["futureA"] = twin
+    twinDefs["futureB"] = twin
+    twins["$defs"] = twinDefs
+    twins["oneOf"] = (try #require(twins["oneOf"] as? [Any])) + [["$ref": "#/$defs/futureA"], ["$ref": "#/$defs/futureB"]]
+    twins["x-ohe-specVersion"] = "1.1"
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: twins, markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
     #expect(WireJSONSchema.freezeDiff(frozen: frozen, current: frozen).isEmpty)
 }
 

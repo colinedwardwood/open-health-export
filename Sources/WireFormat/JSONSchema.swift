@@ -162,9 +162,12 @@ public enum WireJSONSchema {
         if !breaking.isEmpty {
             return breaking.map { "\($0.code) \($0.detail)" }.joined(separator: "\n")
         }
-        let additive = changes.filter { $0.classification == .additive }
-        guard markedFrozen, !additive.isEmpty else { return nil }
-        if compareSpecVersion(specVersion(of: current), specVersion(of: frozen)) <= 0 {
+        // Anything that survived the residual check is additive, named by a rule or not
+        // (a lowered minimum is normalised away without one), so any change needs the bump.
+        var unversioned = current
+        unversioned["x-ohe-specVersion"] = frozen["x-ohe-specVersion"]
+        guard markedFrozen, canonical(unversioned) != canonical(frozen) else { return nil }
+        if !isMinorBump(from: specVersion(of: frozen), to: specVersion(of: current)) {
             return "A-class change without a MINOR specVersion bump"
         }
         return nil
@@ -258,9 +261,10 @@ public enum WireJSONSchema {
         // A new record kind is additive only if its `kind` const is one no existing kind
         // uses. Otherwise records would match two oneOf alternatives, and oneOf rejects that.
         let frozenKinds = Set(frozenDefs.values.compactMap(kindConst))
+        let newKinds = defs.filter { frozenDefs[$0.key] == nil }.compactMap { kindConst($0.value) }
         let additive = defs.filter { name, def in
             guard frozenDefs[name] == nil, let kind = kindConst(def) else { return false }
-            return !frozenKinds.contains(kind)
+            return !frozenKinds.contains(kind) && newKinds.filter { $0 == kind }.count == 1
         }
         let addedRefs = Set(additive.keys.map { "#/$defs/\($0)" })
         for name in additive.keys { defs.removeValue(forKey: name) }
@@ -462,17 +466,14 @@ public enum WireJSONSchema {
         return "unknown"
     }
 
-    private static func compareSpecVersion(_ lhs: String, _ rhs: String) -> Int {
-        let left = lhs.split(separator: ".").compactMap { Int($0) }
-        let right = rhs.split(separator: ".").compactMap { Int($0) }
-        let majorL = left.first ?? 0
-        let minorL = left.count > 1 ? left[1] : 0
-        let majorR = right.first ?? 0
-        let minorR = right.count > 1 ? right[1] : 0
-        if majorL != majorR { return majorL < majorR ? -1 : 1 }
-        if minorL != minorR { return minorL < minorR ? -1 : 1 }
-        return 0
+    /// Same major, higher minor: `ohe.wire/1` moves 1.0 → 1.1, never to 2.x.
+    private static func isMinorBump(from frozen: String, to current: String) -> Bool {
+        let before = frozen.split(separator: ".").compactMap { Int($0) }
+        let after = current.split(separator: ".").compactMap { Int($0) }
+        guard before.count >= 2, after.count >= 2 else { return false }
+        return after[0] == before[0] && after[1] > before[1]
     }
+
 
     private static func resolve(_ entry: Any, root: [String: Any]) -> [String: Any] {
         guard let object = entry as? [String: Any] else { return [:] }
