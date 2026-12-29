@@ -45,8 +45,15 @@ fi
 xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiBars 3 \
   --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
 
+# Clear only a folder this script made, never one that holds anything else.
+marker=".ohe-store-screenshots"
+if [[ -e "$out" && ! -e "$out/$marker" && -n "$(ls -A "$out" 2>/dev/null)" ]]; then
+  echo "$out is not empty and wasn't made by this script; choose another folder" >&2
+  exit 1
+fi
 rm -rf "$out"
 mkdir -p "$out"
+touch "$out/$marker"
 tests=()
 while IFS= read -r test; do
   tests+=("$test")

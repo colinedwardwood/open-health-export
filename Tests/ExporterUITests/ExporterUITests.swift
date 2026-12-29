@@ -1280,8 +1280,9 @@ final class ExporterUITests: XCTestCase {
             "OHE_SEED_LOCAL_EXPORT_FOLDER": "1",
             "OHE_UI_SYNTHETIC_SAMPLES": "1",
         ]) else { return }
-        // Saving the destination runs its first export, which sends the samples. The
-        // script installs the app fresh for each frame, so History holds only this run.
+        // The script installs the app fresh for each frame, so History holds only this
+        // frame's runs. Export now sends the samples, unless a wake after saving already
+        // did; either way one run delivered them.
         openTab("destinations")
         app.buttons["destinations-add"].tap()
         let files = app.buttons["add-files"]
@@ -1294,8 +1295,7 @@ final class ExporterUITests: XCTestCase {
         for _ in 0 ..< 6 where !save.waitForEnabled(timeout: 10) { allowHealthSheetIfShown() }
         save.tap()
         XCTAssertTrue(app.buttons["destinations-row-local-file"].waitForExistence(timeout: uiWait))
-        openTab("history")
-        app.segmentedControls.buttons["All"].tap()
+        exportNowAndExpectDelivered(timeout: 90)
         let delivered = app.buttons.matching(
             NSPredicate(format: "identifier == 'history-row' AND label CONTAINS 'Delivered'")
         ).firstMatch
