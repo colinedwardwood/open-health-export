@@ -3,7 +3,8 @@
 Outbound licence is FSL-1.1-ALv2 (`LICENSE`); the reference receiver is Apache-2.0 (ADR-0005).
 
 Allowed SPDX identifiers for first-party files: `FSL-1.1-ALv2`, `Apache-2.0` (reference receiver), `CC-BY-4.0` (docs),
-`CC0-1.0` (spec and fixtures).
+`CC0-1.0` (spec and fixtures), `LicenseRef-KeepMyMetrics-Artwork` (the app icon, `Apps/Icon/`;
+all rights reserved, see `TRADEMARKS.md`).
 
 Allowed runtime linkage besides first-party Swift:
 

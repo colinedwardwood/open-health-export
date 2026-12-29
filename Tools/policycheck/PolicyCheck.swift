@@ -1936,6 +1936,7 @@ struct PolicyCheck {
         Copyright (c) 2026 Colin Edward Wood and contributors
 
         Licensed under FSL-1.1-ALv2 (see LICENSE). Each version becomes Apache-2.0 two years after release.
+        The KeepMyMetrics name and app icon are not licensed under FSL; see TRADEMARKS.md.
 
         This binary contains no third-party Swift packages.
 

@@ -4665,14 +4665,14 @@
         }
       }
     },
-    "Source-available under the Functional Source License 1.1 (FSL-1.1-ALv2). Each version becomes Apache-2.0 two years after release.": {
+    "Source-available under the Functional Source License 1.1 (FSL-1.1-ALv2). Each version becomes Apache-2.0 two years after release. The KeepMyMetrics name and app icon aren't covered (TRADEMARKS.md).": {
       "comment": "Sources copy (LocalizedCopy)",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Source-available under the Functional Source License 1.1 (FSL-1.1-ALv2). Each version becomes Apache-2.0 two years after release."
+            "value": "Source-available under the Functional Source License 1.1 (FSL-1.1-ALv2). Each version becomes Apache-2.0 two years after release. The KeepMyMetrics name and app icon aren't covered (TRADEMARKS.md)."
           }
         }
       }

@@ -11,7 +11,7 @@ public enum About {
 
     public static let copyright: LocalizedCopy = "© 2026 Colin Edward Wood and contributors"
     public static let licence: LocalizedCopy =
-        "Source-available under the Functional Source License 1.1 (FSL-1.1-ALv2). Each version becomes Apache-2.0 two years after release."
+        "Source-available under the Functional Source License 1.1 (FSL-1.1-ALv2). Each version becomes Apache-2.0 two years after release. The KeepMyMetrics name and app icon aren't covered (TRADEMARKS.md)."
     public static let warranty: LocalizedCopy =
         "It comes with no warranty, to the extent permitted by law. See the licence for details."
     public static let medical: LocalizedCopy = "This is not a medical device. It does not diagnose or treat anything."
