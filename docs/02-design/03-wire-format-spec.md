@@ -425,7 +425,7 @@ See §"Aggregation records and bucket key construction" for the full treatment.
 | `metricId` | string | R | |
 | `hkIdentifier` | string | R | |
 | `statistic` | string | R | Closed enum: `sum` \| `mean` \| `min` \| `max` \| `count` \| `duration` \| `mostRecent` \| `weightedMean` |
-| `computation` | string | R | Closed enum: `hkStatisticsCollectionQuery` \| `hkStatisticsQuery` \| `localSampleFold`. **This is R-07's field.** It names the mechanism, not just the statistic |
+| `computation` | string | R | Closed enum: `healthKitStatisticsCollectionQuery` \| `healthKitStatisticsQuery` \| `localSampleFold`. **This is R-07's field.** It names the mechanism, not just the statistic |
 | `sourceScope` | string | R | Closed enum: `all` \| `preferred` \| `single`. `all` = HealthKit's multi-source de-duplicated result; `single` = one named source |
 | `sourceName` | string | O | Present iff `sourceScope` is `single` |
 | `granularity` | string | R | Closed enum, ISO 8601 durations: `PT1M`, `PT5M`, `PT15M`, `PT1H`, `P1D`, `P1W`, `P1M` |
@@ -720,7 +720,7 @@ HealthKit's statistics queries de-duplicate overlapping data from multiple sourc
 raw samples double-counts an iPhone and a Watch both counting steps. Two exports of the same metric —
 one `samples`, one `aggregates` — will legitimately disagree, and users will file it as a bug.
 
-The format's answer is the `computation` field. `hkStatisticsCollectionQuery` means Apple computed
+The format's answer is the `computation` field. `healthKitStatisticsCollectionQuery` means Apple computed
 it, multi-source de-duplicated, and the number will match the Health app. `localSampleFold` means we
 folded the samples ourselves — necessary for metrics where no statistics query applies — and the
 number may exceed the Health app's for a multi-source metric. Naming the mechanism per record is the

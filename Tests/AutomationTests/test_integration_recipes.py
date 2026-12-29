@@ -52,7 +52,7 @@ def daily_steps(value, emit_seq):
     start = "2026-03-01T05:00:00.000Z"
     return {"bucketDurationSeconds": 86400, "bucketEnd": "2026-03-02T05:00:00.000Z",
             "bucketKey": "%s|step_count|sum|P1D|all|%s" % (EXPORTER, start), "bucketStart": start,
-            "computation": "hkStatisticsCollectionQuery", "computedAt": "2026-03-02T09:00:00.000Z",
+            "computation": "healthKitStatisticsCollectionQuery", "computedAt": "2026-03-02T09:00:00.000Z",
             "emitSeq": emit_seq, "granularity": "P1D", "hkIdentifier": "HKQuantityTypeIdentifierStepCount",
             "kind": "aggregate", "localStart": "2026-03-01T00:00:00", "metricId": "step_count", "sampleCount": 2,
             "sourceScope": "all", "state": "final", "statistic": "sum", "tzId": "America/New_York",

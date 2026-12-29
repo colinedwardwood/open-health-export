@@ -44,7 +44,7 @@ is about honest delivery.
 
 `pre-release` — v1 is not released. There is no App Store listing yet. Marketing
 version **0.1.0** currently emits wire profile `ohe.wire/1` from `spec/v1.0.0`
-(in progress until freeze). See `spec/compatibility.json` and `VERSIONING.md`.
+(frozen 2026-12-28). See `spec/compatibility.json` and `VERSIONING.md`.
 
 <!-- maintenance-status: maintained -->
 

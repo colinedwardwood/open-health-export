@@ -36,5 +36,5 @@ stability commitment (R-12), independent of the app's release cycle.
    `manifest.json` `version` must agree. That agreement is a CI check in the HA repo, which this
    project does not yet publish (HACS remains an external gate).
 
-Current shipping default: app `0.1.0` emits wire `ohe.wire/1` from `spec/v1.0.0` (in-progress
-until freeze). See `spec/compatibility.json`.
+Current shipping default: app `0.1.0` emits wire `ohe.wire/1` from `spec/v1.0.0` (frozen
+2026-12-28). See `spec/compatibility.json`.

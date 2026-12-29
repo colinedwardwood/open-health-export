@@ -33,7 +33,7 @@ Version 1.0.0 is **frozen** (`spec/v1.0.0/FROZEN`). From here:
 | `sample.*`, `workout`, `medicationDose`, `series.*` | `uuid` | Upsert: a known `uuid` replaces the stored record in full (C1) |
 | `aggregate` | `bucketKey` | Upsert when the incoming `emitSeq` is at least the stored one (C2). Treat `bucketKey` as opaque |
 | `tombstone` | `uuid` | Terminal: see below (C3) |
-| `characteristic` | header `exporterId` + `characteristicId` | Upsert on that pair. Off by default in the app, and `reidentifying` is always true: store it only if you need it |
+| `characteristic` | header `exporterId` + `characteristicId` | Keep the record with the highest `batchSeq` for that pair, so a late older batch can't bring back an old value. Off by default in the app, and `reidentifying` is always true: store it only if you need it |
 | `canary` | none | Sent only by the app's destination test, in a batch whose header has `reason: "destinationTest"`. Acknowledge it and store nothing |
 
 Never use `start`, `end`, `observedAt`, `emittedAt` or `computedAt` to order or de-duplicate (C5).
@@ -64,7 +64,8 @@ folder of exports, digest check included.
 
 ## One record of each kind
 
-Each example below passes the v1.0.0 schema. Most come from the committed synthetic fixtures; the
+Each example below passes the v1.0.0 schema. The `aggregate` one is a daily bucket on the day
+Berlin moves its clocks forward, so it lasts 82,800 seconds, not 86,400. Most come from the committed synthetic fixtures; the
 last three kinds have no fixture, so their examples are synthetic too.
 
 ### `batch.header`
@@ -192,7 +193,7 @@ From `spec/v1.0.0/fixtures/receiver-sequence.ndjson`; schema `$defs/tombstone`.
 From `synthetic example`; schema `$defs/aggregate`.
 
 ```json
-{"batchSeq":4471,"bucketDurationSeconds":86400,"bucketEnd":"2026-03-29T22:00:00.000Z","bucketKey":"step_count|sum|P1D|2026-03-28T22:00:00.000Z|Europe/Berlin|all","bucketStart":"2026-03-28T22:00:00.000Z","computation":"hkStatisticsCollectionQuery","computedAt":"2026-03-29T21:00:00.000Z","emitSeq":3,"granularity":"P1D","kind":"aggregate","localStart":"2026-03-29T00:00:00","metricId":"step_count","observedAt":"2026-03-29T21:00:00.000Z","sampleCount":214,"sourceScope":"all","state":"partial","statistic":"sum","tzId":"Europe/Berlin","unit":"count","v":1,"value":8412}
+{"batchSeq":4471,"bucketDurationSeconds":82800,"bucketEnd":"2026-03-29T22:00:00.000Z","bucketKey":"step_count|sum|P1D|2026-03-28T23:00:00.000Z|Europe/Berlin|all","bucketStart":"2026-03-28T23:00:00.000Z","computation":"healthKitStatisticsCollectionQuery","computedAt":"2026-03-29T21:00:00.000Z","emitSeq":3,"granularity":"P1D","kind":"aggregate","localStart":"2026-03-29T00:00:00","metricId":"step_count","observedAt":"2026-03-29T21:00:00.000Z","sampleCount":214,"sourceScope":"all","state":"open","statistic":"sum","tzId":"Europe/Berlin","unit":"count","v":1,"value":8412}
 ```
 
 ### `characteristic`
