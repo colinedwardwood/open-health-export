@@ -3799,13 +3799,13 @@
         }
       }
     },
-    "The source for this app is public under FSL-1.1-ALv2 at github.com/colinedwardwood/open-health-export.": {
+    "The source for this app is public under FSL-1.1-ALv2 at github.com/colinedwardwood/open-health-export. The KeepMyMetrics name and app icon aren't covered (TRADEMARKS.md).": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The source for this app is public under FSL-1.1-ALv2 at github.com/colinedwardwood/open-health-export."
+            "value": "The source for this app is public under FSL-1.1-ALv2 at github.com/colinedwardwood/open-health-export. The KeepMyMetrics name and app icon aren't covered (TRADEMARKS.md)."
           }
         }
       }
