@@ -763,6 +763,12 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
     #expect(WireJSONSchema.freezeGate(frozen: frozen, current: twins, markedFrozen: true)?
         .contains("B13 schema changed outside the additive rules") == true)
     #expect(WireJSONSchema.freezeDiff(frozen: frozen, current: frozen).isEmpty)
+    // The published bytes are frozen too: a reformat with no schema change fails.
+    let bytes = try WireContractFixture.data("spec/v1.0.0/schema/ohe.wire.1.frozen.json")
+    #expect(try WireJSONSchema.freezeGate(frozenData: bytes, currentData: bytes) == nil)
+    let reformatted = try JSONSerialization.data(withJSONObject: frozen, options: [.sortedKeys])
+    #expect(try WireJSONSchema.freezeGate(frozenData: bytes, currentData: reformatted)
+        == "B13 published schema bytes changed with no schema change")
 }
 
 @Test func referenceReceiverConvergesAndIgnoresAdditiveRecordsAndFields() throws {

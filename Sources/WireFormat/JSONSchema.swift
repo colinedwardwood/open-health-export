@@ -146,6 +146,18 @@ public enum WireJSONSchema {
         return changes
     }
 
+    /// The gate on the published files. Bytes that differ with no schema change behind them
+    /// (whitespace, key order) are a reformat of a frozen file, which VERSIONING.md forbids.
+    public static func freezeGate(frozenData: Data, currentData: Data) throws -> String? {
+        let frozen = try load(frozenData)
+        let current = try load(currentData)
+        if let failure = freezeGate(frozen: frozen, current: current, markedFrozen: true) { return failure }
+        if frozenData != currentData, canonical(frozen) == canonical(current) {
+            return "B13 published schema bytes changed with no schema change"
+        }
+        return nil
+    }
+
     public static func freezeGate(
         frozen: [String: Any],
         current: [String: Any],
