@@ -49,32 +49,43 @@ rm -rf "$out"
 mkdir -p "$out"
 tests=()
 while IFS= read -r test; do
-  tests+=("-only-testing:ExporteriOSUITests/ExporterUITests/$test")
+  tests+=("$test")
 done < <(sed -n 's/^[[:space:]]*func \(testStoreScreenshot[A-Za-z0-9_]*\)().*/\1/p' \
   Tests/ExporterUITests/ExporterUITests.swift)
 
-# xcodebuild hands TEST_RUNNER_ variables to the UI test process without the prefix.
-# The store build has no OTLP destination (D-20), so this build leaves it out too.
-TEST_RUNNER_OHE_UI_STORE_SCREENSHOTS=1 xcodebuild test \
+# Built once. The store build has no OTLP destination (D-20), so this one leaves it out.
+xcodebuild build-for-testing \
   -project OpenHealthExporter.xcodeproj \
   -scheme ExporteriOS \
   -destination "platform=iOS Simulator,id=$udid" \
-  -resultBundlePath "$out/screenshots.xcresult" \
-  -parallel-testing-enabled NO \
+  -derivedDataPath "$out/derived" \
   CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-  'OTHER_SWIFT_FLAGS=$(inherited) -D OHE_OBS25_SIZE_BASELINE' \
-  "${tests[@]}"
+  'OTHER_SWIFT_FLAGS=$(inherited) -D OHE_OBS25_SIZE_BASELINE' >/dev/null
+xctestrun="$(ls "$out"/derived/Build/Products/*.xctestrun)"
 
+# Each frame starts from a fresh install, so it shows only its own fixtures: runs
+# and history one frame leaves behind would otherwise show up in the next.
+bundle_id="$(sed -n 's/^PRODUCT_BUNDLE_IDENTIFIER_ROOT = //p' Brand.xcconfig).ios"
+for test in "${tests[@]}"; do
+  xcrun simctl uninstall "$udid" "$bundle_id" 2>/dev/null || true
+  # xcodebuild hands TEST_RUNNER_ variables to the UI test process without the prefix.
+  TEST_RUNNER_OHE_UI_STORE_SCREENSHOTS=1 xcodebuild test-without-building \
+    -xctestrun "$xctestrun" \
+    -destination "platform=iOS Simulator,id=$udid" \
+    -resultBundlePath "$out/$test.xcresult" \
+    -only-testing:"ExporteriOSUITests/ExporterUITests/$test"
+  xcrun xcresulttool export attachments --path "$out/$test.xcresult" --output-path "$out/attachments/$test"
+done
 xcrun simctl status_bar "$udid" clear
-xcrun xcresulttool export attachments --path "$out/screenshots.xcresult" --output-path "$out/attachments"
-# The export names files by UUID; its manifest gives each one's attachment name.
+
+# The export names files by UUID; each manifest gives the attachment's own name.
 python3 - "$out" <<'PY'
 import json, pathlib, shutil, sys
 out = pathlib.Path(sys.argv[1])
-attachments = out / "attachments"
-for test in json.loads((attachments / "manifest.json").read_text()):
-    for item in test["attachments"]:
-        name = item["suggestedHumanReadableName"].split("_")[0]
-        shutil.copy(attachments / item["exportedFileName"], out / (name + ".png"))
-        print(out / (name + ".png"))
+for manifest in sorted((out / "attachments").glob("*/manifest.json")):
+    for test in json.loads(manifest.read_text()):
+        for item in test["attachments"]:
+            name = item["suggestedHumanReadableName"].split("_")[0]
+            shutil.copy(manifest.parent / item["exportedFileName"], out / (name + ".png"))
+            print(out / (name + ".png"))
 PY

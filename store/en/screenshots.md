@@ -39,7 +39,8 @@ scripts/store-screenshots.sh
 
 This takes about 10 minutes the first time and about 5 after. The first run creates
 a 6.9" simulator ("iPhone 17 Pro Max"). Each run sets the status bar to 9:41 with
-full signal and battery, runs the five tests, and writes `01-run-summary.png` to
+full signal and battery, builds once, installs the app fresh before each of the five
+tests so a frame shows only its own fixtures, and writes `01-run-summary.png` to
 `05-no-account.png` in `build/store-screenshots/`, next to the `.xcresult` bundle
 they came from. Pass another model or folder as arguments:
 `scripts/store-screenshots.sh "iPhone 16 Pro Max" ~/Desktop/shots`.
