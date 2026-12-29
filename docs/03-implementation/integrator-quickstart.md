@@ -8,7 +8,10 @@ machine-readable schema is [`spec/v1.0.0/schema/ohe.wire.1.json`](../../spec/v1.
 
 Version 1.0.0 is **frozen** (`spec/v1.0.0/FROZEN`). From here:
 
-- Nothing is removed, renamed or retyped in `ohe.wire/1`. CI fails any such change.
+- Nothing is removed, renamed or retyped in `ohe.wire/1`. `swift run policycheck` compares the schema
+  with the frozen baseline at every depth and fails a removed or retyped field, a newly required
+  field or a changed closed enum. The baseline, like everything under `spec/`, changes only with the
+  owner's review (CODEOWNERS).
 - New things arrive only as additions (new optional fields, new record kinds, new members of open
   enums), each with a MINOR bump of `specVersion` (1.0, 1.1, ...).
 - So a receiver that ignores what it doesn't know (C6, C7) keeps working across every 1.x release.

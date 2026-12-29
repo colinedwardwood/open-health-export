@@ -202,6 +202,7 @@ public enum WireJSONSchema {
             if validationTightened(frozen: frozenSchema, current: currentSchema) {
                 changes.append(FreezeChange(classification: .breaking, code: "B13", detail: "\(name).\(key) validation tightened"))
             }
+            changes.append(contentsOf: diffNested(name: "\(name).\(key)", frozen: frozenSchema, current: currentSchema))
         }
         if frozen["additionalProperties"] as? Bool != false,
            current["additionalProperties"] as? Bool == false {
@@ -213,6 +214,32 @@ public enum WireJSONSchema {
             } else {
                 changes.append(FreezeChange(classification: .additive, code: "A1", detail: "\(name).\(key) added optional"))
             }
+        }
+        return changes
+    }
+
+    /// Nested objects (`header.producer`) and array items are part of the contract too, so
+    /// the same rules apply at every depth.
+    private static func diffNested(
+        name: String,
+        frozen: [String: Any],
+        current: [String: Any]
+    ) -> [FreezeChange] {
+        var changes: [FreezeChange] = []
+        if frozen["properties"] != nil {
+            changes.append(contentsOf: diffObject(name: name, frozen: frozen, current: current))
+        }
+        if let frozenItems = frozen["items"] as? [String: Any] {
+            guard let currentItems = current["items"] as? [String: Any] else {
+                return changes + [FreezeChange(classification: .breaking, code: "B3", detail: "\(name) items changed")]
+            }
+            // An item schema is compared as a one-property object, so every per-field rule
+            // (type, const, enum, tightening, nesting) applies to it unchanged.
+            changes.append(contentsOf: diffObject(
+                name: name,
+                frozen: ["properties": ["[]": frozenItems]],
+                current: ["properties": ["[]": currentItems]]
+            ))
         }
         return changes
     }

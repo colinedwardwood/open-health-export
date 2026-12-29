@@ -585,6 +585,39 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
         WireJSONSchema.freezeGate(frozen: frozen, current: tightened, markedFrozen: true)?
             .contains("B13 quantity rejects additive fields") == true
     )
+
+    // #305: a nested field is checked like a top-level one.
+    var nested = try WireContractFixture.clone(frozen)
+    var nestedDefs = try #require(nested["$defs"] as? [String: Any])
+    var nestedHeader = try #require(nestedDefs["header"] as? [String: Any])
+    var nestedHeaderProperties = try #require(nestedHeader["properties"] as? [String: Any])
+    var producer = try #require(nestedHeaderProperties["producer"] as? [String: Any])
+    var producerProperties = try #require(producer["properties"] as? [String: Any])
+    producerProperties["version"] = ["type": "integer"]
+    producer["properties"] = producerProperties
+    nestedHeaderProperties["producer"] = producer
+    nestedHeader["properties"] = nestedHeaderProperties
+    nestedDefs["header"] = nestedHeader
+    nested["$defs"] = nestedDefs
+    #expect(
+        WireJSONSchema.freezeGate(frozen: frozen, current: nested, markedFrozen: true)?
+            .contains("B3 header.producer.version type changed") == true
+    )
+    nestedHeaderProperties["producer"] = try #require(
+        (frozen["$defs"] as? [String: Any]).flatMap { $0["header"] as? [String: Any] }
+            .flatMap { $0["properties"] as? [String: Any] }?["producer"]
+    )
+    var types = try #require(nestedHeaderProperties["types"] as? [String: Any])
+    types["items"] = ["type": "integer"]
+    nestedHeaderProperties["types"] = types
+    nestedHeader["properties"] = nestedHeaderProperties
+    nestedDefs["header"] = nestedHeader
+    nested["$defs"] = nestedDefs
+    #expect(
+        WireJSONSchema.freezeGate(frozen: frozen, current: nested, markedFrozen: true)
+            == "B3 header.types.[] type changed"
+    )
+    #expect(WireJSONSchema.freezeDiff(frozen: frozen, current: frozen).isEmpty)
 }
 
 @Test func referenceReceiverConvergesAndIgnoresAdditiveRecordsAndFields() throws {
