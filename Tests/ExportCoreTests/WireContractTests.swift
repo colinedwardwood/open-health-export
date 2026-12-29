@@ -662,6 +662,19 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
     let unitemed = try editing("header", "types") { $0.removeValue(forKey: "items") }
     #expect(WireJSONSchema.freezeGate(frozen: frozen, current: unitemed, markedFrozen: true)
         == "A-class change without a MINOR specVersion bump")
+    let emptyEnum = try editing("header", "exporterId") { $0["enum"] = [] as [Any] }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: emptyEnum, markedFrozen: true)?
+        .contains("B13 header.exporterId gained an enum") == true)
+    let falseItems = try editing("header", "types") { $0["items"] = false }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: falseItems, markedFrozen: true)
+        == "B13 header.types items validation tightened")
+    let unknownKeyword = try editing("header", "types") { $0["uniqueItems"] = true }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: unknownKeyword, markedFrozen: true)
+        == "B13 header.types uniqueItems changed")
+    var inline = try WireContractFixture.clone(frozen)
+    inline["oneOf"] = (try #require(inline["oneOf"] as? [Any])) + [["type": "object"]]
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: inline, markedFrozen: true)
+        == "A-class change without a MINOR specVersion bump")
     #expect(WireJSONSchema.freezeDiff(frozen: frozen, current: frozen).isEmpty)
 }
 

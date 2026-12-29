@@ -128,6 +128,7 @@ public enum WireJSONSchema {
                 continue
             }
             changes.append(contentsOf: diffObject(name: name, frozen: frozenObject, current: currentObject))
+            changes.append(contentsOf: unclassified(name: name, frozen: frozenObject, current: currentObject))
         }
         for name in currentDefs.keys where frozenDefs[name] == nil {
             changes.append(FreezeChange(classification: .additive, code: "A3", detail: "added record kind \(name)"))
@@ -196,12 +197,12 @@ public enum WireJSONSchema {
             if frozenSchema["const"] == nil, currentSchema["const"] != nil {
                 changes.append(FreezeChange(classification: .breaking, code: "B13", detail: "\(name).\(key) gained a const"))
             }
-            let frozenEnum = Set(frozenSchema["enum"] as? [String] ?? [])
-            let currentEnum = Set(currentSchema["enum"] as? [String] ?? [])
-            if frozenEnum.isEmpty, !currentEnum.isEmpty {
+            let frozenEnum = Set((frozenSchema["enum"] as? [Any] ?? []).map(canonical))
+            let currentEnum = Set((currentSchema["enum"] as? [Any] ?? []).map(canonical))
+            if frozenSchema["enum"] == nil, currentSchema["enum"] != nil {
                 changes.append(FreezeChange(classification: .breaking, code: "B13", detail: "\(name).\(key) gained an enum"))
             }
-            if !frozenEnum.isEmpty {
+            if frozenSchema["enum"] != nil {
                 if !frozenEnum.isSubset(of: currentEnum) {
                     changes.append(FreezeChange(classification: .breaking, code: "B7", detail: "\(name).\(key) lost enum member"))
                 }
@@ -219,6 +220,7 @@ public enum WireJSONSchema {
                 changes.append(FreezeChange(classification: .breaking, code: "B13", detail: "\(name).\(key) validation tightened"))
             }
             changes.append(contentsOf: diffNested(name: "\(name).\(key)", frozen: frozenSchema, current: currentSchema))
+            changes.append(contentsOf: unclassified(name: "\(name).\(key)", frozen: frozenSchema, current: currentSchema))
         }
         if frozen["additionalProperties"] as? Bool != false,
            current["additionalProperties"] as? Bool == false {
@@ -234,9 +236,44 @@ public enum WireJSONSchema {
         return changes
     }
 
+    /// Every root alternative is a bare `$ref`; anything else (an inline alternative, a
+    /// constraint beside a ref) is kept whole, so it shows up as an added or removed entry.
     private static func rootRefs(_ schema: [String: Any]) -> Set<String> {
-        let entries = schema["oneOf"] as? [[String: Any]] ?? []
-        return Set(entries.compactMap { $0["$ref"] as? String })
+        let entries = schema["oneOf"] as? [Any] ?? []
+        return Set(entries.map { entry in
+            if let object = entry as? [String: Any], object.count == 1, let ref = object["$ref"] as? String {
+                return ref
+            }
+            return canonical(entry)
+        })
+    }
+
+    /// Keywords the rules above classify, plus annotations that never change what validates.
+    private static let classifiedKeywords: Set<String> = [
+        "type", "properties", "required", "enum", "const", "items", "additionalProperties",
+        "x-ohe-open", "minimum", "exclusiveMinimum", "minLength", "minItems", "maximum",
+        "exclusiveMaximum", "maxLength", "maxItems", "pattern", "title", "description", "$comment",
+    ]
+
+    /// Any other keyword that changes is treated as breaking: the gate fails closed on what
+    /// it doesn't understand rather than letting it through.
+    private static func unclassified(name: String, frozen: [String: Any], current: [String: Any]) -> [FreezeChange] {
+        let keywords = Set(frozen.keys).union(current.keys).subtracting(classifiedKeywords)
+        return keywords.sorted().compactMap { keyword in
+            let before = frozen[keyword].map(canonical)
+            let after = current[keyword].map(canonical)
+            guard before != after else { return nil }
+            return FreezeChange(classification: .breaking, code: "B13", detail: "\(name) \(keyword) changed")
+        }
+    }
+
+    private static func canonical(_ value: Any) -> String {
+        if let data = try? JSONSerialization.data(
+            withJSONObject: [value], options: [.sortedKeys, .fragmentsAllowed]
+        ) {
+            return String(decoding: data, as: UTF8.self)
+        }
+        return stringify(value)
     }
 
     /// Nested objects (`header.producer`) and array items are part of the contract too, so
@@ -254,6 +291,12 @@ public enum WireJSONSchema {
         {
             // A free-form object (`footer.counts`) gaining a shape rejects values it accepted.
             changes.append(FreezeChange(classification: .breaking, code: "B13", detail: "\(name) object validation tightened"))
+        }
+        if let flag = current["items"] as? Bool, frozen["items"] != nil {
+            // `items: false` rejects every non-empty array; `items: true` accepts anything.
+            return changes + [flag
+                ? FreezeChange(classification: .additive, code: "A6", detail: "\(name) items validation loosened")
+                : FreezeChange(classification: .breaking, code: "B13", detail: "\(name) items validation tightened")]
         }
         if frozen["items"] == nil, current["items"] != nil {
             changes.append(FreezeChange(classification: .breaking, code: "B13", detail: "\(name) items validation tightened"))
