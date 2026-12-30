@@ -158,6 +158,10 @@ import Watchdog
     )
     #expect(!lifecycle.contains("requestAuthorization"))
     #expect(!lifecycle.contains("LocalUserNotifier"))
-    #expect(lifecycle.contains("nonisolated func userNotificationCenter"))
+    // The tap handler runs and finishes on the main thread: an `async` or nonisolated
+    // form called UIKit's completion handler off it, and UIKit aborted the app.
+    #expect(lifecycle.contains("@preconcurrency UNUserNotificationCenterDelegate"))
+    #expect(lifecycle.contains("withCompletionHandler completionHandler: @escaping () -> Void"))
+    #expect(!lifecycle.contains("nonisolated func userNotificationCenter"))
     #expect(lifecycle.contains("fromOpenURLString"))
 }
