@@ -173,7 +173,9 @@ purpose except a competing commercial product, and each version becomes Apache-2
 two years after it is released (ADR-0005). Versions published before 2026-10-05 were
 AGPL-3.0 and stay so. The reference receiver (`receiver/`, `Tools/receiver/`) is
 Apache-2.0. Documentation under `docs/` is CC BY 4.0 unless a file says otherwise.
-The wire spec and its fixtures under `spec/` are CC0-1.0. Third-party and system-library attribution is generated into
+The wire spec and its fixtures under `spec/` are CC0-1.0. The KeepMyMetrics name and the app icon are not
+covered by any of these licences: the icon and `Apps/Icon/` are all rights reserved, and a fork
+you distribute needs its own name and icon ([`TRADEMARKS.md`](TRADEMARKS.md)). Third-party and system-library attribution is generated into
 [`NOTICE`](NOTICE) and shown in the in-app Acknowledgements screen.
 
 You can read the exact source of any released version, verify that every artifact

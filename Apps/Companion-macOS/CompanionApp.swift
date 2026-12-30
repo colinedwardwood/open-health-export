@@ -101,7 +101,7 @@ struct CompanionView: View {
                 }
             }
             .disabled(listening || folder == nil)
-            Text("The source for this app is public under FSL-1.1-ALv2 at github.com/colinedwardwood/open-health-export.")
+            Text("The source for this app is public under FSL-1.1-ALv2 at github.com/colinedwardwood/open-health-export. The KeepMyMetrics name and app icon aren't covered (TRADEMARKS.md).")
                 .font(.footnote)
             Text("Acknowledgements")
                 .font(.headline)

@@ -6,6 +6,8 @@ submitting one does not create an expectation of review, support, or a project
 role.
 
 Inbound licence equals outbound: FSL-1.1-ALv2 (`LICENSE`), or Apache-2.0 for the reference receiver.
+The app icon (`Apps/Icon/`) is all rights reserved, so changes to it are not accepted from outside
+contributors; open an issue instead (`TRADEMARKS.md`).
 
 ## Developer Certificate of Origin
 
@@ -49,6 +51,7 @@ By making a contribution to this project, I certify that:
 
 Signing off licenses the contribution under the licence of the files it changes:
 FSL-1.1-ALv2 (`LICENSE`) for the app and libraries, Apache-2.0 for the reference receiver.
+`Apps/Icon/` takes no outside contributions.
 
 Copy-paste:
 

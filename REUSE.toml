@@ -32,6 +32,21 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Colin Edward Wood and contributors"
 SPDX-License-Identifier = "CC0-1.0"
 
+# #90: the app icon and its source are all rights reserved (TRADEMARKS.md), so they
+# neither fall under FSL nor convert to Apache-2.0 with the code.
+[[annotations]]
+path = "Apps/Icon/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Colin Edward Wood"
+SPDX-License-Identifier = "LicenseRef-KeepMyMetrics-Artwork"
+
+# TRADEMARKS.md is documentation, CC-BY-4.0 like docs/, not FSL.
+[[annotations]]
+path = "TRADEMARKS.md"
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 Colin Edward Wood and contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
+
 # ADR-0005: the reference receiver is Apache-2.0, so third parties can build tools that
 # read KeepMyMetrics exports without the FSL non-compete.
 [[annotations]]
