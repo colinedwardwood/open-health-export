@@ -41,6 +41,8 @@ final class ExporterUITests: XCTestCase {
             "-ohe.appPrivacyGateEnabled", "false",
         ]
         Self.skipNotifications(app)
+        // The App Store frames launch on their own, and only when capturing.
+        guard !name.contains("testStoreScreenshot") else { return }
         app.launch()
     }
 
@@ -1263,6 +1265,109 @@ final class ExporterUITests: XCTestCase {
 
     func testDestinationsAndHistoryInRTL() throws {
         try auditLocalizedDestinationsAndHistory(Self.rtlArguments, "rtl")
+    }
+
+    // MARK: App Store screenshots (#92)
+
+    // Five frames for the 6.9" iPhone listing, from the real screens with synthetic
+    // data. scripts/store-screenshots.sh sets OHE_UI_STORE_SCREENSHOTS, builds without
+    // OTLP as the store build is, and installs the app fresh for each frame; on every
+    // other run they return at once.
+    // The frames, their captions and how to capture them are in store/en/screenshots.md.
+
+    func testStoreScreenshot1RunSummary() {
+        guard launchForStoreScreenshot(environment: [
+            "OHE_SEED_LOCAL_EXPORT_FOLDER": "1",
+            "OHE_UI_SYNTHETIC_SAMPLES": "1",
+        ]) else { return }
+        // The script installs the app fresh for each frame, so History holds only this
+        // frame's runs. Export now sends the samples, unless a wake after saving already
+        // did; either way one run delivered them.
+        openTab("destinations")
+        app.buttons["destinations-add"].tap()
+        let files = app.buttons["add-files"]
+        XCTAssertTrue(files.waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
+        files.tap()
+        app.buttons["files-choose-folder"].tap()
+        // Apple's Health sheet can come up well after the folder on a simulator whose
+        // Health is still starting, so keep answering it until Save is ready.
+        let save = app.buttons["files-save"]
+        for _ in 0 ..< 6 where !save.waitForEnabled(timeout: 10) { allowHealthSheetIfShown() }
+        save.tap()
+        XCTAssertTrue(app.buttons["destinations-row-local-file"].waitForExistence(timeout: uiWait))
+        exportNowAndExpectDelivered(timeout: 90)
+        let delivered = app.buttons.matching(
+            NSPredicate(format: "identifier == 'history-row' AND label CONTAINS 'Delivered'")
+        ).firstMatch
+        XCTAssertTrue(
+            delivered.waitForExistence(timeout: 90),
+            app.buttons.matching(identifier: "history-row").allElementsBoundByIndex.map(\.label).joined(separator: " | ")
+        )
+        delivered.tap()
+        XCTAssertTrue(identified("run-result").firstMatch.waitForExistence(timeout: uiWait))
+        storeScreenshot("01-run-summary")
+    }
+
+    func testStoreScreenshot2ExportOverdue() {
+        guard launchForStoreScreenshot(environment: ["OHE_SEED_DESTINATION_STATUS": "overdue"]) else { return }
+        XCTAssertTrue(app.buttons["status-check"].waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
+        storeScreenshot("02-export-overdue")
+    }
+
+    func testStoreScreenshot3HomeAssistantSensors() {
+        guard launchForStoreScreenshot() else { return }
+        openTab("destinations")
+        app.buttons["destinations-add"].tap()
+        let mqtt = app.buttons["add-mqtt"]
+        XCTAssertTrue(mqtt.waitForExistence(timeout: uiWait))
+        mqtt.tap()
+        type("mqtts://homeassistant.local:8883", into: app.textFields["network-address"])
+        dismissKeyboard()
+        let sensors = app.staticTexts["What you'll see in Home Assistant"]
+        for _ in 0 ..< 6 where !sensors.isHittable { app.swipeUp() }
+        XCTAssertTrue(sensors.isHittable, visibleIdentifiers().joined(separator: ","))
+        storeScreenshot("03-home-assistant")
+    }
+
+    func testStoreScreenshot4Destinations() {
+        guard launchForStoreScreenshot() else { return }
+        openTab("destinations")
+        app.buttons["destinations-add"].tap()
+        XCTAssertTrue(app.buttons["add-files"].waitForExistence(timeout: uiWait))
+        // Debug builds also offer OTLP, which the store build doesn't (D-20).
+        XCTAssertFalse(app.buttons["add-otlp"].exists, "build with scripts/store-screenshots.sh, which leaves OTLP out")
+        storeScreenshot("04-destinations")
+    }
+
+    func testStoreScreenshot5NoAccount() {
+        // First run's welcome, so the disclosure stays unacknowledged.
+        guard launchForStoreScreenshot(firstRun: true) else { return }
+        XCTAssertTrue(app.buttons["onboarding-start"].waitForExistence(timeout: uiWait), visibleIdentifiers().joined(separator: ","))
+        storeScreenshot("05-no-account")
+    }
+
+    /// Launches unlocked, so no frame shows the purchase offer. False, launching
+    /// nothing, unless scripts/store-screenshots.sh is capturing.
+    private func launchForStoreScreenshot(environment: [String: String] = [:], firstRun: Bool = false) -> Bool {
+        guard ProcessInfo.processInfo.environment["OHE_UI_STORE_SCREENSHOTS"] == "1" else { return false }
+        let environment = ["OHE_UNLOCK_STATE": "unlocked"].merging(environment) { _, new in new }
+        if firstRun {
+            app.terminate()
+            app.launchEnvironment = ["OHE_RESET_SEEDED_SURFACES": "1", "OHE_RESET_FIRST_RUN": "1"]
+                .merging(environment) { _, new in new }
+            app.launchArguments = ["-ohe.appPrivacyGateEnabled", "false"]
+            launchApp()
+        } else {
+            launchProduct(environment: environment)
+        }
+        return true
+    }
+
+    private func storeScreenshot(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 
     // MARK: Helpers
