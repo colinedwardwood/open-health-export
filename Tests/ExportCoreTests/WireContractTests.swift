@@ -585,6 +585,214 @@ private func sleepCategory(value: Int = 3) -> CategoryRecord {
         WireJSONSchema.freezeGate(frozen: frozen, current: tightened, markedFrozen: true)?
             .contains("B13 quantity rejects additive fields") == true
     )
+
+    // #305: a nested field is checked like a top-level one.
+    var nested = try WireContractFixture.clone(frozen)
+    var nestedDefs = try #require(nested["$defs"] as? [String: Any])
+    var nestedHeader = try #require(nestedDefs["header"] as? [String: Any])
+    var nestedHeaderProperties = try #require(nestedHeader["properties"] as? [String: Any])
+    var producer = try #require(nestedHeaderProperties["producer"] as? [String: Any])
+    var producerProperties = try #require(producer["properties"] as? [String: Any])
+    producerProperties["version"] = ["type": "integer"]
+    producer["properties"] = producerProperties
+    nestedHeaderProperties["producer"] = producer
+    nestedHeader["properties"] = nestedHeaderProperties
+    nestedDefs["header"] = nestedHeader
+    nested["$defs"] = nestedDefs
+    #expect(
+        WireJSONSchema.freezeGate(frozen: frozen, current: nested, markedFrozen: true)?
+            .contains("B3 header.producer.version type changed") == true
+    )
+    nestedHeaderProperties["producer"] = try #require(
+        (frozen["$defs"] as? [String: Any]).flatMap { $0["header"] as? [String: Any] }
+            .flatMap { $0["properties"] as? [String: Any] }?["producer"]
+    )
+    var types = try #require(nestedHeaderProperties["types"] as? [String: Any])
+    types["items"] = ["type": "integer"]
+    nestedHeaderProperties["types"] = types
+    nestedHeader["properties"] = nestedHeaderProperties
+    nestedDefs["header"] = nestedHeader
+    nested["$defs"] = nestedDefs
+    #expect(
+        WireJSONSchema.freezeGate(frozen: frozen, current: nested, markedFrozen: true)?
+            .contains("B3 header.types.[] type changed") == true
+    )
+    var dropped = try WireContractFixture.clone(frozen)
+    let roots = try #require(dropped["oneOf"] as? [[String: Any]])
+    dropped["oneOf"] = roots.filter { $0["$ref"] as? String != "#/$defs/canary" }
+    #expect(
+        WireJSONSchema.freezeGate(frozen: frozen, current: dropped, markedFrozen: true)?
+            .contains("B1 root no longer accepts #/$defs/canary") == true
+    )
+
+    var itemless = try WireContractFixture.clone(frozen)
+    var itemlessDefs = try #require(itemless["$defs"] as? [String: Any])
+    var correlation = try #require(itemlessDefs["correlation"] as? [String: Any])
+    var correlationProperties = try #require(correlation["properties"] as? [String: Any])
+    var components = try #require(correlationProperties["components"] as? [String: Any])
+    #expect(components["items"] == nil)
+    components["items"] = ["type": "string"]
+    correlationProperties["components"] = components
+    correlation["properties"] = correlationProperties
+    itemlessDefs["correlation"] = correlation
+    itemless["$defs"] = itemlessDefs
+    #expect(
+        WireJSONSchema.freezeGate(frozen: frozen, current: itemless, markedFrozen: true)?
+            .contains("B13 correlation.components items validation tightened") == true
+    )
+    func editing(_ kind: String, _ field: String, _ edit: (inout [String: Any]) -> Void) throws -> [String: Any] {
+        var schema = try WireContractFixture.clone(frozen)
+        var defs = try #require(schema["$defs"] as? [String: Any])
+        var def = try #require(defs[kind] as? [String: Any])
+        var properties = try #require(def["properties"] as? [String: Any])
+        var property = try #require(properties[field] as? [String: Any])
+        edit(&property)
+        properties[field] = property
+        def["properties"] = properties
+        defs[kind] = def
+        schema["$defs"] = defs
+        return schema
+    }
+    let shaped = try editing("footer", "counts") { $0["additionalProperties"] = false }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: shaped, markedFrozen: true)?
+        .contains("B13 footer.counts object validation tightened") == true)
+    let itemEnum = try editing("header", "types") { $0["items"] = ["type": "string", "enum": ["heart_rate"]] }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: itemEnum, markedFrozen: true)?
+        .contains("B13 header.types.[] gained an enum") == true)
+    let unitemed = try editing("header", "types") { $0.removeValue(forKey: "items") }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: unitemed, markedFrozen: true)
+        == "A-class change without a MINOR specVersion bump")
+    let emptyEnum = try editing("header", "exporterId") { $0["enum"] = [] as [Any] }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: emptyEnum, markedFrozen: true)?
+        .contains("B13 header.exporterId gained an enum") == true)
+    let falseItems = try editing("header", "types") { $0["items"] = false }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: falseItems, markedFrozen: true)?
+        .contains("B13 header.types items validation tightened") == true)
+    let unknownKeyword = try editing("header", "types") { $0["uniqueItems"] = true }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: unknownKeyword, markedFrozen: true)?
+        .contains("B13 header.types uniqueItems changed") == true)
+    var inline = try WireContractFixture.clone(frozen)
+    inline["oneOf"] = (try #require(inline["oneOf"] as? [Any])) + [["type": "object"]]
+    // An inline alternative can overlap an existing one, which oneOf rejects, so it isn't additive.
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: inline, markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
+    var rootNot = try WireContractFixture.clone(frozen)
+    rootNot["not"] = [String: Any]()
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: rootNot, markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
+    let flipped = try editing("header", "mode") { $0["x-ohe-open"] = true }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: flipped, markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
+    var newKind = try WireContractFixture.clone(frozen)
+    var newKindDefs = try #require(newKind["$defs"] as? [String: Any])
+    newKindDefs["future"] = ["type": "object", "properties": ["kind": ["const": "future"]]]
+    newKind["$defs"] = newKindDefs
+    newKind["oneOf"] = (try #require(newKind["oneOf"] as? [Any])) + [["$ref": "#/$defs/future"]]
+    newKind["x-ohe-specVersion"] = "1.1"
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: newKind, markedFrozen: true) == nil)
+    var overlapping = try WireContractFixture.clone(frozen)
+    var overlappingDefs = try #require(overlapping["$defs"] as? [String: Any])
+    overlappingDefs["future"] = ["type": "object"]
+    overlapping["$defs"] = overlappingDefs
+    overlapping["oneOf"] = (try #require(overlapping["oneOf"] as? [Any])) + [["$ref": "#/$defs/future"]]
+    overlapping["x-ohe-specVersion"] = "1.1"
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: overlapping, markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
+    var deprecated = try editing("header", "mode") { $0["deprecated"] = true }
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: deprecated, markedFrozen: true)
+        == "A-class change without a MINOR specVersion bump")
+    deprecated["x-ohe-specVersion"] = "1.1"
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: deprecated, markedFrozen: true) == nil)
+    // Loosening passes with a MINOR bump: reopen a closed record, lower a minimum.
+    func setting(_ schema: [String: Any], _ kind: String, _ edit: (inout [String: Any]) -> Void) throws -> [String: Any] {
+        var copy = try WireContractFixture.clone(schema)
+        var defs = try #require(copy["$defs"] as? [String: Any])
+        var def = try #require(defs[kind] as? [String: Any])
+        edit(&def)
+        defs[kind] = def
+        copy["$defs"] = defs
+        return copy
+    }
+    let strict = try setting(frozen, "quantity") { def in
+        def["additionalProperties"] = false
+        var properties = def["properties"] as? [String: Any] ?? [:]
+        var value = properties["value"] as? [String: Any] ?? [:]
+        value["minimum"] = 0
+        properties["value"] = value
+        def["properties"] = properties
+    }
+    var loose = try setting(strict, "quantity") { def in
+        def["additionalProperties"] = true
+        var properties = def["properties"] as? [String: Any] ?? [:]
+        var value = properties["value"] as? [String: Any] ?? [:]
+        value["minimum"] = -10
+        properties["value"] = value
+        def["properties"] = properties
+    }
+    loose["x-ohe-specVersion"] = "1.0"
+    #expect(WireJSONSchema.freezeGate(frozen: strict, current: loose, markedFrozen: true)
+        == "A-class change without a MINOR specVersion bump")
+    loose["x-ohe-specVersion"] = "2.0"
+    #expect(WireJSONSchema.freezeGate(frozen: strict, current: loose, markedFrozen: true)
+        == "A-class change without a MINOR specVersion bump")
+    loose["x-ohe-specVersion"] = "1.1"
+    #expect(WireJSONSchema.freezeGate(frozen: strict, current: loose, markedFrozen: true) == nil)
+    // A dropped bound is loosening; a bound that is no longer a number is not.
+    func bounding(_ minimum: Any?) throws -> [String: Any] {
+        var schema = try setting(strict, "quantity") { def in
+            var properties = def["properties"] as? [String: Any] ?? [:]
+            var value = properties["value"] as? [String: Any] ?? [:]
+            value["minimum"] = minimum
+            properties["value"] = value
+            def["properties"] = properties
+        }
+        schema["x-ohe-specVersion"] = "1.1"
+        return schema
+    }
+    #expect(WireJSONSchema.freezeGate(frozen: strict, current: try bounding(nil), markedFrozen: true) == nil)
+    #expect(WireJSONSchema.freezeGate(frozen: strict, current: try bounding("0"), markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
+    let boolBound = try WireJSONSchema.load(Data(#"{"minimum": false}"#.utf8))["minimum"]
+    #expect(WireJSONSchema.freezeGate(frozen: strict, current: try bounding(boolBound), markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
+    var twins = try WireContractFixture.clone(frozen)
+    var twinDefs = try #require(twins["$defs"] as? [String: Any])
+    let twin: [String: Any] = ["type": "object", "properties": ["kind": ["const": "future"]]]
+    twinDefs["futureA"] = twin
+    twinDefs["futureB"] = twin
+    twins["$defs"] = twinDefs
+    twins["oneOf"] = (try #require(twins["oneOf"] as? [Any])) + [["$ref": "#/$defs/futureA"], ["$ref": "#/$defs/futureB"]]
+    twins["x-ohe-specVersion"] = "1.1"
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: twins, markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
+    // A new kind referenced twice at the root matches both alternatives and fails.
+    var doubled = try WireContractFixture.clone(frozen)
+    var doubledDefs = try #require(doubled["$defs"] as? [String: Any])
+    doubledDefs["futureA"] = twin
+    doubled["$defs"] = doubledDefs
+    doubled["oneOf"] = (try #require(doubled["oneOf"] as? [Any])) + [["$ref": "#/$defs/futureA"], ["$ref": "#/$defs/futureA"]]
+    doubled["x-ohe-specVersion"] = "1.1"
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: doubled, markedFrozen: true)?
+        .contains("B13 schema changed outside the additive rules") == true)
+    doubled["oneOf"] = (try #require(frozen["oneOf"] as? [Any])) + [["$ref": "#/$defs/futureA"]]
+    #expect(WireJSONSchema.freezeGate(frozen: frozen, current: doubled, markedFrozen: true) == nil)
+    #expect(WireJSONSchema.freezeDiff(frozen: frozen, current: frozen).isEmpty)
+    // The version is checked on its own, and only exact MAJOR.MINOR strings count.
+    for (version, ok) in [("1.1", true), ("1.0", true), ("0.9", false), ("2.0", false), ("1.foo.1", false),
+                          ("1..1", false), ("1.1.9", false), ("1.", false), ("+1.1", false),
+                          ("1.99999999999999999999", false)] {
+        var bumped = try WireContractFixture.clone(frozen)
+        bumped["x-ohe-specVersion"] = version
+        #expect((WireJSONSchema.freezeGate(frozen: frozen, current: bumped, markedFrozen: true) == nil) == ok, "\(version)")
+    }
+    // Batch headers carry the schema's version.
+    #expect(WireEnvelope.wireSpecVersion == WireJSONSchema.specVersion(of: frozen))
+    // The published bytes are frozen too: a reformat with no schema change fails.
+    let bytes = try WireContractFixture.data("spec/v1.0.0/schema/ohe.wire.1.frozen.json")
+    #expect(try WireJSONSchema.freezeGate(frozenData: bytes, currentData: bytes) == nil)
+    let reformatted = try JSONSerialization.data(withJSONObject: frozen, options: [.sortedKeys])
+    #expect(try WireJSONSchema.freezeGate(frozenData: bytes, currentData: reformatted)
+        == "B13 published schema bytes changed with no schema change")
 }
 
 @Test func referenceReceiverConvergesAndIgnoresAdditiveRecordsAndFields() throws {

@@ -1,0 +1,4 @@
+ohe.wire/1 specification v1.0.0 frozen on 2026-12-28 (#305).
+policycheck compares schema/ohe.wire.1.json with schema/ohe.wire.1.frozen.json at every depth: B-class
+changes fail, A-class changes need a MINOR x-ohe-specVersion bump. The baseline is CODEOWNER-protected
+and is not edited after this freeze. See README.md "freeze".

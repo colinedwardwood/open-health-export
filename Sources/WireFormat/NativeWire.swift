@@ -24,6 +24,8 @@ public struct WireEnvelope: Sendable, Equatable {
     /// What this app writes in a batch header's `producer.name` and `spec`.
     public static let appProducerName = "open-health-exporter"
     public static let wireSpec = "ohe.wire/1"
+    /// The `specVersion` every batch header carries. A test keeps it equal to the schema's.
+    public static let wireSpecVersion = "1.0"
 
     public init(
         exporterId: String,
@@ -35,7 +37,7 @@ public struct WireEnvelope: Sendable, Equatable {
         producerVersion: String = "0.1.0",
         mode: String = "samples",
         spec: String = WireEnvelope.wireSpec,
-        specVersion: String = "1.0",
+        specVersion: String = WireEnvelope.wireSpecVersion,
         demo: Bool = false,
         completeThrough: String? = nil,
         verifiedThrough: String? = nil,

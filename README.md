@@ -44,7 +44,7 @@ is about honest delivery.
 
 `pre-release` — v1 is not released. There is no App Store listing yet. Marketing
 version **0.1.0** currently emits wire profile `ohe.wire/1` from `spec/v1.0.0`
-(in progress until freeze). See `spec/compatibility.json` and `VERSIONING.md`.
+(frozen 2026-12-28). See `spec/compatibility.json` and `VERSIONING.md`.
 
 <!-- maintenance-status: maintained -->
 
@@ -215,6 +215,8 @@ To complete a synthetic simulator export without Health access, follow the
 [demo quickstart](docs/03-implementation/demo-quickstart.md).
 To send a real export to the primary Home Assistant destination, follow the
 [Home Assistant webhook quickstart](docs/03-implementation/home-assistant-quickstart.md).
+To build your own receiver or dashboard on the frozen wire format, start with the
+[integrator quickstart](docs/03-implementation/integrator-quickstart.md).
 
 Build the iOS simulator app and Mac companion from a clean checkout: generate
 the project, then ad-hoc-sign both. Needs

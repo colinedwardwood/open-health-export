@@ -2389,11 +2389,9 @@ struct PolicyCheck {
                 FileHandle.standardError.write(Data("frozen spec is missing its schema baseline\n".utf8))
                 exit(1)
             }
-            let frozen = try WireJSONSchema.load(Data(contentsOf: frozenURL))
-            if let failure = WireJSONSchema.freezeGate(
-                frozen: frozen,
-                current: schema,
-                markedFrozen: true
+            if let failure = try WireJSONSchema.freezeGate(
+                frozenData: Data(contentsOf: frozenURL),
+                currentData: Data(contentsOf: schemaURL)
             ) {
                 FileHandle.standardError.write(Data(("breaking frozen schema change:\n" + failure + "\n").utf8))
                 exit(1)

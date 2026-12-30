@@ -169,8 +169,8 @@ on a Watch.
 ```
 
 - `start` / `end` — RFC 3339 with a literal `Z` and **exactly three** fractional-second digits.
-- `tzOffsetMinutes` — signed integer, `null` when unknown. Local wall clock is reconstructible as
-  `start + tzOffsetMinutes`.
+- `tzOffsetMinutes` — signed integer, always present (`0`, and meaningless, when `tzSource` is
+  `unknown`). Local wall clock is reconstructible as `start + tzOffsetMinutes`.
 - `tzId` — IANA identifier, present only when actually known.
 - `tzSource` — closed enum: `sampleMetadata` | `inferred` | `deviceCurrent` | `unknown`.
 
@@ -182,7 +182,7 @@ suggestion and it is wrong for three reasons.
    opened in a spreadsheet is sorted by string. A traveller's export would interleave incorrectly.
 2. **It cannot express "we don't know".** An offset-bearing timestamp forces a claim. Writing
    `+01:00` because the phone is currently in Berlin is precisely the falsification of history that
-   AR-08 forbids. Separating the instant from the offset lets `tzOffsetMinutes: null` be honest.
+   AR-08 forbids. Separating the instant from the offset lets `tzSource` say honestly where the offset came from.
 3. **It fights byte-determinism (R-84).** Two encoders that both "have the offset" can legitimately
    render `+01:00` and `+0100`, or normalise differently. One canonical rendering removes the
    question.
@@ -270,9 +270,9 @@ looked and do not know", which is distinct from omission).
 | `semantics` | string | R | Closed enum: `curated` \| `unmapped`. `unmapped` is the AR-24 passthrough: raw identifier, raw value, raw unit, no semantic guarantee |
 | `start` | string | R | RFC 3339 UTC, 3 fractional digits |
 | `end` | string | R | Equal to `start` for instantaneous samples |
-| `tzOffsetMinutes` | integer | N | Signed minutes, or `null` |
+| `tzOffsetMinutes` | integer | R | Signed minutes. Never `null`: when `tzSource` is `unknown` it is `0` and carries no meaning |
 | `tzId` | string | O | IANA zone, only when genuinely known |
-| `tzSource` | string | R | Closed enum: `sampleMetadata` \| `inferred` \| `deviceCurrent` \| `unknown`. MUST be `unknown` when `tzOffsetMinutes` is `null`. MUST NOT be `sampleMetadata` unless HealthKit metadata actually carried it |
+| `tzSource` | string | R | Closed enum: `sampleMetadata` \| `inferred` \| `deviceCurrent` \| `unknown`. When it is `unknown`, a receiver MUST ignore `tzOffsetMinutes`. MUST NOT be `sampleMetadata` unless HealthKit metadata actually carried it |
 | `value` | number | R | Finite IEEE-754 double. NaN and infinity are forbidden — see `quality` |
 | `unit` | string | R | Canonical unit token from the catalogue, e.g. `count`, `bpm`, `kcal`, `km`, `degC`, `mmHg`, `mg/dL` |
 | `count` | integer | O | Number of underlying HealthKit samples, when the sample is itself a HealthKit-side aggregate |
@@ -423,9 +423,9 @@ See §"Aggregation records and bucket key construction" for the full treatment.
 |---|---|---|---|
 | `bucketKey` | string | R | The rendered, opaque-to-the-receiver primary key. Composition is frozen; see below |
 | `metricId` | string | R | |
-| `hkIdentifier` | string | R | |
+| `hkIdentifier` | string | O | Not sent by 1.0 (the encoder and the frozen schema omit it); join on `metricId`. Optional, so a later MINOR may add it (A1) |
 | `statistic` | string | R | Closed enum: `sum` \| `mean` \| `min` \| `max` \| `count` \| `duration` \| `mostRecent` \| `weightedMean` |
-| `computation` | string | R | Closed enum: `hkStatisticsCollectionQuery` \| `hkStatisticsQuery` \| `localSampleFold`. **This is R-07's field.** It names the mechanism, not just the statistic |
+| `computation` | string | R | Closed enum: `healthKitStatisticsCollectionQuery` \| `healthKitStatisticsQuery` \| `localSampleFold`. **This is R-07's field.** It names the mechanism, not just the statistic |
 | `sourceScope` | string | R | Closed enum: `all` \| `preferred` \| `single`. `all` = HealthKit's multi-source de-duplicated result; `single` = one named source |
 | `sourceName` | string | O | Present iff `sourceScope` is `single` |
 | `granularity` | string | R | Closed enum, ISO 8601 durations: `PT1M`, `PT5M`, `PT15M`, `PT1H`, `P1D`, `P1W`, `P1M` |
@@ -434,9 +434,9 @@ See §"Aggregation records and bucket key construction" for the full treatment.
 | `bucketDurationSeconds` | integer | R | Actual elapsed seconds. 82800 or 90000 for a `P1D` bucket across a DST transition |
 | `tzId` | string | R | The IANA zone the bucket boundaries were computed in — user-selected per export configuration (AR-09). In 1.0 it is the device's zone when the app first exported, pinned for the life of its local state (#223). Travel does not move the day boundary. Resetting the app's export state, or choosing Settings → Daily totals → use the current zone after a move (#241), re-pins it to the current zone, and buckets written before carry their old `tzId` |
 | `localStart` | string | R | Local wall clock without offset, e.g. `2026-03-29T00:00:00`. A derived convenience; `bucketStart` is normative |
-| `value` | number | N | `null` is meaningful: the bucket exists and is empty (distinct from the bucket being absent, which means we have not computed it) |
+| `value` | number | O | Omitted when the bucket exists and is empty, with `sampleCount: 0` (distinct from the record being absent, which means we have not computed it) |
 | `unit` | string | R | |
-| `sampleCount` | integer | R | Number of underlying samples folded in. `0` with `value: null` for an empty bucket |
+| `sampleCount` | integer | R | Number of underlying samples folded in. `0`, and `value` omitted, for an empty bucket |
 | `state` | string | R | Closed enum: `open` \| `final` \| `revised` |
 | `emitSeq` | integer | R | The `seq` of the batch that emitted this revision. The receiver's tiebreak token |
 | `computedAt` | string | R | RFC 3339 UTC, device clock. Diagnostic only; never a tiebreak (AR-14) |
@@ -532,14 +532,14 @@ claim conformance needs the same discipline.
 
 ```
 {"batchId":"0192f3c1-...","completeThrough":"2026-03-29T09:00:00.000Z","emittedAt":"2026-03-29T09:00:04.000Z","exporterId":"6b1c...","kind":"batch.header","mode":"mixed","producer":{"name":"open-health-exporter","version":"1.0.0"},"reason":"delta","recordCount":3,"seq":4471,"spec":"ohe.wire/1","specVersion":"1.0","types":["heart_rate","step_count"]}
-{"batchSeq":4471,"end":"2026-03-29T00:47:00.000Z","hkIdentifier":"HKQuantityTypeIdentifierHeartRate","kind":"sample.quantity","metricId":"heart_rate","observedAt":"2026-03-29T09:00:03.000Z","semantics":"curated","source":{"bundleId":"com.apple.health","name":"Apple Watch"},"start":"2026-03-29T00:47:00.000Z","tzOffsetMinutes":null,"tzSource":"unknown","unit":"bpm","uuid":"3f2a91c4-8d0e-4b77-9a15-2c6e4f8b0d31","v":1,"value":52}
+{"batchSeq":4471,"end":"2026-03-29T00:47:00.000Z","hkIdentifier":"HKQuantityTypeIdentifierHeartRate","kind":"sample.quantity","metricId":"heart_rate","observedAt":"2026-03-29T09:00:03.000Z","semantics":"curated","source":{"bundleId":"com.apple.health","name":"Apple Watch"},"start":"2026-03-29T00:47:00.000Z","tzOffsetMinutes":60,"tzSource":"deviceCurrent","unit":"bpm","uuid":"3f2a91c4-8d0e-4b77-9a15-2c6e4f8b0d31","v":1,"value":52}
 {"batchSeq":4471,"bestEffort":true,"hkIdentifier":"HKQuantityTypeIdentifierStepCount","kind":"tombstone","metricId":"step_count","observedAt":"2026-03-29T09:00:03.000Z","reason":"healthKitDeleted","uuid":"a7d4e2b9-1c3f-4e88-b0aa-55d1e9c7f204","v":1}
 {"batchId":"0192f3c1-...","complete":true,"contentDigest":"sha256:9f2c...","counts":{"sample.quantity":1,"tombstone":1},"kind":"batch.footer"}
 ```
 
-Note in that example: the heart-rate sample carries `tzOffsetMinutes: null` and
-`tzSource: "unknown"`. That is the honest, common case for a quantity sample and the format makes it
-visible rather than fabricating `+01:00`.
+Note in that example: the heart-rate sample carries `tzOffsetMinutes: 60` with
+`tzSource: "deviceCurrent"`. HealthKit rarely records a quantity sample's own zone, so 1.0 sends the
+device's offset at the sample's start and says so, rather than presenting it as `sampleMetadata`.
 
 ### JSON — single document, for HTTP bodies
 
@@ -720,7 +720,7 @@ HealthKit's statistics queries de-duplicate overlapping data from multiple sourc
 raw samples double-counts an iPhone and a Watch both counting steps. Two exports of the same metric —
 one `samples`, one `aggregates` — will legitimately disagree, and users will file it as a bug.
 
-The format's answer is the `computation` field. `hkStatisticsCollectionQuery` means Apple computed
+The format's answer is the `computation` field. `healthKitStatisticsCollectionQuery` means Apple computed
 it, multi-source de-duplicated, and the number will match the Health app. `localSampleFold` means we
 folded the samples ourselves — necessary for metrics where no statistics query applies — and the
 number may exceed the Health app's for a multi-source metric. Naming the mechanism per record is the
@@ -1327,11 +1327,11 @@ least one fixture, mechanically, and a coverage report is generated rather than 
 | Category | Fixtures |
 |---|---|
 | Structural | Empty batch; single sample; one of every record kind; maximum-size batch; multi-batch file |
-| Time | DST spring-forward and fall-back in `Europe/Berlin` and `America/Santiago` (southern-hemisphere, opposite direction); a sample inside the repeated hour; leap day 2028-02-29; a zone with a non-hour offset (`Asia/Kathmandu`, +05:45); a historical offset change (`Europe/Moscow` 2014); `tzOffsetMinutes: null` with `tzSource: unknown` |
+| Time | DST spring-forward and fall-back in `Europe/Berlin` and `America/Santiago` (southern-hemisphere, opposite direction); a sample inside the repeated hour; leap day 2028-02-29; a zone with a non-hour offset (`Asia/Kathmandu`, +05:45); a historical offset change (`Europe/Moscow` 2014); `tzOffsetMinutes: 0` with `tzSource: unknown` |
 | Units | Every canonical unit at a boundary value; a value requiring shortest-round-trip disambiguation (`0.1 + 0.2`); a very large and a very small magnitude; `-0` normalisation |
 | Locale | The same input encoded under `de_DE`, `ar_EG` (Eastern Arabic digits), `en_US`, `tr_TR` (dotted/dotless i, which breaks naive lowercasing of enum names) — all byte-identical |
 | Identity | Duplicate `uuid` within a batch (must be rejected by the encoder); tombstone and sample for the same `uuid` in one batch |
-| Aggregation | Open bucket; final bucket; revised bucket with `supersedes`; empty bucket (`value: null`, `sampleCount: 0`); a `P1D` bucket of 82,800 and of 90,000 seconds; `sourceScope: single` with a `sourceName` containing `|` (escaping) |
+| Aggregation | Open bucket; final bucket; revised bucket with `supersedes`; empty bucket (`value` absent, `sampleCount: 0`); a `P1D` bucket of 82,800 and of 90,000 seconds; `sourceScope: single` with a `sourceName` containing `|` (escaping) |
 | Structured types | ECG with 15,360 voltages across chunk boundaries; a 15,000-point workout route across chunks; a heartbeat series with gaps; blood-pressure correlation; State of Mind with empty and with maximal `labels` |
 | Passthrough | An `unmapped` sample with a raw `hkIdentifier` we have never curated |
 | Hostile strings | Source name containing emoji, RTL text, a newline, a `"`, a `,`, a `;`, 4,096 characters; a metadata key colliding with a first-class field name |
