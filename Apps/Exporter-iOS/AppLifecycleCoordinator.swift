@@ -99,7 +99,7 @@ final class AppLifecycleCoordinator {
 }
 
 @MainActor
-final class ExporterAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+final class ExporterAppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UNUserNotificationCenterDelegate {
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [
@@ -118,17 +118,22 @@ final class ExporterAppDelegate: NSObject, UIApplicationDelegate, UNUserNotifica
         return true
     }
 
-    nonisolated func userNotificationCenter(
+    /// Main-actor, completion-handler form. The earlier `nonisolated async` form ran on
+    /// the global executor and called UIKit's completion handler from there, and UIKit
+    /// aborts when that handler runs off the main thread (crash on tapping a
+    /// notification). iOS calls this on the main thread; `@preconcurrency` checks it.
+    func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let raw = response.notification.request.content.userInfo[
             FailureNotificationPayload.openURLKey
         ] as? String
-        guard let url = FailureNotificationPayload.url(fromOpenURLString: raw) else {
-            return
+        if let url = FailureNotificationPayload.url(fromOpenURLString: raw) {
+            AppLifecycleCoordinator.shared.queueDeepLink(url)
         }
-        await AppLifecycleCoordinator.shared.queueDeepLink(url)
+        completionHandler()
     }
 }
 
